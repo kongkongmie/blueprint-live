@@ -12,16 +12,17 @@ const domains = {
     stage: ['摘要'],
     mail: ['去处', '出门', '时候', '画面', '背面', '用上', '带回', '回来说'],
     draw: ['尺寸', '画面', '人物', '长相'],
+    peek: ['来由', '壁纸', '备注', '惦记', '草稿', '停在', '通知', '常联系', '专属', '续写', '划掉'],
 };
 export const PRIVATE_KEYWORDS = new Set(['心声', '小本本+', '小本本-', '仅叙述者', '目前关系', '已知用户', '所在地', '剧情地点']);
 export const { chat: CHAT_KEYWORDS, ...TASK_KEYWORDS } = domains;
-// 出门和生图那几个词太日常，只在各自的任务里认，别处照常当普通话。
-const LOCAL = ['mail', 'draw'];
+// 出门、生图和查手机那几个词太日常，只在各自的任务里认，别处照常当普通话。
+const LOCAL = ['mail', 'draw', 'peek'];
 const all = new Set([...Object.entries(domains).flatMap(([id, words]) => LOCAL.includes(id) ? [] : words), ...PRIVATE_KEYWORDS]);
 /** 模型照抄了「没有就省略」这类说明，或直接写「无」：当没写。 */
 export const isBlankNote = text => /^(?:无|没有|暂无|省略)[。.]?$|^[（(][^）)]*(?:省略|没有|没变)[^）)]*[）)]$/.test(String(text ?? '').trim());
 
-const bare = /^(?:未接来电|拍一拍|收款|退还|领取|通话\s+\d+(?:分(?:\d+秒)?|秒)|点赞\s+p\d+\s+@\S+|(?:作废|保留)\s+\d+|转发\s+F\d+)$/i;
+const bare = /^(?:未接来电|拍一拍|收款|退还|领取|通话\s+\d+(?:分(?:\d+秒)?|秒)|点赞\s+p\d+\s+@\S+|(?:作废|保留|划掉)\s+\d+|转发\s+F\d+)$/i;
 const wrappers = /^(?:\s*(?:[-+*•·]\s+|\d+[.)、]\s*))*\s*(?:\*\*|__|\x60)?\s*/;
 const decorated = line => line.replace(wrappers, '').replace(/(?:\*\*|__|\x60)\s*$/, '').trim();
 const bracket = /^[\[［【]\s*([/／\\]?)\s*([^\]］】\s:：]+)\s*[:：]?\s*([^\]］】]*)[\]］】]\s*[:：]?\s*/;
@@ -60,7 +61,7 @@ function action(line, keywords) {
     const colon = /^((?:「[^」]*」|[^:：])*?)[:：]\s*(?:\*\*|__|\x60)?\s*(.*)$/.exec(rest);
     if (colon) {
         const args = colon[1].replace(/(?:\*\*|__|\x60)$/, '').trim();
-        if (args && !/^(?:语音|转账|红包|引用|转发|心声|分享|朋友圈|微博|评论|回复|点赞|开小号|改名|改写|作废|保留)$/.test(keyword)) return null;
+        if (args && !/^(?:语音|转账|红包|引用|转发|心声|分享|朋友圈|微博|评论|回复|点赞|开小号|改名|改写|作废|保留|续写)$/.test(keyword)) return null;
         return { keyword, args, body: colon[2] };
     }
     if (!rest || bare.test(source) || PRIVATE_KEYWORDS.has(keyword)) {

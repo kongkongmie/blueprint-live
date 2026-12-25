@@ -1,239 +1,201 @@
-import { renderPeekNotice, labeled } from '../memory/prompts.js';
+// 查手机：进门一次请求，每开一个新 App 一次请求；回头再看没有新事就不请求。没有后台请求。
+// 人生和纯手机好友的记录存在联系人上，正文里的手机存在楼层里（src/core/floor-peek.js），两边同一份结构。
 import { LiveError } from '../core/errors.js';
-import { readStoryForContact, isPhoneOnly } from '../core/contact-world.js';
-import { effectiveState } from '../core/story-guard.js';
 import { clockText } from '../memory/relative-time.js';
-import { resolveContactProfile } from '../memory/card-cleaner.js';
-import { describeMessagePlain, messageLine } from '../memory/message-format.js';
-import { buildTask } from '../memory/request.js';
-import { resolvePrompt } from '../memory/prompts.js';
+import { describeMessagePlain } from '../memory/message-format.js';
 import { createThread, makeId } from '../storage/schema.js';
 import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
-import { parsePeekOutput, PEEK_LABELS, PEEK_SECTIONS, visiblePeekSections } from './peek-protocol.js';
+import { appOf, appsOf, sameName } from './peek-apps.js';
+import { parsePage, parseVisit } from './peek-output.js';
+import { buildPageRequest, buildVisitRequest, spotLines } from './peek-prompt.js';
+import { addNoteLine, applyPage, applyVisit, cardOf, changeRemark, isStale, markDraftSent, markSeen, pickSpot, readThread } from './peek-record.js';
+import { readPeekSources, sentDM } from './peek-sources.js';
+import { aftermath } from './peek-traces.js';
 
 const reject = message => { throw new LiveError('rejected', message); };
 const chatKey = contact => contact?.homeChat?.chatId ?? '';
-const cacheAt = (contact, key = chatKey(contact)) => Object.hasOwn(contact?.peek ?? {}, key) ? contact.peek[key] : null;
-const missingSections = sections => PEEK_SECTIONS.filter(key => !Object.hasOwn(sections, key));
-const delivered = new Set(['sent', 'delivered_busy', 'delivered_asleep']);
-const sentDM = (thread, contactId) => (thread?.hotMessages ?? []).filter(m =>
-    (m.from === 'me' || m.from === contactId) && (delivered.has(m.deliveryState) || m.deliveryState == null)
-    && !['sep', 'system_note'].includes(m.kind)).slice(-20);
+const stored = (contact, key = chatKey(contact)) => (Object.hasOwn(contact?.peek ?? {}, key) && contact.peek[key]?.pages ? contact.peek[key] : null);
+const written = (value, limit, name) => {
+    const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+    if (!text) reject(`${name}不能为空`);
+    if (Array.from(text).length > limit) reject(`${name}最多 ${limit} 个字`);
+    return text;
+};
 
 export function createPeekService(ctx, random = Math.random) {
     const { host, store, clock, bus, kernel, getSettings, getComposedState, subApi, offsetMinutes } = ctx;
     const requests = new Map();
     const userName = () => ctx.me().name || '用户';
     const emit = (op, contactId, key) => bus.emit('peek:changed', { op, contactId, chatId: key || null });
-    // 同层接管的联系人，缓存跟当前楼层与候选走。
+    // 同层接管的联系人，记录跟当前楼层与候选走。
     const floorFor = contactId => (store.getLifeId() == null && ctx.floor?.peek.owns(contactId) ? ctx.floor.peek : null);
-
-    function snapshot(contactId) {
-        const phone = store.getPhoneState();
-        const contact = phone.contacts[contactId];
-        const layer = floorFor(contactId);
-        const entry = layer ? layer.entry(contactId) : cacheAt(contact);
-        if (!entry) return null;
-        const user = userName();
-        const sections = visiblePeekSections(entry.sections, user);
-        const messages = sentDM((layer ? getComposedState() : phone).threads[contactId], contactId).map(msg => ({
-            id: msg.id, from: msg.from, kind: msg.kind, text: describeMessagePlain(msg),
-            at: msg.createdAt, time: msg.displayTime || msg.storyTime || (msg.createdAt != null ? clockText(msg.createdAt, offsetMinutes) : ''),
-        }));
-        return {
-            at: entry.at, sections: structuredClone(sections), viewed: [...entry.viewed],
-            missing: missingSections(entry.sections),
-            realConversation: { name: sections.remarks?.user || user, messages },
-        };
-    }
 
     function target(contactId) {
         kernel.guard();
         const phone = store.getPhoneState();
         const contact = Object.hasOwn(phone.contacts, contactId) ? phone.contacts[contactId] : null;
         if (!contact || contact.isBrain || phone.threads[contactId]?.kind === 'group') reject('找不到可查手机的私聊联系人');
-        return { contact, key: chatKey(contact) };
+        const layer = floorFor(contactId);
+        return { contactId, contact, key: chatKey(contact), layer, lifeId: store.getLifeId(), place: layer?.signature() ?? '' };
     }
+    const recordOf = ({ contactId, layer, key }) => (layer ? layer.entry(contactId) : stored(store.getPhoneState().contacts[contactId], key));
+    const talkOf = ({ contactId, layer }) => sentDM((layer ? getComposedState() : store.getPhoneState()).threads[contactId], contactId);
 
-    function mutate(contactId, key, fn) {
+    /** 在最新的记录上改。fn 返回新记录；返回空就不写。act 是要带进正文纪事的那句，message 是替 TA 发出的那条。 */
+    async function update(t, fn, extra = {}) {
+        if (t.layer) {
+            const next = fn(structuredClone(t.layer.entry(t.contactId)));
+            if (next) await t.layer.save(t.contactId, next, t.place, extra);
+            return next;
+        }
         return store.mutatePhone(phone => {
             kernel.guard();
-            const contact = phone.contacts[contactId];
-            if (!contact || chatKey(contact) !== key) reject('联系人的正文存档已变更');
-            return fn(phone, contact, cacheAt(contact, key));
+            const contact = phone.contacts[t.contactId];
+            if (store.getLifeId() !== t.lifeId || !contact || chatKey(contact) !== t.key) reject('聊天已切换，请重新打开查手机');
+            const next = fn(structuredClone(stored(contact, t.key)));
+            if (!next) return null;
+            contact.peek = { ...contact.peek, [t.key]: next };
+            if (extra.message) (phone.threads[t.contactId] ??= createThread(t.contactId)).hotMessages.push(extra.message);
+            return next;
         });
     }
 
-    async function request(op, contactId, contact, key, requested) {
-        const layer = floorFor(contactId);
-        layer?.assertWritable();
-        const signature = layer?.signature();
-        const chatId = host.getChatId?.();
-        const settings = getSettings();
-        const view = getComposedState(chatId);
-        const { rows, story, inHome } = isPhoneOnly(contact) ? { rows: [], story: null, inHome: false }
-            : await readStoryForContact(host, contact, settings.rules.storyHistory);
-        const checkContext = () => {
-            if (host.getChatId?.() !== chatId || target(contactId).key !== key) reject('聊天已切换，请重新打开查手机');
+    function snapshot(contactId) {
+        const phone = store.getPhoneState(), contact = phone.contacts[contactId];
+        if (!contact) return null;
+        const t = { contactId, key: chatKey(contact), layer: floorFor(contactId) };
+        const record = recordOf(t);
+        if (!record) return null;
+        const { spots: _spots, leads: _leads, traces: _traces, place, ...view } = structuredClone(record);
+        const talk = talkOf(t);
+        return {
+            ...view, apps: appsOf(record).map(({ key, name, form }) => ({ key, name, form })),
+            stale: isStale(record, { now: clock.now(), talked: talk.length, place: t.layer?.signature() ?? '' }),
+            readOnly: !!t.layer?.readOnly(),
+            messages: talk.slice(-40).map(msg => ({ id: msg.id, mine: msg.from === 'me', text: describeMessagePlain(msg), byUser: !!msg.byUser,
+                time: msg.displayTime || msg.storyTime || (msg.createdAt != null ? clockText(msg.createdAt, offsetMinutes) : '') })),
         };
-        checkContext();
-        const effective = rows.length || inHome ? effectiveState(view, rows, { currentChatId: key || chatId }) : view;
-        const profile = resolveContactProfile(contact);
-        const user = userName();
-        const recent = sentDM(effective.threads[contactId], contactId).map(m => messageLine(m, contact.name, user));
-        const agreements = effective.agreements.filter(a => a.withContactId === contactId && a.state === 'active')
-            .map(a => [a.text, a.whenText, a.whereText].filter(Boolean).join('｜'));
-        const alt = p => p.author?.kind === 'alt' && p.author.key === contactId;
-        const posts = (view.feed?.posts ?? []).filter(p => alt(p) || p.author?.kind === 'contact' && p.author.contactId === contactId)
-            .slice(-12).map(p => [alt(p) ? '微博小号（别人不知道是 TA）' : p.app === 'weibo' ? '微博' : '朋友圈', p.topic, p.text,
-                ...(p.images ?? []).map(image => image.desc)].filter(Boolean).join('｜'));
-        const block = (key, items) => labeled(settings, key, items.filter(Boolean).join('\n'), '\n');
-        const archive = [
-            `联系人：${contact.name}\n用户：${user}`,
-            block('persona', [profile.persona]), block('world', [profile.world]),
-            block('history', [profile.history]), block('relations', [profile.relations, contact.relationships?.toUser]),
-            block('transcript', recent), block('agreements', agreements),
-            block('storyRecent', [story?.time, story?.plot || story?.scene, story?.megaTail,
-                ...(story?.chatHistory ?? []).map(row => `${row.speaker}：${row.text}`)]),
-            block('feed', posts),
-        ].filter(Boolean).join('\n\n');
-        const { messages } = buildPeekRequest(settings, { requested, user, charName: contact.name, archive });
+    }
+
+    async function ask(t, build, parse) {
+        t.layer?.assertWritable();
+        const chatId = host.getChatId?.(), user = userName();
+        const assertSame = () => {
+            if (host.getChatId?.() !== chatId || store.getLifeId() !== t.lifeId || target(t.contactId).key !== t.key) reject('聊天已切换，请重新打开查手机');
+        };
+        const sources = await readPeekSources(ctx, { ...t, chatId, user, assertSame });
+        assertSame();
+        const { messages } = build({ ...sources, user, charName: t.contact.name });
         const result = await subApi.request({ messages, purpose: 'peek', priority: 'interactive', manual: true });
-        const truncated = /^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '');
-        const sections = parsePeekOutput(result.text, { truncated, requested });
-        const merge = previous => {
-            const merged = { ...(op === 'complete' ? previous?.sections : null), ...sections };
-            const visible = visiblePeekSections(merged, user);
-            // 只缓存本轮落地的分区，模型冒写的用户会话连缓存也不留。
-            for (const section of ['wechat', 'chats']) {
-                if (Object.hasOwn(merged, section)) merged[section] = visible[section];
-            }
-            return merged;
-        };
-        if (layer) {
-            checkContext();
-            await layer.save(contactId, merge(layer.entry(contactId)), signature);
-        } else await mutate(contactId, key, (_phone, current, previous) => {
-            checkContext();
-            const merged = merge(previous);
-            current.peek = { ...current.peek, [key]: {
-                at: clock.now(),
-                sections: merged,
-                viewed: previous?.viewed ?? [],
-                returned: op === 'generate' ? false : previous?.returned ?? false,
-                notices: previous?.notices ?? [],
-            } };
-        });
-        emit(op, contactId, key);
-        return snapshot(contactId);
+        assertSame();
+        const parsed = parse(result.text, { truncated: /^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '') });
+        if (!parsed.ok) reject('这次没写成，再点一下重试');
+        return parsed;
     }
 
-    async function generate(op, contactId) {
-        const { contact, key } = target(contactId);
-        const layer = floorFor(contactId);
-        const id = JSON.stringify([contactId, key, layer?.signature()]);
+    /** 同一件事同时只问一次。 */
+    function once(id, run) {
         const pending = requests.get(id);
-        if (pending) {
-            if (op === pending.op) return pending.result;
-            throw new LiveError('busy', '正在生成手机内容');
-        }
-        const cached = layer ? layer.entry(contactId) : cacheAt(contact, key);
-        if (op === 'generate' && cached) {
-            if (cached.returned && !layer) {
-                await mutate(contactId, key, (_phone, _contact, entry) => { if (entry) entry.returned = false; });
-                emit(op, contactId, key);
-            }
-            return snapshot(contactId);
-        }
-        const requested = op === 'complete' ? missingSections(cached?.sections ?? {}) : PEEK_SECTIONS;
-        if (!requested.length) return snapshot(contactId);
-        const result = request(op, contactId, contact, key, requested);
-        requests.set(id, { op, result });
-        try { return await result; }
-        finally { requests.delete(id); }
+        if (pending) return pending;
+        const work = run().finally(() => requests.delete(id));
+        requests.set(id, work);
+        return work;
+    }
+
+    async function visit(t) {
+        const before = recordOf(t), settings = getSettings(), spot = pickSpot(before, spotLines(settings), random);
+        const parsed = await ask(t, input => buildVisitRequest(settings, { ...input, record: before, spot }), parseVisit);
+        await update(t, previous => applyVisit(previous, parsed, { now: clock.now(), place: t.place, talked: talkOf(t).length, spot }));
+        emit('generate', t.contactId, t.key);
+    }
+
+    async function page(t, appKey) {
+        const record = recordOf(t), settings = getSettings();
+        const parsed = await ask(t, input => buildPageRequest(settings, { ...input, record, appKey }), (raw, options) => parsePage(raw, appOf(record, appKey).form, options));
+        const own = name => [userName(), recordOf(t)?.remark.text, record.remark.text, record.remark.was?.text, '用户', '我', '你', '<user>', '{{user}}'].some(alias => sameName(alias, name));
+        await update(t, latest => {
+            if (!latest || latest.visits !== record.visits) reject('手机里的内容已经变了，请重新打开');
+            return applyPage(latest, appKey, parsed, { now: clock.now(), others: name => !own(name) });
+        });
+        emit('page', t.contactId, t.key);
+    }
+
+    async function change(contactId, op, fn, extra) {
+        const t = target(contactId);
+        t.layer?.assertWritable();
+        if (!recordOf(t)) reject('先打开 TA 的手机');
+        const done = await update(t, record => (fn(record) ? record : null), extra);
+        if (done) emit(op, contactId, t.key);
+        return done;
     }
 
     return {
         api: {
             get: snapshot,
-            generate: contactId => generate('generate', contactId),
-            refresh: contactId => generate('refresh', contactId),
-            complete: contactId => generate('complete', contactId),
-            async markViewed(contactId, section) {
-                const { key } = target(contactId);
-                if (!PEEK_SECTIONS.includes(section)) reject('未知查手机分区');
-                const layer = floorFor(contactId);
-                if (layer) {
-                    kernel.guard();
-                    if (await layer.markViewed(contactId, section)) emit('view', contactId, key);
-                    return snapshot(contactId);
-                }
-                const changed = await mutate(contactId, key, (_phone, _contact, entry) => {
-                    if (!entry || entry.viewed.includes(section)) return false;
-                    entry.viewed.push(section);
-                    entry.returned = false;
-                    return true;
-                });
-                if (changed) emit('view', contactId, key);
+            /** 打开手机。没有新事就直接看上次的；fresh = 特意再看一眼有没有新动静。 */
+            async enter(contactId, { fresh = false } = {}) {
+                const t = target(contactId), now = snapshot(contactId);
+                if (now?.readOnly || now && !fresh && !now.stale) return now;
+                await once(JSON.stringify([contactId, t.key, t.place]), () => visit(t));
                 return snapshot(contactId);
             },
-            async putBack(contactId, { confess = false } = {}) {
-                const { key } = target(contactId);
-                const mode = getSettings().peek.notice;
-                let roll;
-                const layer = floorFor(contactId);
-                if (layer) {
-                    const done = await layer.putBack(contactId, { confess,
-                        decide: () => mode === 'always' || (mode === 'sometimes' && random() < 0.5) });
-                    if (done?.msgId) bus.emit('message:added', { threadId: contactId, msgId: done.msgId });
-                    if (done) emit('putBack', contactId, key);
-                    return done;
-                }
-                const now = clock.now();
-                const actionId = makeId('peek', now);
-                const result = await mutate(contactId, key, (phone, _contact, entry) => {
-                    if (!entry || entry.returned) return null;
-                    const viewed = entry.viewed;
-                    const noticed = !confess && viewed.length > 0
-                        && (mode === 'always' || (mode === 'sometimes' && (roll ??= random()) < 0.5));
-                    let msgId = null;
-                    if (noticed) entry.notices.push({ id: actionId, sections: viewed });
-                    if (confess) {
-                        msgId = actionId;
-                        const thread = phone.threads[contactId] ??= createThread(contactId);
-                        thread.hotMessages.push({
-                            id: msgId, from: contactId, kind: 'system_note', text: '你告诉 TA 你看过 TA 的手机',
-                            createdAt: now, displayTime: clockText(now, offsetMinutes), deliveryState: 'sent',
-                            visibility: 'private', markedForStory: false, origin: 'live',
-                        });
-                    }
-                    entry.viewed = [];
-                    entry.returned = true;
-                    return { noticed, confessed: !!msgId, msgId };
-                });
-                if (result?.msgId) bus.emit('message:added', { threadId: contactId, msgId: result.msgId });
-                if (result) emit('putBack', contactId, key);
-                return result;
+            /** 点开一个 App。这趟已经写过的不再请求。 */
+            async open(contactId, appKey) {
+                const t = target(contactId), record = recordOf(t);
+                if (!record || !appOf(record, appKey)) reject('这部手机里没有这个 App');
+                const ready = record.pages[appKey]?.visit === record.visits;
+                if (t.layer?.readOnly()) return snapshot(contactId);
+                if (!ready) await once(JSON.stringify([contactId, t.key, t.place, appKey]), () => page(t, appKey));
+                else if (!record.seen.includes(appKey)) await change(contactId, 'view', latest => markSeen(latest, appKey));
+                return snapshot(contactId);
+            },
+            /** 点开一个别人的会话；有未读的会留下痕迹。 */
+            async read(contactId, threadId) {
+                const t = target(contactId);
+                if (!t.layer?.readOnly()) await change(contactId, 'view', record => readThread(record, threadId, clock.now()));
+                return snapshot(contactId);
+            },
+            /** 替 TA 把草稿发出去：真的成为聊天里的一条。 */
+            async sendDraft(contactId) {
+                const t = target(contactId), draft = recordOf(t)?.draft, now = clock.now();
+                if (!draft || draft.sent) reject('没有要发的草稿');
+                const stamp = ctx.floor?.storyTime?.()?.text;
+                const message = { id: makeId('msg', now), from: contactId, kind: 'text', text: draft.text, byUser: true, createdAt: now,
+                    displayTime: clockText(now, offsetMinutes), deliveryState: 'sent', visibility: 'private', markedForStory: false, origin: 'live',
+                    ...(t.layer && stamp && { storyTime: stamp }) };
+                await change(contactId, 'touch', record => markDraftSent(record, now), { message, act: `替 TA 发了“${draft.text}”` });
+                bus.emit('message:added', { threadId: contactId, msgId: message.id });
+                return snapshot(contactId);
+            },
+            async setRemark(contactId, value) {
+                const text = written(value, 20, '备注');
+                if (recordOf(target(contactId))?.remark.text === text) return snapshot(contactId);
+                await change(contactId, 'touch', record => (changeRemark(record, text, clock.now()), true), { act: `把给自己的备注改成“${text}”` });
+                return snapshot(contactId);
+            },
+            async addLine(contactId, rowId, value) {
+                const text = written(value, 80, '这一行');
+                const done = await change(contactId, 'touch', record => addNoteLine(record, rowId, text, clock.now()), { act: `在备忘录里添了一行“${text}”` });
+                if (!done) reject('这条备忘录已经不在了');
+                return snapshot(contactId);
+            },
+            /** 截一条下来：放进输入框「拿去问 TA」，或写进正文。 */
+            card(contactId, ref) {
+                const contact = store.getPhoneState().contacts[contactId];
+                const record = contact && recordOf({ contactId, key: chatKey(contact), layer: floorFor(contactId) });
+                const card = record && cardOf(record, ref);
+                return card ? { ref, label: `从 TA 手机里截的${card.app}`, app: card.app, text: Array.from(card.text).slice(0, 160).join('') } : null;
             },
             onChange: handler => bus.on('peek:changed', handler),
         },
+        /** 下一次回信要带的：刚发现的痕迹，加上手机里确有的事。 */
         readNotice(contact) {
-            const pending = cacheAt(contact)?.notices ?? [];
-            const sections = [...new Set(pending.flatMap(entry => entry.sections))].map(key => PEEK_LABELS[key]);
-            return { key: chatKey(contact), ids: pending.map(entry => entry.id),
-                text: renderPeekNotice(getSettings(), sections) };
+            const record = stored(contact), left = (record?.traces ?? []).filter(trace => !trace.told);
+            return { key: chatKey(contact), ids: left.map(trace => trace.id), caught: left.some(trace => trace.kind !== 'unread'),
+                text: aftermath(getSettings(), record, left, clock.now()) };
         },
         consumeNotice(contact, notice) {
-            const entry = cacheAt(contact, notice.key);
-            if (entry) entry.notices = entry.notices.filter(item => !notice.ids.includes(item.id));
+            for (const trace of stored(contact, notice.key)?.traces ?? []) if (notice.ids.includes(trace.id)) trace.told = true;
         },
     };
-}
-
-export function buildPeekRequest(settings, { requested = PEEK_SECTIONS, user, charName, archive }) {
-    const sections = requested.map(section => resolvePrompt('peek_section_' + section, settings).text).join('\n');
-    return buildTask(settings, 'peek', {
-        source: () => archive,
-        task: tpl => tpl('peek_phone', { sections }),
-    }, { userName: user, charName });
 }

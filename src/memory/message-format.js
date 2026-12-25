@@ -105,5 +105,5 @@ export function messageLine(msg, name, me = '用户', { reply = false, lookup, i
     const quote = quoteText(target);
     if (quote && target.from === 'me' && target.kind !== 'retracted' && quote === describeTranscript(target)) included?.add(target.id);
     const card = msg?.kind === 'text' && msg.feedPost ? `（发来${msg.feedPost.label}「${msg.feedPost.text}」）` : '';
-    return `${speaker}${quote ? `（引用「${quote}」）` : ''}：${card}${d}`;
+    return `${speaker}${msg?.byUser ? `（这条是${me}拿 TA 的手机发的，不是 TA 本人）` : ''}${quote ? `（引用「${quote}」）` : ''}：${card}${d}`;
 }

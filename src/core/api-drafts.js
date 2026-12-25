@@ -7,7 +7,7 @@ import { brainUserSpoke } from './brain.js';
 import { canQuote } from '../memory/message-format.js';
 import { richPayload } from '../memory/rich-message.js';
 import { prepareChatImage } from './avatar-upload.js';
-import { feedAttachment } from '../social/feed-store.js';
+import { messageCard } from './message-card.js';
 import { clockText } from '../memory/relative-time.js';
 import { createThread, makeId } from '../storage/schema.js';
 import { LiveError } from './errors.js';
@@ -50,7 +50,7 @@ export function createDraftsApi(ctx) {
             payload = { ...payload, src };
         }
         const fields = cleanPayload(payload, contact);
-        if (payload.feedPostId) Object.assign(fields, feedAttachment(getComposedState(host.getChatId?.(), lifeId), threadId, payload.feedPostId));
+        Object.assign(fields, messageCard(ctx, getComposedState(host.getChatId?.(), lifeId), threadId, payload));
         const now = clock.now();
         const draft = { id: makeId('draft', now), ...fields, createdAt: now };
         if (target) {
@@ -90,7 +90,7 @@ export function createDraftsApi(ctx) {
          * 点「发送」：opts.text = 输入框里还没回车的文字（会并入同一批，排在最后）。
          * 返回 { msgIds, deliveryState, done }；忙线 / 睡着（拟真节奏）时只标已送达不请求，等戳一戳或对方醒来。
          */
-        async commitDrafts(threadId, { text, quoteId, feedPostId, confirmLargePrompt, confirmation } = {}) {
+        async commitDrafts(threadId, { text, quoteId, feedPostId, peekRef, confirmLargePrompt, confirmation } = {}) {
             if (ctx.lifeMeet?.paused(store.getLifeId())) throw Object.assign(new Error('见面期间暂停手机发送'), { code: 'LIFE_MEET_ACTIVE' });
             kernel.guard();
             if (store.getLifeId() == null && ctx.floor?.status().unsupportedGroup) throw new LiveError('rejected', '同层手机暂不支持酒馆原生群聊');
@@ -107,7 +107,7 @@ export function createDraftsApi(ctx) {
                 const have = ctx.floor.floorDrafts(target);
                 ctx.floor.assertDraftTarget(target, threadId);
                 if (!have.length && !extra) throw new LiveError('rejected', '没有要发送的消息');
-                const queued = extra ? queueDraft(threadId, { text: extra, quoteId, feedPostId }, target) : null;
+                const queued = extra ? queueDraft(threadId, { text: extra, quoteId, feedPostId, peekRef }, target) : null;
                 const done = ctx.floor.sendDrafts({ threadId, draftIds: have.map(d => d.id) }, target, queued);
                 done.catch(() => {});
                 if (queued) await queued;
@@ -118,7 +118,7 @@ export function createDraftsApi(ctx) {
             const queued = getComposedState().threads[threadId]?.draftMessages ?? [];
             if (!queued.length && !extra) throw new LiveError('rejected', '没有要发送的消息');
             const curChatId = host.getChatId?.();
-            const preparing = !contact.isBrain && contact.kind !== 'group' && ctx.api.prepareFirstCardMessage(threadId, { message: extra ? { kind: 'text', text: extra, quoteId, feedPostId } : null });
+            const preparing = !contact.isBrain && contact.kind !== 'group' && ctx.api.prepareFirstCardMessage(threadId, { message: extra ? { kind: 'text', text: extra, quoteId, feedPostId, peekRef } : null });
             if (preparing) {
                 await preparing;
                 kernel.guard();
@@ -144,7 +144,7 @@ export function createDraftsApi(ctx) {
                 const batch = [...(t.draftMessages ?? [])];
                 if (extra) {
                     const quote = typeof quoteId === 'string' && canQuote(t.hotMessages.find(m => m.id === quoteId));
-                    batch.push({ kind: 'text', text: extra, ...(quote ? { quoteId } : {}), ...feedAttachment(view, threadId, feedPostId) });
+                    batch.push({ kind: 'text', text: extra, ...(quote ? { quoteId } : {}), ...messageCard(ctx, view, threadId, { feedPostId, peekRef }) });
                 }
                 if (!batch.length) return [];
                 const out = batch.map(toMsg);

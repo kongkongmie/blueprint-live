@@ -147,6 +147,7 @@ export function messageBubble(item, ctx = {}) {
         ? `<small class="lv-delivery">${esc(msg.speaker)}</small>` : '';
     const rich = richBody(msg, !mine && !isDraft, !!ctx.canCall, { draw: isDraft ? null : ctx.draw, from: mine ? 'me' : msg.from });
     const body = rich || renderMessageBody(msg, { sticker, share, imageCard }, { ...ctx, msgId: msg.id });
+    const byUser = msg.byUser ? '<small class="lv-delivery">这句是你替 TA 发的</small>' : '';
     const attached = msg.feedPost ? `<div class="lv-messagequote"><b>${esc(msg.feedPost.label)}</b><span>${esc(msg.feedPost.text)}</span></div>` : '';
     const quote = item.quote ? btn('jump:' + msg.quoteId, (item.quoteFrom ? `<b>${esc(item.quoteFrom)}</b>` : '') + `<span>${esc(item.quote)}</span>`, 'lv-messagequote', '回到被引用的那条')
         : item.quoteGone ? '<div class="lv-messagequote"><span>原消息已不在当前剧情</span></div>' : '';
@@ -157,7 +158,7 @@ export function messageBubble(item, ctx = {}) {
         ? btn(`retry-vision:${msg.id}`, '识图失败 · 重新识图', 'lv-link') : '';
     const note = isArchived ? '' : ({ delivered_busy: '已送达 · 对方正在忙', delivered_asleep: '已送达 · 对方可能睡了' }[msg.deliveryState] ?? '');
     const pending = !isArchived && msg.deliveryState === 'pending' ? '<div class="lv-delivery" data-pending>发送中…</div>' : '';
-    return `<article class="lv-msg ${mine ? 'lv-mine' : 'lv-theirs'} ${continued ? 'lv-continued' : ''} ${isArchived ? 'lv-archived' : ''}" data-msg="${esc(msg.id)}"${item.retracting ? ' data-retracting' : ''}>${face}<div class="lv-msgbody">${speaker}${kindCls ? quote : ''}<div class="lv-bubble ${kindCls} ${isDraft ? 'lv-draft' : ''}" aria-label="${aria}">${attached}${kindCls ? '' : quote}${body}</div>${voice}${draftMeta}${failed}${visionFailed}${note ? `<div class="lv-delivery">${note}</div>` : ''}${pending}</div></article>`;
+    return `<article class="lv-msg ${mine ? 'lv-mine' : 'lv-theirs'} ${continued ? 'lv-continued' : ''} ${isArchived ? 'lv-archived' : ''}" data-msg="${esc(msg.id)}"${item.retracting ? ' data-retracting' : ''}>${face}<div class="lv-msgbody">${speaker}${kindCls ? quote : ''}<div class="lv-bubble ${kindCls} ${isDraft ? 'lv-draft' : ''}" aria-label="${aria}">${attached}${kindCls ? '' : quote}${body}</div>${byUser}${voice}${draftMeta}${failed}${visionFailed}${note ? `<div class="lv-delivery">${note}</div>` : ''}${pending}</div></article>`;
 }
 
 export function agreementPin(a) {

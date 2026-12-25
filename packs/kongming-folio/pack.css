@@ -2418,7 +2418,6 @@
 #bp-live-root .lv-shot {width:236px;max-width:100%;border:1px solid var(--lv-border-soft);box-shadow:var(--lv-shadow-1);}
 #bp-live-root .lv-shot > img {display:block;width:100%;max-height:320px;object-fit:cover;}
 #bp-live-root .lv-feed-photos .lv-fakephoto {width:100%;max-width:260px;}
-#bp-live-root .lv-peek-photos .lv-fakephoto {margin:0;}
 #bp-live-root .lv-feed-settings h4 {margin:20px 0 4px;font:500 calc(15px*var(--lv-fs))/1.5 var(--lv-font-title);color:var(--lv-ink);}
 #bp-live-root .lv-feed-settings h4 + p {margin:0 0 10px;font-size:calc(13px*var(--lv-fs));color:var(--lv-ink-muted);text-wrap:pretty;}
 #bp-live-root .lv-npc-level {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}

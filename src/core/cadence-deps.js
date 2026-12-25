@@ -90,7 +90,7 @@ export function createCadenceModule(ctx) {
                 });
                 for (const id of turn.userMsgIds) bus.emit('message:updated', { threadId: turn.threadId, msgId: id });
                 if (stateName === 'sent') {
-                    if (turn.peekNotice?.ids.length) bus.emit('feats:did', { act: 'caught' });
+                    if (turn.peekNotice?.caught) bus.emit('feats:did', { act: 'caught' });
                     if (turn.canMail && turn.reply?.letter) ctx.mail.posted();
                     if (turn.lifeId === BRAIN) return ctx.brain.accept(turn);
                     try { await ctx.social.accept(turn); }

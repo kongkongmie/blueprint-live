@@ -6,7 +6,7 @@ const segment = (label, act, rows, current) => `<div class="lv-npc-level" role="
 
 export function feedSettings(env) {
     const { ctx, v, local, saveSection } = env, { data, ui } = ctx;
-    const { feed, peek } = data.getSettings();
+    const { feed } = data.getSettings();
     const limit = (name, title, min, max) => `<label class="lv-field">${title}<select name="${name}">${name === 'every' ? '' : `<option value="" ${feed[name] == null ? 'selected' : ''}>不限</option>`}${Array.from({ length: max - min + 1 }, (_, i) => {
         const n = min + i;
         return `<option value="${n}" ${feed[name] === n ? 'selected' : ''}>${name === 'every' ? (n === 1 ? '每轮' : `每 ${n} 轮`) : `${n} 条`}</option>`;
@@ -26,8 +26,7 @@ export function feedSettings(env) {
             feed: { title: '动态', note: '朋友圈和微博多久更新、有没有小号', html: () => `<section class="lv-feed-settings">${sw('toggle-feed', '聊天时顺便刷新动态', '随回信一起更新，每次会多花一点 token；你刚发帖或评论时下一轮就会有人接', feed.enabled)}
                 <div>${limit('every', '刷新频率', 1, 3)}${limit('maxPosts', '新帖上限', 0, 3)}${limit('maxComments', '评论上限', 0, 5)}</div>
                 ${sw('toggle-alts', '角色会有微博小号', '角色会用小号发真心话，昵称看不出是谁，可以猜', feed.alts)}
-                <h4>路人多不多</h4><p>朋友圈里也会出现熟人和路人发的内容。</p>${segment('路人多不多', 'feed-npc', [['few', '少'], ['normal', '适中'], ['many', '多']], feed.npcLevel ?? 'normal')}</section>
-                <section class="lv-feed-settings lv-peek-settings"><h3>查手机会不会被发现</h3><p>悄悄放回手机后，TA 会发现你翻看过吗？</p>${segment('查手机会不会被发现', 'peek-notice', [['always', '总会'], ['sometimes', '有时'], ['never', '不会']], peek?.notice ?? 'sometimes')}</section>`
+                <h4>路人多不多</h4><p>朋友圈里也会出现熟人和路人发的内容。</p>${segment('路人多不多', 'feed-npc', [['few', '少'], ['normal', '适中'], ['many', '多']], feed.npcLevel ?? 'normal')}</section>`
                 + (local ? '' : sub('真实网页') + sw('toggle-search-consent', 'TA 会转真实网页', searchOn ? '已开启。好友会偶尔转知乎、豆瓣、贴吧等网站的真实内容给你，可在好友资料里单独关' : '打开后，酒馆会定时读取公开榜单，好友从中挑内容转给你。不开也能收到 AI 编的分享', searchOn)
                     + `<label class="lv-field">每天最多读几次 <output data-search-budget>${sr.limit} 次（今日已用 ${sr.used} 次 · 剩余 ${sr.remaining} 次）</output><input type="range" min="0" max="50" value="${sr.limit}" name="searchLimit" data-setting></label>`
                     + (!sr.available ? '<p class="lv-note">当前环境不能访问网页，只会收到 AI 编的分享。</p>' : '')) },
@@ -40,7 +39,6 @@ export function feedSettings(env) {
             'toggle-feed': () => saveSection({ feed: { enabled: !feed.enabled } }),
             'toggle-alts': () => saveSection({ feed: { alts: !feed.alts } }),
             'feed-npc': npcLevel => saveSection({ feed: { npcLevel } }),
-            'peek-notice': notice => saveSection({ peek: { notice } }),
             'toggle-search-consent': async () => {
                 try {
                     if (searchOn) {

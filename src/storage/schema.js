@@ -86,7 +86,6 @@ export function createDefaultSettings() {
         appearance: { activePackId: 'kongming-folio', themePack: null },
         feed: feedSettings(),
         draw: drawSettings(),
-        peek: { notice: 'sometimes' },
         privacyLock: normalizePrivacyLock(),
         installedThirdPartyApps: [],
         prompts: { allowUserEdit: false, overrides: {}, labels: {}, sets: [], layouts: normalizeLayouts(), globalChatStyle: '' },
@@ -208,7 +207,6 @@ export function normalizeSettings(raw) {
     }
     s.feed = feedSettings(s.feed);
     s.draw = drawSettings(raw?.draw);
-    s.peek = { notice: ['always', 'sometimes', 'never'].includes(s.peek?.notice) ? s.peek.notice : 'sometimes' };
     s.privacyLock = normalizePrivacyLock(s.privacyLock);
     s.rules.storyHistory = normalizeStoryHistory(raw?.rules?.storyHistory);
     s.rules.sendMode = raw?.rules?.sendMode === 'now' ? 'now' : 'queue';

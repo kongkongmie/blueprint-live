@@ -18,7 +18,7 @@
 #bp-live-root[data-typeface="system"], #bp-live-root[data-typeface="sans"] { --lv-font-num: Arial, monospace !important; }
 #bp-live-root[data-typeface], #bp-live-root[data-typeface] * { font-variant-numeric: lining-nums tabular-nums; }
 #bp-live-root[data-typeface="LiveVivoLocal"] * {font-variation-settings: 'wght' 300, 'opsz' 16;}
-#bp-live-root .lv-clock, #bp-live-root .lv-time, #bp-live-root .lv-peek-plate strong,
+#bp-live-root .lv-clock, #bp-live-root .lv-time,
 #bp-live-root .lv-count, #bp-live-root .lv-sendbadge, #bp-live-root .lv-feed-weibo footer button {font-family:var(--lv-font-num);}
 #bp-live-root .lv-type {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
 #bp-live-root .lv-type h3, #bp-live-root .lv-type p {grid-column:1/-1;}
@@ -61,9 +61,6 @@
 #bp-live-root .lv-feed-weibo footer button {flex:1;gap:6px;}
 #bp-live-root .lv-feed-liked svg {fill:currentColor;}
 /* 私密页 */
-#bp-live-root .lv-peek-plate .lv-art {clip-path:inset(0 0 0 57%);mask-image:linear-gradient(to right,var(--lv-clear) 57%,var(--lv-ink) 72%);}
-#bp-live-root .lv-peek-plate {container-type:inline-size;}
-#bp-live-root .lv-peek-plate strong {font-size:min(16cqw,50px);}
 #bp-live-root .lv-forgot-pin summary, #bp-live-root .lv-avatar-inputs summary {display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer;min-height:32px;}
 #bp-live-root .lv-forgot-pin summary::-webkit-details-marker, #bp-live-root .lv-avatar-inputs summary::-webkit-details-marker {display:none;}
 #bp-live-root .lv-forgot-pin[open] svg, #bp-live-root .lv-avatar-inputs details[open] svg {transform:rotate(180deg);}

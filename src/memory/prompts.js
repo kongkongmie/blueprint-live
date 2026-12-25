@@ -142,7 +142,3 @@ export function promptAmount(settings, kind, vars) {
 export function labeled(settings, key, content, separator = '', vars) {
     return content ? [promptLabel(settings, key, vars), content].filter(Boolean).join(separator) : '';
 }
-
-export function renderPeekNotice(settings, sections) {
-    return sections.length ? renderTemplate(resolvePrompt('peek_notice', settings).text, { sections: sections.join('、') }) : '';
-}

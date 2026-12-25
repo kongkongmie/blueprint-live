@@ -215,7 +215,7 @@ export function updateFloor(rows, floorIndex, expectedVersion, operation) {
             if ((!entry.messages?.length && !entry.events?.length && !patches?.length)
                 || !validRecords(entry.messages) || !validRecords(entry.events)
                 || !validPatches(patches)) return null;
-            // 动态超上限与查手机换缓存时，顺手丢掉同类旧记录。
+            // 动态超上限与查手机换记录时，顺手丢掉同类旧记录。
             if (Array.isArray(copy.prune)) entries = entries.filter(e => !(copy.prune.includes(e.id) && /^(feed:(auto|gen)|peek:cache):/.test(e.id)));
             entries.push({ id: entry.id, type, messages: entry.messages, events: entry.events, ...(patches?.length ? { patches } : {}) });
         }

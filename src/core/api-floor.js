@@ -23,7 +23,7 @@ export function createFloorApi(ctx) {
     const reading = createFloorView(floor, position);
     const { view, toPhoneMessage, sentRounds } = reading;
     const feed = createFloorFeed({ kernel, host, store, session, status, storyTime, changed, locked, whenFree });
-    const peek = createFloorPeek({ kernel, clock, store, session, feed, scope, storyTime, changed, locked, whenFree, offsetMinutes });
+    const peek = createFloorPeek({ session, feed, scope, changed, locked, whenFree });
     const agreements = createFloorAgreements({ kernel, bus, clock, session, status, scope, aliasOf, storyTime, changed, busy, locked });
     const rich = createFloorRich({ ctx, session, status, scope, aliasOf, toPhoneMessage, changed, busy, locked });
     const chatPrompt = createFloorChatPrompt(floor, position, reading, feed);

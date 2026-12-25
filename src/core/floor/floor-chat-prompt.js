@@ -4,7 +4,7 @@ import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { buildWebShare } from '../../memory/share-protocol.js';
 import { searchAllowed, siteInfo } from '../../media/search.js';
 import { safeHttpUrl } from '../../media/sanitize.js';
-import { pendingPeekNotice } from '../floor-peek.js';
+import { pendingPeek } from '../floor-peek.js';
 import { applyAgreements, promptAgreements } from '../floor-agreements.js';
 import { stripThinking } from '../../memory/line-protocol.js';
 import { groupRoster } from '../floor-groups.js';
@@ -65,6 +65,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
         // 动态和气泡共用一次请求。重抽使用原来的轮次和回复前的动态快照。
         const turnIds = new Set(replay.messages.filter(m => m.roundId).map(m => m.roundId));
         const social = { feed: feed.view(path, chatId), contacts, threads: { [thread.id]: thread } };
+        const peeked = pendingPeek(replay, thread.id, settings, clock.now());
         const prompt = buildChatMessages({
             settings, floorPhone: true, allowSearch: feedCandidates.length > 0, feedCandidates, feedState: social, feedRound: turnIds.size + (beforeReply ? 0 : 1),
             chatState: {
@@ -80,9 +81,9 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
             now: clock.now(), userName: host.getUserName?.(), tavernPersona: host.getUserPersona?.(),
             budget: ctx.budgetTokens, offsetMinutes: ctx.offsetMinutes,
             ...(s.group ? { groupTask: { name: s.group.name, roster: groupRoster(s.group, contacts, () => '') } } : {}),
-            peekNotice: pendingPeekNotice(replay, thread.id, settings),
+            peekNotice: peeked.text,
         });
-        return { prompt, social, firstSend: !replay.messages.some(m => m.roundId && m.from === 'me' && aliasOf(s, m.threadId) === thread.id) };
+        return { prompt, social, caught: peeked.caught, firstSend: !replay.messages.some(m => m.roundId && m.from === 'me' && aliasOf(s, m.threadId) === thread.id) };
     }
 
     /** 「逛」：给本轮挑几条真实网页；群聊、没开总开关或这个人单独关了就没有。 */

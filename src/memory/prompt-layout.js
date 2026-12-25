@@ -47,7 +47,7 @@ const catalog = [
     row('agreements', '有效约定', '档案', '记忆 · 手机', CAST),
     row('notebook_recall', '小本本', '档案', '记忆 · 手机', [...NEAR, 'daily'], { template: 'notebook_recall' }),
     row('feed_context', '最近动态', '档案', '记忆 · 手机', ['dm', 'group']),
-    row('peek_notice', '发现手机被翻过', '档案', '记忆 · 手机', ['dm'], { template: 'peek_notice' }),
+    row('peek_notice', '翻过 TA 手机之后', '档案', '记忆 · 手机', ['dm'], { template: 'peek_notice' }),
     row('brain_archives', '各段人生的近况', '档案', '记忆 · 手机', ['brain', 'daily'], { template: 'brain_archives' }),
     row('brain_knowledge', '翻资料（知识库）', '档案', '记忆 · 手机', ['brain'], { template: 'brain_knowledge' }),
     row('brain_story', '正在玩的故事（破墙）', '档案', '记忆 · 正文', ['brain'], { template: 'brain_story' }),

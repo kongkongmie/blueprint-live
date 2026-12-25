@@ -43,7 +43,7 @@ export function buildStoryPhoneWindow(rows, { type, budget, userName, settings =
         if (!rounds.has(round)) rounds.set(round, []);
         const label = { private: '私聊', group: '群聊', public: '公开' }[scope];
         const name = safeLine(message.threadName || message.storyIdentity || message.threadId);
-        const speaker = safeLine(message.speaker || message.senderName || (message.from === 'me' ? '用户' : '角色'));
+        const speaker = safeLine(message.speaker || message.senderName || (message.from === 'me' ? '用户' : '角色')) + (message.byUser ? `（${user || '用户'}拿 TA 手机发的）` : '');
         rounds.get(round).push(`[${label}｜${name}] ${speaker}${rich ? '' : '：'}${text}`);
     }
 

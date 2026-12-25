@@ -2,7 +2,7 @@ import { requireSameSave } from './api-saves.js';
 import { brainUserSpoke } from './brain.js';
 // api 子模块：手机聊天消息（发送 / 戳一戳 / 重试 / 取消 / 已读）、约定账本动作、见面入口与启动恢复。
 import { richPayload } from '../memory/rich-message.js';
-import { feedAttachment } from '../social/feed-store.js';
+import { messageCard } from './message-card.js';
 import { clockText } from '../memory/relative-time.js';
 import { createThread, makeId } from '../storage/schema.js';
 import { LiveError } from './errors.js';
@@ -78,7 +78,7 @@ export function createMessagesApi(ctx) {
             const deliveryState = isQuietPresence ? (targetContact.presence === 'asleep' ? 'delivered_asleep' : 'delivered_busy') : 'pending';
             const msg = {
                 id: makeId('msg', now), from: 'me',
-                ...feedAttachment(curView, threadId, payload.feedPostId),
+                ...messageCard(ctx, curView, threadId, payload),
                 ...(rich ?? (stickerHit ? { kind: 'sticker', sticker: stickerHit.name, stickerId: stickerHit.stickerId } : { kind: 'text', text: body })),
                 ...(rich?.kind === 'image' && rich.src ? { imagePending: true } : {}),
                 createdAt: now, displayTime: clockText(now, offsetMinutes), deliveryState, visibility: 'private', markedForStory: false, origin: 'live',

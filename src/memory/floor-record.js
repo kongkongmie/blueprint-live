@@ -1,5 +1,6 @@
 import { agreementNotes } from '../core/floor-agreements.js';
 import { feedNotes } from '../core/floor-feed.js';
+import { peekNotes } from '../core/floor-peek.js';
 import { describeMessagePlain } from './message-format.js';
 import { notesOn, putNote } from './notebook.js';
 import { richSentence, settlementNotes } from './rich-sentence.js';
@@ -14,7 +15,7 @@ export const isAgreementLine = text => signals.some(pattern => pattern.test(text
 
 // 只读取当前有效气泡，撤回和废案都不参与纪事。
 export function floorChronicle(replay, index, userName) {
-    const agreed = [...agreementNotes(replay, index).slice(-6), ...settlementNotes(replay, index).slice(-3), ...feedNotes(replay, index).slice(-6)];
+    const agreed = [...agreementNotes(replay, index).slice(-6), ...settlementNotes(replay, index).slice(-3), ...feedNotes(replay, index).slice(-6), ...peekNotes(replay, index).slice(-3)];
     const limit = Math.max(300, 1200 - (agreed.length ? agreed.join('；').length + 1 : 0));
     const withAgreed = text => [...agreed, text].filter(Boolean).join('；') || null;
     const joined = entries => entries.map(entry => entry.line).join('；');
@@ -22,7 +23,7 @@ export function floorChronicle(replay, index, userName) {
     const conversations = new Map();
     const names = new Map();
     for (const m of replay.messages) {
-        if (m.floorIndex !== index || m.kind === 'retracted' || m.kind === 'inner_voice' || m.visibility === 'internal') continue;
+        if (m.floorIndex !== index || m.kind === 'retracted' || m.kind === 'inner_voice' || m.visibility === 'internal' || m.byUser) continue; // 替 TA 发的那句由 peekNotes 写
         const note = m.kind === 'system_note' && !!m.targetId;
         // 同楼红包、转账的结果已写在那条消息里，回执不重复。
         if (note && replay.messages.some(t => t.id === m.targetId && t.floorIndex === index)) continue;

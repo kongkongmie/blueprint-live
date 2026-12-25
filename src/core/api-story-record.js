@@ -129,16 +129,22 @@ export function createStoryRecordModule(ctx) {
             return { text: markText(contact, pickMessages(view, contactId, [msgId])), name: contact.remark || contact.name,
                 recorded: messageRecorded(host.getChat?.(), msgId), chatId };
         },
-        /** 把手机消息写成正文末尾的一条旁白。先写正文，写成了才记纪事，失败不留半条。 */
+        /** 从 TA 手机里截的一条，写进正文之前先看的那句话。 */
+        previewStoryClip(contactId, ref) {
+            const { chatId, contact } = markTarget(contactId), card = ctx.peek.api.card(contactId, ref);
+            if (!card) throw new LiveError('rejected', '这一条已经不在 TA 的手机里了');
+            return { text: `在${contact.remark || contact.name}的手机里看到（${card.app}）：${card.text}`.slice(0, MARK_MAX), name: contact.remark || contact.name, recorded: false, chatId };
+        },
+        /** 把手机消息写成正文末尾的一条旁白。先写正文，写成了才记纪事，失败不留半条。不传 msgIds 就只写 text 这句。 */
         async markMessagesForStory(contactId, msgIds = [], { text, chatId: expected } = {}) {
             const { chatId, contact, view } = markTarget(contactId);
             if (expected != null && expected !== chatId) throw new LiveError('rejected', '聊天已切换，这次没有写入');
-            const msgs = pickMessages(view, contactId, msgIds);
+            const msgs = !msgIds.length && text != null ? [] : pickMessages(view, contactId, msgIds);
             const body = text == null ? markText(contact, msgs) : String(text).replace(/\s+/g, ' ').trim().slice(0, MARK_MAX);
             if (!body) throw new LiveError('rejected', '写一句要记下的事');
             const now = clock.now(), ids = msgs.map(m => m.id);
             const record = createChronicle({ now, text: body, contactId, source: 'user_marked', msgId: ids[0], homeChatId: chatId });
-            record.sourceMsgRange = { fromMsgId: ids[0], toMsgId: ids.at(-1) };
+            if (ids.length) record.sourceMsgRange = { fromMsgId: ids[0], toMsgId: ids.at(-1) };
             if (view.worldMode === 'parallel') record.parallelAllowedInStory = true;
             const note = buildRecordText([record], { contacts: view.contacts, userName: host.getUserName?.() ?? '' });
             const floor = await host.appendStoryNote(chatId, buildRecordMessage({ text: note, chronicleIds: [record.id], msgIds: ids, now, sendDate: new Date(now).toISOString() }));

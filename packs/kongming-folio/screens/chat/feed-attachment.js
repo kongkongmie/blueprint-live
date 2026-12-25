@@ -1,10 +1,13 @@
 import { btn, esc, icon } from '../../parts.js';
 
-// 再绘同一路由时，已发送或取消的帖子不能重新夹入。
+// 夹在下一句话里的卡片：一条动态（/feed/p1），或从 TA 手机里截的一条（/peek/r3）。
+// 再绘同一路由时，已发送或取消的不能重新夹入。
 export function createFeedAttachment({ el, data, ui, route, id }, clearedPosts) {
     let attachment;
     const postId = !clearedPosts.has(route) && /\/feed\/(p\d+)$/.exec(route.path)?.[1];
-    let post = postId && data.feed.list().find(p => p.id === postId && p.author.contactId === id);
+    const ref = !clearedPosts.has(route) && /\/peek\/(r\d+|draft|remark)$/.exec(route.path)?.[1];
+    const clip = ref && data.peek?.card(id, ref);
+    let post = clip ? { clip } : postId && data.feed.list().find(p => p.id === postId && p.author.contactId === id);
     function clearPost() {
         post = null;
         clearedPosts.add(route);
@@ -14,10 +17,10 @@ export function createFeedAttachment({ el, data, ui, route, id }, clearedPosts) 
     let attaching = false;
     const attach = send => async (thread, payload) => {
         if (!post || !payload.text?.trim()) return send(thread, payload);
-        if (attaching) throw new Error('正在附上这条动态，请稍候');
+        if (attaching) throw new Error('正在附上，请稍候');
         attaching = true;
         try {
-            const result = await send(thread, { ...payload, feedPostId: post.id });
+            const result = await send(thread, { ...payload, ...(post.clip ? { peekRef: post.clip.ref } : { feedPostId: post.id }) });
             clearPost();
             return result;
         } finally { attaching = false; }
@@ -27,8 +30,8 @@ export function createFeedAttachment({ el, data, ui, route, id }, clearedPosts) 
     function mount() {
         attachment = el.querySelector('[data-region=feed-post]');
         if (post) {
-            const summary = post.text || post.images?.[0]?.desc || post.original?.text || '转发微博';
-            attachment.innerHTML = `<div class="lv-feed-attachment">${icon('envelope', 19)}<div><b>${post.app === 'weibo' ? '微博' : '朋友圈'} · ${esc(post.author.name)}</b><p>${esc(summary)}</p></div>${btn('clear-post', icon('close', 16), 'lv-iconbtn', '取消带帖')}</div>`;
+            const summary = post.clip?.text || post.text || post.images?.[0]?.desc || post.original?.text || '转发微博';
+            attachment.innerHTML = `<div class="lv-feed-attachment">${icon(post.clip ? 'phone' : 'envelope', 19)}<div><b>${post.clip ? esc(post.clip.label) : `${post.app === 'weibo' ? '微博' : '朋友圈'} · ${esc(post.author.name)}`}</b><p>${esc(summary)}</p></div>${btn('clear-post', icon('close', 16), 'lv-iconbtn', '不带这张')}</div>`;
             ui.onLeave(data.feed.onChange(e => { if (e.op === 'switch') clearPost(); }));
         }
     }
