@@ -1,10 +1,11 @@
 // 复用头像压缩和站内上传。聊天图片失败只留描述，头像仍可退回小图。
 export const prepareAvatar = (file, host) => prepareImage(file, host, 'avatar');
 export const prepareChatImage = (file, host, guard) => prepareImage(file, host, 'img', guard).catch(() => '');
+export const prepareLifeDrawImage = (file, host, guard) => prepareImage(file, host, 'img', guard, 'life-draw-').catch(() => '');
 
 export const prepareBackground = (file, host, guard) => prepareImage(file, host, 'bg', guard);
 
-async function prepareImage(file, host, kind, guard) {
+async function prepareImage(file, host, kind, guard, marker = '') {
     const background = kind === 'bg';
     const chat = kind === 'img';
     if (!file || !/^image\/(png|jpeg|webp|gif)$/i.test(file.type || '')) throw new Error('请选择 PNG / JPG / WebP / GIF 格式的图片');
@@ -35,7 +36,7 @@ async function prepareImage(file, host, kind, guard) {
     }
     if (bytes <= (chat || background ? 2048 : 200) * 1024 && host.uploadUserFile) {
         const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
-        const name = `bp-live-${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+        const name = `bp-live-${kind}-${marker}${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
         guard?.();
         try { return await host.uploadUserFile(name, match[2]); } catch { /* 退回小图 */ }
     }

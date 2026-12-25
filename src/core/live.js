@@ -68,11 +68,13 @@ import { createLifeStage } from './life-stage.js';
 import { createStoryStart } from './life-story-start.js';
 import { createLifeCard } from './life-card.js';
 import { createLives } from './api-lives.js';
+import { createImageCleanup } from './image-cleanup/index.js';
 import { createLifeGroups } from './life-groups.js';
 import { createDiagnostics, rememberErrors } from './diagnostics.js';
 import { createUsage } from './usage.js';
 import { createRoundsApi } from './api-rounds.js';
 import { createPrivacyLock } from './privacy-lock.js';
+import { LINE_TEST_LIMIT } from '../transport/reply-limits.js';
 
 export const EVENTS = ['ready', 'feats:did', 'feats:changed', 'feats:news', 'brain:changed', 'brain:knowledge', 'enabled:changed', 'chat:switched', 'message:queued', 'message:added', 'message:updated', 'message:typing', 'call:changed', 'call:incoming', 'draw:changed', 'arrival:landed', 'mail:changed', 'stay:changed', 'diary:changed', 'morning:changed', 'daily:changed',
     'turn:debouncing', 'turn:status', 'agreement:changed', 'chronicle:changed', 'contact:changed', 'meet:requesting', 'meet:started', 'meet:ended', 'meet:failed', 'transport:progress', 'storage:error', 'storage:saved', 'theme:changed', 'pack:changed', 'story:guard',
@@ -117,36 +119,31 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         return getStoryState(chatId);
     };
 
+    const imageVerdictIO = {
+        getDirectMode: () => getSettings().api.modelImages.directMode,
+        readVerdict: key => getSettings().imageVerdicts?.[key],
+        writeVerdict: (key, canSee) => store.mutateSettings(s => { (s.imageVerdicts ??= {})[key] = canSee; }),
+    };
     const adapters = {
         blueprint: createBlueprintAdapter({
             getBridge: () => host.getBlueprintBridge?.(),
             win: host.window,
             onProgress: p => bus.emit('transport:progress', p),
             getFollowAntiReview: () => !!getSettings().api?.followAntiReview,
-            getDirectMode: () => getSettings().api.modelImages.directMode,
-            readVerdict: key => getSettings().imageVerdicts?.[key],
-            writeVerdict: (key, canSee) => store.mutateSettings(s => {
-                if (typeof canSee === 'boolean') (s.imageVerdicts ??= {})[key] = canSee;
-                else if (s.imageVerdicts) delete s.imageVerdicts[key];
-            }),
+            ...imageVerdictIO,
         }),
         connection: createConnectionAdapter({
             getService: () => host.getConnectionService?.(),
             getProfileId: () => getSettings().api.connectionProfileId,
             getSource: profile => host.getConnectionSource?.(profile),
-            getDirectMode: () => getSettings().api.modelImages.directMode,
-            readVerdict: key => getSettings().imageVerdicts?.[key],
-            writeVerdict: (key, canSee) => store.mutateSettings(s => {
-                if (typeof canSee === 'boolean') (s.imageVerdicts ??= {})[key] = canSee;
-                else if (s.imageVerdicts) delete s.imageVerdicts[key];
-            }),
+            ...imageVerdictIO,
         }),
         direct: host.lines,
         main: createMainApiAdapter({ generateMain: host.generateMain?.bind(host) }),
         vision: createVisionAdapter({ host, getSettings, fetchImpl }),
     };
     const usage = createUsage({ store, clock, offsetMinutes, logger });
-    const subApi = createSubApi({ kernel, getSettings, adapters, onUsage: usage.note });
+    const subApi = createSubApi({ kernel, getSettings, adapters, ...imageVerdictIO, onUsage: usage.note });
     const ledger = createAgreementLedger({
         store, clock, getChatId: () => host.getChatId?.(),
         onChange: p => { bus.emit('agreement:changed', p); bus.emit('chronicle:changed', { agreementId: p.agreementId, status: 'active' }); },
@@ -313,11 +310,11 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     }
 
     const api = {
-        ...lifeApi,
+        ...lifeApi, imageCleanup: createImageCleanup({ host, store }),
         ...(host.capabilities && { capabilities: host.capabilities }),
         ...(host.lines && { local: {
             lines: { ...host.lines, resolve: undefined, test: (lineId, signal) => subApi.request({
-                lineId, signal, purpose: 'line-test', messages: [{ role: 'user', content: 'Reply OK' }], maxTokens: 16,
+                lineId, signal, purpose: 'line-test', messages: [{ role: 'user', content: 'Reply OK' }], maxTokens: LINE_TEST_LIMIT,
             }).then(() => ({ ok: true })) },
             cards: {
                 ...host.cards,
@@ -355,7 +352,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         // —— 只读 / 总开关 / 设置
         isEnabled: () => kernel.isEnabled(),
         getSettings: () => visibleSettings(getSettings()),
-        ...createVisionApi({ ctx, kernel, getSettings, subApi, adapters, update: patch => api.updateSettings(patch) }),
+        ...createVisionApi({ ctx, kernel, getSettings, subApi, update: patch => api.updateSettings(patch) }),
         /** 发一句最短的话试试回信线路通不通；没通就抛出原因。 */
         async testReplyLine() {
             kernel.guard();
@@ -412,12 +409,6 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             if (rest.api?.vision) rest.api = { ...rest.api, vision: dropStaleKey(rest.api.vision, getSettings().api.vision) };
             for (const [scene, layout] of Object.entries(rest.prompts?.layouts ?? {})) validateLayout(layout, scene);
             if (Object.keys(rest).length) await store.patchSettings(rest);
-            if (rest.api?.modelImages?.directMode === 'yes') {
-                const target = adapters.connection.imageTarget();
-                if (target) await adapters.connection.verdict(target.key, undefined);
-                const bp = adapters.blueprint.imageTarget();
-                if (bp) await adapters.blueprint.verdict(bp.key, undefined);
-            }
             if (enabled !== undefined) await api.setEnabled(enabled);
             return visibleSettings(getSettings());
         },

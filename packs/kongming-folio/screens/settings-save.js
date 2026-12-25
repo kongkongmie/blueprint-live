@@ -1,6 +1,7 @@
 // 空明手札 · 设置 / 高级里的「存档与备份」和「用量」。
 import { btn, esc } from '../parts.js';
 import { showError, sub, wire } from './shared.js';
+import { imageCleanupSettings, paintBackupWarning } from './image-cleanup.js';
 
 const two = n => String(n).padStart(2, '0');
 const when = at => { const d = new Date(at); return `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${two(d.getHours())}:${two(d.getMinutes())}`; };
@@ -15,7 +16,7 @@ function savePage(data) {
     return state
         + sub('整机导出') + `<p class="lv-note">所有人生、剧情手机、主脑、角色卡、旧聊天和设置，装进一个文件。密钥和锁屏密码不会带走。</p>
             <label class="lv-check"><input type="checkbox" name="saveImages" checked><span><b>连图片一起</b><small>文件会大一些，换设备时头像和照片都在</small></span></label>${btn('save-export', '导出整机', 'lv-primary')}
-            <p class="lv-note">写在正文楼层里的手机聊天属于那份正文，换酒馆时要连酒馆聊天一起搬。</p>`
+            <p class="lv-warning" data-backup-warning hidden></p><p class="lv-note">写在正文楼层里的手机聊天属于那份正文，换酒馆时要连酒馆聊天一起搬。</p>`
         + sub('整机导入') + `<label class="lv-btn lv-paperbtn">选择备份文件<input type="file" name="saveImport" accept=".json,application/json" hidden></label>`
         + sub('自动备份') + `<p class="lv-note">每天第一次保存前、扩展更新后，会自动留下前一份，共留 5 份。</p><div class="lv-packlist">${past || '<p class="lv-note">还没有，用过一天就有了。</p>'}</div>`
         + sub('从头开始') + `<p class="lv-note">把这部手机清空，回到刚装好的样子。</p>${btn('save-wipe', '清空整部手机', 'lv-paperbtn')}`;
@@ -40,6 +41,7 @@ function usagePage(data, rules) {
 
 export function saveSettings(env) {
     const { ctx, v, el, refreshInPlace } = env, { data, ui } = ctx;
+    const images = imageCleanupSettings(ctx);
     let working = false;
     const run = async (text, task) => {
         if (working) return;
@@ -71,10 +73,11 @@ export function saveSettings(env) {
     };
     return {
         pages: {
-            ...(data.save && { save: { title: '存档与备份', note: '整机导出、导入，找回前几天的存档', html: () => savePage(data) } }),
+            ...(data.save && { save: { title: '存档与备份', note: '整机导出、导入，找回前几天的存档', html: () => { paintBackupWarning(data, el); return savePage(data) + images.html(); } } }),
             usage: { title: '用量', note: '每天发了多少 token，每次最多带多少', html: () => usagePage(data, v.rules) },
         },
         handlers: {
+            'image-cleanup': images.open,
             'save-export': () => run('正在打包…', async () => {
                 const json = await data.backup.export({ images: el.querySelector('[name=saveImages]')?.checked !== false });
                 const d = new Date();

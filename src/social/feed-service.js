@@ -8,6 +8,7 @@ import { messageLine } from '../memory/message-format.js';
 import { buildTask } from '../memory/request.js';
 import { feedBlock } from '../memory/prompts.js';
 import { altAuthor, altsOf, MY_ALT, openAlt, publicPost, renameAlt } from './feed-alts.js';
+import { createFollows } from './feed-follow.js';
 import { splitFeed } from './feed-protocol.js';
 import { addComment, addPost, applyFeed, feedAudience, feedContext, rememberAction, visiblePosts } from './feed-store.js';
 
@@ -120,6 +121,7 @@ export function createFeedService(ctx) {
 
     const api = {
         alts,
+        follows: createFollows({ store, bus, current, unread: () => api.unread() }),
         snapshot: read, // 存储层深冻结的只读快照，供实际请求预览
         list(app, { contactId } = {}) {
             const state = contactId ? getComposedState() : null;

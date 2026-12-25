@@ -24,10 +24,12 @@ export function createBlueprintAdapter({ getBridge, win = globalThis, onProgress
             if (info.ok === true && !(Array.isArray(info.formats) && info.formats.includes('data'))) return null;
             if (info.ok !== true && info.ok !== null) return null;
             const route = String(info.route ?? ''), model = String(info.model ?? '');
-            return { id: null, key: `blueprint:${route}:${model}`, source: 'blueprint', model, supported: info.ok === true };
+            if (!route || !model) return null;
+            return { id: null, key: `blueprint:${route}:${model}`, source: 'blueprint', model, supported: info.ok === true, probe: true };
         } catch { return null; }
     }
 
+    const imageVerdict = ({ key }) => learned.has(key) ? learned.get(key) : readVerdict?.(key);
     return {
         id: 'blueprint',
         isReady() { try { return Boolean(service()?.isReady?.()); } catch { return false; } },
@@ -35,14 +37,16 @@ export function createBlueprintAdapter({ getBridge, win = globalThis, onProgress
         /** 契约协商结果：2 = 带用途 / 排队 / 进度事件。 */
         capsLevel: caps,
         imageTarget,
+        imageVerdict,
         /** 稳定线路指纹；不能直传图时返回空串。ok=null（未知模型）按用户「聊天模型能直接看图吗」：自动 = 不能（除非测过 / 学到能），能 = 允许。 */
         imageRoute() {
             const target = imageTarget();
             const mode = getDirectMode?.();
             if (!target || mode === 'no') return '';
-            const verdict = learned.has(target.key) ? learned.get(target.key) : readVerdict?.(target.key);
+            if (mode === 'yes') return target.key;
+            const verdict = imageVerdict(target);
             if (verdict === false) return '';
-            if (target.supported || mode === 'yes' || verdict === true) return target.key;
+            if (target.supported || verdict === true) return target.key;
             return '';
         },
         async verdict(key, canSee) {

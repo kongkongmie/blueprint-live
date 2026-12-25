@@ -17,8 +17,11 @@ export function wireCamera(root, picker) {
     };
 }
 
+const PROBE_HINT = '发图时会先看看这条线路能不能看图。';
+
 export function imageFields(route) {
-    const hint = route === 'direct' ? '回信模型将直接查看图片' : route === 'assistant' ? '识图助手会把画面转述给对方' : '模型看不到图片，写一句描述它会更懂';
+    const hint = route === 'probe' ? PROBE_HINT : route === 'direct' ? '回信模型将直接查看图片'
+        : route === 'assistant' ? '识图助手会把画面转述给对方' : '模型看不到图片，写一句描述它会更懂';
     return `<label class="lv-photo-pick"><input type="file" name="file" accept="image/png,image/jpeg,image/webp,image/gif">
         <img hidden alt="待发送预览"><span>${icon('image', 38)}选择本地图片</span></label>${cameraButton()}
         <p class="lv-photo-tip">${hint}</p><label class="lv-field">画面描述（选填）<textarea name="desc" rows="2" placeholder="也可以只发文字描述"></textarea></label>`;
@@ -38,13 +41,13 @@ export function previewPhoto(form) {
     reader.readAsDataURL(file);
 }
 
-/** 首次发图引导只给一个结论：direct 直传 / assistant 已配识图助手 / zhipu 没有任何办法看图（引导去填智谱 key）。 */
 export function imageGuideState(data) {
     const route = data.imageDelivery();
-    return route === 'direct' ? 'direct' : route === 'assistant' ? 'assistant' : 'zhipu';
+    return route === 'text' ? 'zhipu' : route;
 }
 
 const GUIDE_COPY = {
+    probe: [PROBE_HINT, null],
     direct: ['你现在的模型能直接看图，描述可以不写。', null],
     assistant: ['图片会先由智谱识别成文字，再交给 TA。', null],
     zhipu: ['你现在的线路看不到图片。填一个免费的智谱 key，由它识别图片。', 'zhipu'],

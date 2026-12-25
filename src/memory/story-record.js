@@ -31,12 +31,15 @@ export function buildRecordText(chronicles, { contacts = {}, userName = '' } = {
     return [head, ...lines].join('\n');
 }
 
-export function buildRecordMessage({ text, chronicleIds, name = '手机纪事', sendDate = '', now = 0 }) {
+export function buildRecordMessage({ text, chronicleIds, msgIds, name = '手机纪事', sendDate = '', now = 0 }) {
     return {
         name, is_user: false, is_system: false, send_date: sendDate, mes: text,
-        extra: { type: 'narrator', isSmallSys: true, api: 'manual', model: 'blueprint-live', gen_id: now, blueprintLive: { kind: RECORD_KIND, chronicleIds: [...chronicleIds], recordedAt: now } },
+        extra: { type: 'narrator', isSmallSys: true, api: 'manual', model: 'blueprint-live', gen_id: now, blueprintLive: { kind: RECORD_KIND, chronicleIds: [...chronicleIds], ...(msgIds?.length && { msgIds: [...msgIds] }), recordedAt: now } },
     };
 }
+
+/** 这条手机消息是不是已经写进正文了。删掉那条旁白就能重新记。 */
+export const messageRecorded = (chat, msgId) => (chat ?? []).some(m => m?.extra?.blueprintLive?.kind === RECORD_KIND && m.extra.blueprintLive.msgIds?.includes(msgId));
 
 /** 扫正文里的记入楼层：chronicleId → { floor, hidden, sendDate }。 */
 export function scanRecordedFloors(chat = []) {

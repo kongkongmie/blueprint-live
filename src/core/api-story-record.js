@@ -1,13 +1,14 @@
 // api 子模块：「记入剧情」与纪事进喵喵大总结的对账（规则见 memory/story-record.js 顶部注释）。
 // 写正文只经 host.appendStoryNote（当前聊天、失败保旧）；写纪事只经 store.mutatePhone（串行写队列）。
 // 总开关关：模块不激活、不监听、不写；api 调用直接拒绝。
-import { messageLine, describeMessagePlain } from '../memory/message-format.js';
-import { buildRecordMessage, buildRecordText, recordableChronicles, reconcileRecords, RECORD_MAX, scanRecordedFloors } from '../memory/story-record.js';
+import { canQuote, messageLine, describeMessagePlain } from '../memory/message-format.js';
+import { buildRecordMessage, buildRecordText, messageRecorded, recordableChronicles, reconcileRecords, RECORD_MAX, scanRecordedFloors } from '../memory/story-record.js';
 import { createChronicle } from '../memory/agreements.js';
 import { LiveError } from './errors.js';
 import { feedMemories, visiblePosts } from '../social/feed-store.js';
 import { isContactHomeChat } from './state-view.js';
 
+const MARK_MAX = 240;
 const MEOW_EVENTS = ['meow-large-summary-state', 'mewo-large-summary-state'];
 
 export function createStoryRecordModule(ctx) {
@@ -20,8 +21,30 @@ export function createStoryRecordModule(ctx) {
         const chatId = host.getChatId?.();
         if (chatId == null || !ctx.isStoryChat() || !ctx.inStoryPhone()) throw new LiveError('rejected', '请先打开剧情手机');
         if (typeof host.appendStoryNote !== 'function') throw new LiveError('rejected', '当前环境不能写入正文');
+        const floor = ctx.floor?.status?.();
+        if (floor?.generating) throw new LiveError('rejected', '正文正在生成，等它写完再记');
+        if (floor?.historical) throw new LiveError('rejected', '正在回看历史楼，回到最新楼才能记');
         return chatId;
     };
+
+    function markTarget(contactId) {
+        const chatId = requireChat();
+        const view = getComposedState(chatId);
+        const contact = view.contacts?.[contactId];
+        if (!contact || contact.isBrain || contact.kind === 'group') throw new LiveError('rejected', '找不到这个联系人');
+        if (contact.personaSource === 'phone') throw new LiveError('rejected', '纯手机好友不在正文世界里，不能记入剧情');
+        if (contact.homeChat?.chatId && contact.homeChat.chatId !== chatId) throw new LiveError('rejected', `请先切回${contact.name}所在的聊天`);
+        return { chatId, view, contact };
+    }
+    // 撤回的消息不写进正文，免得把没看见的原话漏出去。
+    function pickMessages(view, contactId, msgIds) {
+        const msgs = (view.threads?.[contactId]?.hotMessages ?? [])
+            .filter(m => msgIds.includes(m.id) && canQuote(m) && describeMessagePlain(m) && !m.draft);
+        if (!msgs.length) throw new LiveError('rejected', '没有选中可记入的消息');
+        return msgs;
+    }
+    const markText = (contact, msgs) => ('手机里说过：' + msgs.map(m =>
+        messageLine(m, contact.remark || contact.name, host.getUserName?.() || '用户').trim()).join(' / ')).slice(0, MARK_MAX);
 
     /** 对账当前聊天：被大总结隐藏的 → 已收录；楼层没了的 → 可重新记入。返回变更条数。 */
     async function sync() {
@@ -96,28 +119,36 @@ export function createStoryRecordModule(ctx) {
             if (!list.length) throw new LiveError('rejected', '没有可以记入剧情的纪事');
             return writeFloor(chatId, list);
         },
-        /** 长按消息「记入剧情」：把这几条手机消息记成一条纪事并立刻写进正文。 */
-        async markMessagesForStory(contactId, msgIds = []) {
-            const chatId = requireChat();
-            const view = getComposedState(chatId);
-            const contact = view.contacts?.[contactId];
-            if (!contact) throw new LiveError('rejected', '找不到这个联系人');
-            if (contact.personaSource === 'phone') throw new LiveError('rejected', '纯手机好友不在正文世界里，不能记入剧情');
-            if (contact.homeChat?.chatId && contact.homeChat.chatId !== chatId) throw new LiveError('rejected', `请先切回${contact.name}所在的聊天`);
-            const me = host.getUserName?.() || '用户';
-            const chr = await store.mutatePhone(p => {
-                const msgs = (p.threads?.[contactId]?.hotMessages ?? [])
-                    .filter(m => msgIds.includes(m.id) && describeMessagePlain(m) && !m.draft);
-                if (!msgs.length) throw new LiveError('rejected', '没有选中可记入的消息');
-                const text = msgs.map(m => messageLine(m, contact.remark || contact.name, me).trim()).join(' / ').slice(0, 240);
-                const record = createChronicle({ now: clock.now(), text: `手机里说过：${text}`, contactId, source: 'user_marked', msgId: msgs[0].id, homeChatId: chatId });
-                record.sourceMsgRange = { fromMsgId: msgs[0].id, toMsgId: msgs.at(-1).id };
-                if (view.worldMode === 'parallel') record.parallelAllowedInStory = true;
+        /** 长按菜单要不要出「记入剧情」。 */
+        canMarkForStory(contactId) {
+            try { return !!markTarget(contactId); } catch { return false; }
+        },
+        /** 写进正文之前给用户看的那句话；recorded = 正文里已经有这一条。 */
+        previewStoryMark(contactId, msgId) {
+            const { chatId, contact, view } = markTarget(contactId);
+            return { text: markText(contact, pickMessages(view, contactId, [msgId])), name: contact.remark || contact.name,
+                recorded: messageRecorded(host.getChat?.(), msgId), chatId };
+        },
+        /** 把手机消息写成正文末尾的一条旁白。先写正文，写成了才记纪事，失败不留半条。 */
+        async markMessagesForStory(contactId, msgIds = [], { text, chatId: expected } = {}) {
+            const { chatId, contact, view } = markTarget(contactId);
+            if (expected != null && expected !== chatId) throw new LiveError('rejected', '聊天已切换，这次没有写入');
+            const msgs = pickMessages(view, contactId, msgIds);
+            const body = text == null ? markText(contact, msgs) : String(text).replace(/\s+/g, ' ').trim().slice(0, MARK_MAX);
+            if (!body) throw new LiveError('rejected', '写一句要记下的事');
+            const now = clock.now(), ids = msgs.map(m => m.id);
+            const record = createChronicle({ now, text: body, contactId, source: 'user_marked', msgId: ids[0], homeChatId: chatId });
+            record.sourceMsgRange = { fromMsgId: ids[0], toMsgId: ids.at(-1) };
+            if (view.worldMode === 'parallel') record.parallelAllowedInStory = true;
+            const note = buildRecordText([record], { contacts: view.contacts, userName: host.getUserName?.() ?? '' });
+            const floor = await host.appendStoryNote(chatId, buildRecordMessage({ text: note, chronicleIds: [record.id], msgIds: ids, now, sendDate: new Date(now).toISOString() }));
+            record.storyRecord = { chatId, floor, recordedAt: now };
+            await store.mutatePhone(p => {
                 p.chronicles.push(record);
-                for (const msg of msgs) msg.markedForStory = true;
-                return record;
+                for (const m of p.threads?.[contactId]?.hotMessages ?? []) if (ids.includes(m.id)) m.markedForStory = true;
             });
-            return writeFloor(chatId, [chr]);
+            bus.emit('chronicle:changed', { status: 'recorded', chronicleIds: [record.id], floor });
+            return { floor, chronicleIds: [record.id], text: note };
         },
         syncStoryRecords: () => sync(),
     };

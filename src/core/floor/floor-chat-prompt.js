@@ -1,0 +1,113 @@
+import { floorMemory } from '../../memory/floor-record.js';
+import { buildChatMessages } from '../../memory/prompt-builder.js';
+import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
+import { buildWebShare } from '../../memory/share-protocol.js';
+import { searchAllowed, siteInfo } from '../../media/search.js';
+import { safeHttpUrl } from '../../media/sanitize.js';
+import { pendingPeekNotice } from '../floor-peek.js';
+import { applyAgreements, promptAgreements } from '../floor-agreements.js';
+import { stripThinking } from '../../memory/line-protocol.js';
+import { groupRoster } from '../floor-groups.js';
+import { roundsOf } from './floor-state.js';
+
+export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed) {
+    const { ctx, host, getSettings, getBaseState, clock, stickers, session } = floor;
+    const { aliasOf, groupsAt, storyAt, timeAt } = position;
+
+    // 表情清单是随机抽的。同一轮之前固定下来，用户确认过的 token 数才对得上。
+    let sampled = { key: '', names: [] };
+    function stickerNames(s) {
+        const key = JSON.stringify([s.chatId, s.index, s.row.swipe_id, roundsOf(s.row), s.thread.id]);
+        if (sampled.key !== key) sampled = { key, names: stickers?.sample?.(s.contact ?? null) ?? [] };
+        return sampled.names;
+    }
+
+    function promptFor(s, input, beforeReply, visionPatches = [], feedCandidates = []) {
+        const { raw, thread, home, chatId, index, rows } = s;
+        const settings = getSettings();
+        const replay = session.read({
+            through: index, beforeReply, limit: settings.rules.phoneHistoryLimit,
+            visible: m => aliasOf(s, m.threadId) === thread.id && m.visibility !== 'internal',
+        });
+        const inputIds = new Set(input.map(m => m.id));
+        const hotMessages = [...replay.originals, ...(!beforeReply ? input : [])]
+            .map(({ innerVoice, ...bubble }) => ({
+                ...bubble, threadId: thread.id,
+                ...(settings.api.modelImages.enabled && bubble.kind === 'image' && bubble.src && inputIds.has(bubble.id) && { imagePending: true }),
+                ...visionPatches.find(p => p.id === bubble.id)?.set,
+            }));
+        const saved = Object.values(getBaseState(chatId).contacts).find(c =>
+            c.id === thread.id || (thread.id === s.mainThreadId && home?.avatar && c.homeChat?.avatar === home.avatar && String(c.homeChat?.chatId) === String(chatId)));
+        const contacts = getBaseState(chatId).contacts;
+        const cardPersona = raw?.fields?.map(f => stripThinking(f.content)).filter(Boolean).join('\n') ?? '';
+        const ownPersona = c => c.id === s.mainThreadId ? cardPersona : stripThinking(c.personaCard ?? '');
+        // 小号：人还是那个人，人设取正主的，另说明用户知不知道
+        const personaOf = c => {
+            const owner = contacts[c.altOf], real = owner?.name || c.altReal;
+            if (!real) return ownPersona(c);
+            const note = renderTemplate(resolvePrompt(c.altKnown ? 'story_alt_known' : 'story_alt_hidden', settings).text, { handle: c.name, real });
+            return [note, owner && ownPersona(owner).replace(/\{\{char\}\}/gi, real), ownPersona(c)].filter(Boolean).join('\n');
+        };
+        const personaCard = s.group ? groupRoster(s.group, contacts, personaOf) : thread.id === s.mainThreadId ? cardPersona : personaOf(saved ?? {});
+        const story = storyAt(rows, index, settings.rules.storyHistory);
+        // 历史大总结可能混有不可拆分的手机内容。只给角色安全的正文素材。
+        const withoutPhone = text => String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】|<!--\s*手机名片[^\n]*?-->/g, '');
+        const safeStory = {
+            ...story, megaTail: '', time: timeAt(rows, index).text,
+            recent: story.recent.map(({ fm: { phone, ...fm }, ...item }) => ({ ...item, fm })),
+            latest: null, chatHistory: story.chatHistory.map(item => ({ ...item, text: withoutPhone(item.text) })),
+        };
+        // 重抽时只去掉被替换回复的候选；用户对更早约定的操作照常生效。
+        const path = session.read({ through: index, limit: 0 }).events.filter(e =>
+            !(beforeReply && e.floorIndex === index && e.roundId === beforeReply.roundId && e.replyId));
+        const agreements = promptAgreements(applyAgreements(path, tid => aliasOf(s, tid)).list,
+            thread.id, groupsAt(index));
+        // 动态和气泡共用一次请求。重抽使用原来的轮次和回复前的动态快照。
+        const turnIds = new Set(replay.messages.filter(m => m.roundId).map(m => m.roundId));
+        const social = { feed: feed.view(path, chatId), contacts, threads: { [thread.id]: thread } };
+        const prompt = buildChatMessages({
+            settings, floorPhone: true, allowSearch: feedCandidates.length > 0, feedCandidates, feedState: social, feedRound: turnIds.size + (beforeReply ? 0 : 1),
+            chatState: {
+                worldMode: 'story_attached',
+                agreements,
+                contacts: { [thread.id]: { ...thread, personaCard, profileDeck: s.group ? null : saved?.profileDeck } },
+                threads: { [thread.id]: { id: thread.id, kind: thread.kind, hotMessages,
+                    ...(!s.group && floorMemory(replay, [thread.id, ...(thread.id === s.mainThreadId ? [s.dmId] : [])])) } },
+            },
+            contactId: thread.id, userBatchIds: input.map(m => m.id), story: safeStory,
+            stickers: stickerNames(s),
+            quotePool: replay.messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s)),
+            now: clock.now(), userName: host.getUserName?.(), tavernPersona: host.getUserPersona?.(),
+            budget: ctx.budgetTokens, offsetMinutes: ctx.offsetMinutes,
+            ...(s.group ? { groupTask: { name: s.group.name, roster: groupRoster(s.group, contacts, () => '') } } : {}),
+            peekNotice: pendingPeekNotice(replay, thread.id, settings),
+        });
+        return { prompt, social, firstSend: !replay.messages.some(m => m.roundId && m.from === 'me' && aliasOf(s, m.threadId) === thread.id) };
+    }
+
+    /** 「逛」：给本轮挑几条真实网页；群聊、没开总开关或这个人单独关了就没有。 */
+    function webFeeds(s, input, signal) {
+        const contact = getBaseState(s.chatId).contacts[s.thread.id] ?? s.contact ?? {};
+        if (s.group || !ctx.search || !searchAllowed({ settings: getSettings(), contact })) return [];
+        const recent = session.read({ through: s.index, limit: 0 }).messages.filter(m => aliasOf(s, m.threadId) === s.thread.id).slice(-4);
+        const text = [...recent, ...input].filter(m => m.kind !== 'retracted').map(m => m.text ?? '').join(' ');
+        const picked = ctx.search.pickCandidates({ text, persona: `${contact.personaCard ?? ''} ${contact.chatVoice ?? ''}` });
+        ctx.search.refreshDue({ signal }).catch(() => {}); // 不等它，下一轮用上
+        return picked;
+    }
+    /** 「转发 F1」换成真实链接；只认本轮给过的编号，一轮一条。 */
+    function webShares(list, feeds) {
+        let sharedUrl = '';
+        const bubbles = list.flatMap(bubble => {
+            if (bubble.kind !== 'forward') return [bubble];
+            const hit = feeds.find(c => c.ref === bubble.ref);
+            const url = hit && !sharedUrl ? safeHttpUrl(hit.url) : '';
+            if (!url) return [];
+            sharedUrl = url;
+            return [{ kind: 'share', share: buildWebShare(siteInfo(url), hit, url) }];
+        });
+        return { bubbles, sharedUrl };
+    }
+
+    return { promptFor, webFeeds, webShares };
+}

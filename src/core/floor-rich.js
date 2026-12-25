@@ -34,7 +34,7 @@ export function settleByReply(live, action, speaker) {
 }
 
 /** 本轮输入里的图片：线路能看图就随同一次请求带上，否则走已有的识图助手；开关关着时只发描述。 */
-export async function withInputImages({ prompt, rebuild, caption, settings, read, signal, imageRouteReady }) {
+export async function withInputImages({ prompt, rebuild, caption, settings, read, signal, ensureImageRoute, imageRouteReady }) {
     const candidates = prompt.imageCandidates;
     const describe = async active => {
         await Promise.all(candidates.slice(0, settings.maxCount).map(m => caption(m.id, active)));
@@ -43,7 +43,7 @@ export async function withInputImages({ prompt, rebuild, caption, settings, read
         const captions = next.imageCandidates.filter(m => m.vision?.caption).length;
         return { messages: next.messages, imageStats: { unsupported: candidates.length - captions, captions } };
     };
-    if (!imageRouteReady?.()) return describe(signal);
+    if (!await ensureImageRoute()) return describe(signal);
     const loaded = await loadModelImages(candidates, settings, read, signal);
     if (!imageRouteReady()) return describe(signal);
     const room = prompt.meta.hardCapped ? Math.max(0, prompt.meta.budget - prompt.meta.bodyTokens) : Infinity;

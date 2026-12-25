@@ -1,0 +1,137 @@
+import { meetAvatar } from '../../storage/life-chats.js';
+import { putNote } from '../../memory/notebook.js';
+import { VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
+
+export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }, controls, { collect }, { syncSavedRows, rollback }) {
+    const { rows, check, clear, bound, persist, restore, finish, requireHost, lock, read, pause, emit, current } = controls;
+
+    async function leave({ sessionId }) {
+        check(sessionId);
+        state.opening = true;
+        try {
+            if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
+            clear();
+            const segments = await collect(true);
+            bound();
+            const summary = segments.map(s => s.capsule).filter(Boolean).join('\n');
+            const last = segments.at(-1);
+            const spoken = last?.stage?.reply?.flatMap(item => item.beats ?? []).find(beat => beat.kind !== 'think')?.text;
+            const excerpt = clean(spoken || last?.display).match(/[^。！？!?\r\n]+[。！？!?]?/)?.[0].trim().slice(0, 100) ?? '';
+            const text = summary || excerpt;
+            const capsule = text ? { text, ...(!summary && { excerpt: true }), firstFloor: segments[0].userIndex, lastFloor: segments.at(-1).floor,
+                candidates: segments.map(({ floor, swipeId }) => ({ floor, swipeId })) } : null;
+            await store.mutateSettings(settings => {
+                const life = settings.lives[state.session.lifeId];
+                life.meets ??= {};
+                const record = life.meets[sessionId] ??= { id: sessionId, contactId: state.session.contactId, kind: state.session.kind ?? 'novel', place: '', sky: '' };
+                Object.assign(record, { segments, summary, excerpt: summary ? '' : excerpt });
+            });
+            if (capsule) {
+                const { lifeId, contactId } = state.session;
+                const at = clock.now();
+                await store.scoped(lifeId).mutatePhone(phone => {
+                    const thread = phone.threads[contactId];
+                    if (thread.hotMessages.some(m => m.id === sessionId)) return;
+                    thread.hotMessages.push({ id: sessionId, from: contactId, kind: 'text', text, capsule, createdAt: at,
+                        visibility: 'private', deliveryState: 'read', origin: 'live' });
+                    thread.lifeMeetLastAt = at;
+                    if (summary) putNote(thread, { category: '经历', text: text.slice(0, 240) }, 'life-meet', at);
+                });
+                bus.emit('message:added', { lifeId, threadId: contactId, messageId: sessionId });
+            }
+            state.session.leaving = true;
+            persist();
+            await resumePhone();
+            await restore();
+            finish();
+            return { restored: true, capsule };
+        } finally { state.opening = false; }
+    }
+
+    async function resumePhone() {
+        const at = clock.now();
+        await store.scoped(state.session.lifeId).mutatePhone(phone => {
+            for (const planned of phone.plannedMessages ?? []) {
+                if (planned.scheduledAt <= at && ['pending', 'needs_rewrite'].includes(planned.status)) planned.status = 'voided';
+            }
+            if (phone.realtime) {
+                phone.realtime.lastSeenAt = at;
+                phone.realtime.lastTickAt = at;
+            }
+        });
+    }
+
+    async function recover({ action = 'rollback' } = {}) {
+        kernel.guard();
+        requireHost();
+        if (state.opening || state.job) throw lifeMeetError('HOST_BUSY', '操作进行中');
+        state.opening = true;
+        try {
+            if (!state.session) {
+                await lock();
+                state.session = read();
+                if (!state.session) { state.release(); state.release = null; return null; }
+            }
+            if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
+            if (action === 'return' || state.session.leaving) {
+                const text = state.session.pending?.text ?? state.session.restoredText;
+                await restore();
+                await resumePhone();
+                finish();
+                return { restored: true, text };
+            }
+            if (action !== 'rollback') throw lifeMeetError('INVALID_ACTION', '未知恢复操作');
+            if (!state.session.chatKey) {
+                const record = store.getSettings().lives?.[state.session.lifeId]?.meets?.[state.session.sessionId];
+                if (!record) { finish(); return { restored: true }; }
+                state.localRows = clone(record.rows ?? []);
+                const pending = state.session.pending;
+                if (pending && record.committedTurn !== pending.id) state.session.restoredText = pending.text;
+                delete state.session.pending;
+                state.session.start = 0;
+                ({ place: state.session.place, kind: state.session.kind, sky: state.session.sky, length: state.session.length } = record);
+                persist();
+                pause();
+                state.segments = await collect();
+                emit('recovered');
+                return status();
+            }
+            const life = store.getSettings().lives?.[state.session.lifeId];
+            const binding = life?.dedicatedChats?.[state.session.contactId];
+            if (!sameChat(binding, state.session.chatKey) || meetAvatar(life, state.session.contactId) !== state.session.chatKey.avatar) {
+                throw lifeMeetError('CHAT_CHANGED', '专属聊天绑定已变化，请回到原聊天');
+            }
+            await st.verify(state.session.chatKey);
+            await st.open(state.session.chatKey);
+            bound();
+            let text = state.session.restoredText;
+            if (state.session.pending) {
+                try {
+                    const pending = state.session.pending;
+                    // 重新载入后，以持久化尾楼为准；角色已选中时，宿主仍可能在初始化内存楼层。
+                    await syncSavedRows(pending);
+                    text = await rollback(pending);
+                }
+                catch (error) { error.text = state.session.pending.text; throw error; }
+            }
+            if (state.session.start == null) state.session.start = rows().length;
+            persist();
+            pause();
+            state.segments = await collect();
+            emit('recovered');
+            return { ...await status(), text };
+        } finally { state.opening = false; }
+    }
+
+    async function status() {
+        const s = state.session ?? read();
+        if (!s) return { phase: 'idle', segments: [] };
+        const view = JSON.parse(win.localStorage.getItem(VIEW) ?? 'null');
+        return { sessionId: s.sessionId, lifeId: s.lifeId, contactId: s.contactId, chatKey: s.chatKey,
+            phase: state.job?.phase ?? (!state.session || s.pending || s.leaving || s.chatKey && !sameChat(current(), s.chatKey) ? 'recovery' : 'ready'), text: s.restoredText,
+            place: s.place, sky: s.sky, kind: s.kind,
+            segments: state.session && (!s.chatKey || sameChat(current(), s.chatKey)) ? await collect() : view?.sessionId === s.sessionId ? view.segments : [] };
+    }
+
+    return { leave, recover, status };
+}

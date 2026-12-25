@@ -1,4 +1,7 @@
 // 动态的阅读视图。不修改快照，不把整个联系人档案带进帖子。
+import { authorKey, followed, isSelf } from '../social/feed-follow.js';
+export { authorKey, isSelf } from '../social/feed-follow.js';
+
 export function audience(mode, selected, contacts) {
     if (mode === 'all') return 'all';
     const available = new Set(contacts.map(c => c.id));
@@ -19,17 +22,16 @@ export function feedUnread(feed, app) {
     return (app === 'moments' || app === 'weibo') && feed?.unread(app) > 0;
 }
 
-export const authorKey = a => a.kind === 'me' ? 'me' : a.kind === 'alt' ? 'alt:' + a.altId : `${a.kind}:${a.contactId || a.name}`;
 const score = p => (p.likeCount || 0) + p.comments.length + (p.reposts || 0);
 export const isVerified = a => a.verified ?? (a.kind === 'npc' && /官方|博主|发布$|日报$|新闻$/.test(a.name));
-export function buildFeedView(posts, { app, hot = false, author, topic } = {}) {
+export function buildFeedView(posts, { app, hot = false, author, topic, isFollowed = a => followed(null, a) } = {}) {
     const trends = new Map();
     const rows = [];
     for (const p of posts) {
         if (p.app !== app || (author && authorKey(p.author) !== author)) continue;
         const a = p.author;
         if (app === 'weibo') {
-            if (!hot && (a.kind === 'npc' || a.kind === 'alt' && !a.mine && !a.discovered)) continue;
+            if (!hot && !author && !isSelf(a) && !isFollowed(a)) continue;
             const tags = new Set([p.topic, ...p.text.match(/#[^#\n]+#/g) ?? []].filter(Boolean));
             for (const tag of tags) trends.set(tag, (trends.get(tag) || 0) + 1 + score(p));
             if (topic && !tags.has(topic)) continue;

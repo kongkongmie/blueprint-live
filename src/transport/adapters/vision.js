@@ -1,5 +1,5 @@
 import { LiveError } from '../../core/errors.js';
-import { replyLimit } from './connection-manager.js';
+import { replyLimit } from '../reply-limits.js';
 
 // 这里只填表单。点保存后才允许把照片交给用户选择的线路。
 export const VISION_PRESETS = [
@@ -94,11 +94,12 @@ export function createVisionAdapter({ host, getSettings, fetchImpl }) {
             };
             try {
                 if (conf.svc) {
-                    const res = await conf.svc.sendRequest(conf.profileId, messages, maxTokens ?? replyLimit(conf.source, model), {
+                    const limit = maxTokens ?? replyLimit(conf.source, model);
+                    const res = await conf.svc.sendRequest(conf.profileId, messages, limit, {
                         signal, stream: false, includePreset: false, includeInstruct: false, extractData: false,
                     }, backupModel ? { model } : {});
                     if (res?.error) throw classify(res.status, res.error.code);
-                    return visionResponse(res, model);
+                    return { ...visionResponse(res, model), replyLimit: limit };
                 }
                 const fetchFn = fetchImpl ?? host.window?.fetch?.bind(host.window) ?? globalThis.fetch;
                 const res = await fetchFn(conf.url + '/chat/completions', {
@@ -109,7 +110,7 @@ export function createVisionAdapter({ host, getSettings, fetchImpl }) {
                 });
                 const json = await res.json().catch(() => null);
                 if (!res.ok || json?.error) throw classify(res.status, json?.error?.code);
-                return visionResponse(json, model);
+                return { ...visionResponse(json, model), replyLimit: maxTokens };
             } catch (error) {
                 signal.throwIfAborted();
                 if (error instanceof LiveError) throw error;

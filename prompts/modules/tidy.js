@@ -1,5 +1,7 @@
 // 整理：洗设定卡、记小结、天气、看图。
 // 整理设定按勾选拼装：card_clean 是总任务，clean_section_* 等是每一块的要求。「## 标题」手机要认，别改字。
+export const VISION_PROBE_TEXT = '图片的主色是什么？仅答 RED、GREEN、BLUE 或 UNKNOWN。\n[LOAD:]';
+
 export default {
     module: 'tidy', title: '整理与识图',
     templates: {

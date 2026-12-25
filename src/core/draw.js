@@ -7,7 +7,8 @@ import { chatImageSrc } from '../media/sanitize.js';
 import { resolveZoneParts } from '../realtime/clocks.js';
 import { DRAW_MODELS, DRAW_SAMPLERS, DRAW_SCHEDULES, DRAW_SIZES, DRAW_TIMEOUT_MS, drawDirect, drawPlan, drawRelay } from '../transport/adapters/novelai.js';
 import { ownedByUser } from '../social/feed-alts.js';
-import { prepareChatImage } from './avatar-upload.js';
+import { prepareChatImage, prepareLifeDrawImage } from './avatar-upload.js';
+import { OWNED_NAME } from './image-cleanup/refs.js';
 import { cleanStyle, drawSettings, exportStyles, importStyles, listStyles, styleOf } from './draw-styles.js';
 import { LiveError, makeAbortReason } from './errors.js';
 
@@ -28,7 +29,10 @@ export function drawKey(desc) {
     return 'd' + a.toString(36) + b.toString(36);
 }
 
-export function createDraw(ctx, { convert = blob => prepareChatImage(new File([blob], 'draw', { type: blob.type }), ctx.host, () => ctx.kernel.guard()), random = Math.random } = {}) {
+export function createDraw(ctx, { convert = (blob, lifeId) => {
+    const prepare = lifeId != null && ctx.host.imageCleanup ? prepareLifeDrawImage : prepareChatImage;
+    return prepare(new File([blob], 'draw', { type: blob.type }), ctx.host, () => ctx.kernel.guard());
+}, random = Math.random } = {}) {
     const { store, kernel, clock, bus, host, subApi, getSettings, getComposedState, me, logger = console } = ctx;
     const keys = host.drawKey;
     const states = new Map(); // `${人生}|${照片}` → { phase, message }
@@ -134,11 +138,13 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
             s.draw.used = { date, count: (s.draw.used.date === date ? s.draw.used.count : 0) + 1 };
         });
         signal.throwIfAborted();
-        const src = await send(plan, route, signal);
+        const src = await send(plan, route, signal, lifeId);
         signal.throwIfAborted();
         drafts.delete(slot(lifeId, key));
-        await store.scoped(lifeId).mutatePhone(phone => {
+        await store.scoped(lifeId).mutatePhone((phone, all) => {
             const drawings = phone.drawings ??= {}, before = drawings[key];
+            const name = src.split('/').at(-1);
+            if (lifeId != null && OWNED_NAME.test(name)) (all.drawImageFiles ??= {})[name] = clock.now();
             drawings[key] = {
                 desc, src, prompt, model: plan.model, style: style.id, seed, at: clock.now(),
                 versions: [src, ...(before?.versions ?? []).filter(item => item && item !== src)].slice(0, KEEP),
@@ -154,7 +160,7 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
         throw new LiveError('unconfigured', '还没填 NovelAI 的 key');
     }
 
-    async function send(plan, route, signal) {
+    async function send(plan, route, signal, lifeId) {
         const controller = new AbortController();
         const stop = () => controller.abort(signal.reason);
         signal.addEventListener('abort', stop, { once: true });
@@ -163,7 +169,7 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
         try {
             const blob = route.relay ? await drawRelay(plan, { relay: (body, stop) => keys.send(body, stop), signal: controller.signal })
                 : await drawDirect(plan, { key: route.key, fetchImpl: ctx.fetchImpl ?? host.fetch ?? host.window.fetch.bind(host.window), signal: controller.signal });
-            const src = usable(await convert(blob));
+            const src = usable(await convert(blob, lifeId));
             if (!src) throw new LiveError('storage', '画好了，但图片没存上，再试会重新画一张');
             return src;
         } catch (error) {

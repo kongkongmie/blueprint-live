@@ -2,6 +2,9 @@ export const FLOOR_KEY = 'blueprintLiveFloor';
 export const DEFAULT_ORIGINAL_LIMIT = 300;
 export const MAX_ORIGINAL_LIMIT = 1000;
 
+/** 「记入剧情」写的旁白楼。它不算翻页，手机仍停在前面那层正文上。 */
+export const isRecordRow = row => row?.extra?.blueprintLive?.kind === 'chronicle_record';
+
 export function createFloor() {
     return { version: 0, entries: [] };
 }
@@ -169,7 +172,7 @@ export function replayFloors(rows, {
 // 调用方在写回前还需核对聊天、正文候选和请求有效性；版本号属于当前候选。
 export function updateFloor(rows, floorIndex, expectedVersion, operation) {
     const row = rows[floorIndex];
-    if (!visibleRow(row) || row.is_user || rows.slice(floorIndex + 1).some(next => visibleRow(next) && !next.is_user) || !operation) return null;
+    if (!visibleRow(row) || row.is_user || rows.slice(floorIndex + 1).some(next => visibleRow(next) && !next.is_user && !isRecordRow(next)) || !operation) return null;
     const existing = row.extra?.[FLOOR_KEY];
     const floor = readFloor(row) ?? (existing == null ? createFloor() : null);
     if (!floor || floor.version !== expectedVersion || floor.version === Number.MAX_SAFE_INTEGER) return null;

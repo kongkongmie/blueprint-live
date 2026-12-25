@@ -3,6 +3,7 @@ import { chatImageSrc } from '../media/sanitize.js';
 import { LiveError } from './errors.js';
 import { visionFailure, withoutThinking } from '../transport/adapters/vision.js';
 import { recognizesProbe, visionProbeMessages } from '../media/vision-probe.js';
+import { VISION_TEST_LIMIT } from '../transport/reply-limits.js';
 
 const TIMEOUT = 10_000;
 const BACKOFF = 1200;
@@ -15,7 +16,13 @@ export function createVisionCaption(ctx, adapter) {
     const byHash = new Map();
     const byMessage = new Map();
     const getMessage = (threadId, id) => store.getPhoneState().threads[threadId]?.hotMessages.find(m => m.id === id);
-    const enabled = () => kernel.isEnabled() && getSettings().api.modelImages.enabled && !!adapter.resolve();
+    const hasVisionLine = () => {
+        if (!host.lines) return !!adapter.resolve();
+        const id = host.lines.selection().vision;
+        const vision = id && host.lines.resolve({ purpose: 'vision', lineId: id });
+        return !!vision && host.lines.resolve()?.imageTarget?.()?.id !== id;
+    };
+    const enabled = () => kernel.isEnabled() && getSettings().api.modelImages.enabled && hasVisionLine();
 
     async function requestCaption(messages, signal, stillCurrent) {
         const send = backupModel => subApi.request({ messages, purpose: 'vision', timeoutMs: host.lines ? undefined : TIMEOUT, signal, backupModel });
@@ -134,8 +141,8 @@ export function createVisionCaption(ctx, adapter) {
         async test() {
             try {
                 kernel.guard();
-                if (!adapter.resolve()) throw new LiveError('unconfigured', '未配置识图模型');
-                const result = await subApi.request({ messages: visionProbeMessages(), purpose: 'vision-test', timeoutMs: TIMEOUT, maxTokens: 896 });
+                if (!hasVisionLine()) throw new LiveError('unconfigured', '未配置识图模型');
+                const result = await subApi.request({ messages: visionProbeMessages(), purpose: 'vision-test', timeoutMs: TIMEOUT, maxTokens: VISION_TEST_LIMIT });
                 const ok = recognizesProbe(result.text);
                 return { ok, kind: ok ? 'ok' : 'unrecognized', message: ok ? '识图模型认出了红色' : '模型有回复，但没有认出测试图的颜色' };
             } catch (error) { return { ok: false, kind: error?.kind ?? 'error', message: visionFailure(error) }; }

@@ -1,0 +1,11 @@
+/* 微博「热门 / 关注」与关注按钮；「记入剧情」弹层。 */
+#bp-live-root .lv-page > .lv-feed-tabs {flex:none;border-bottom:1px solid var(--lv-border-soft);}
+#bp-live-root .lv-feed-tabs button {min-height:44px;font-size:calc(15px*var(--lv-fs));}
+#bp-live-root .lv-feed-post header time {order:2;}
+#bp-live-root .lv-feed-post header .lv-feed-follow {position:relative;min-height:28px;margin-inline-start:auto;padding:0 12px;border:1px solid var(--lv-accent);border-radius:var(--lv-r-m);color:var(--lv-accent-ink);font-size:calc(12px*var(--lv-fs));}
+#bp-live-root .lv-feed-post header .lv-feed-follow::after {content:"";position:absolute;inset:-8px 0;}
+#bp-live-root .lv-feed-post header .lv-feed-follow.lv-on {border-color:var(--lv-border-soft);color:var(--lv-ink-muted);}
+#bp-live-root .lv-feed-profile-acts .lv-feed-follow {border:1px solid var(--lv-accent);border-radius:var(--lv-r-s);background:var(--lv-accent);color:var(--lv-on-accent);}
+#bp-live-root .lv-feed-profile-acts .lv-feed-follow.lv-on {border-color:var(--lv-border-soft);background:var(--lv-clear);color:var(--lv-ink-muted);}
+#bp-live-root .lv-story-record .lv-note {margin:4px 0 10px;text-wrap:pretty;}
+#bp-live-root .lv-story-record textarea {width:100%;line-height:1.7;}

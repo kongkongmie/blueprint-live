@@ -1,5 +1,7 @@
 import { newId } from '../core/uuid.js';
 import { LiveError } from '../core/errors.js';
+import { hashText } from '../memory/context-reader.js';
+import { isImageTypeRejection } from './adapters/connection-manager.js';
 
 export function normalizeLine(input) {
     const url = new URL(input.url);
@@ -86,7 +88,15 @@ export async function createWebLines(host) {
             throw new LiveError(body ? 'unknown_outcome' : 'network', '连接中断，请核对地址。若浏览器拦截跨域，请使用启动.cmd。');
         }
         const hints = { 401: '密钥验证失败，请更新密钥', 402: '余额不足，请检查接口账户', 403: '没有访问权限，请核对密钥和模型权限', 502: '服务未响应，请核对地址。若跨域被拦，请用启动.cmd。', 404: '找不到接口，请检查地址与模型', 429: '请求太频繁，请稍后手动重试' };
-        if (!response.ok) throw Object.assign(new LiveError(response.status >= 500 && body ? 'unknown_outcome' : 'rejected', hints[response.status] ?? '接口请求失败，请检查线路设置'), { status: response.status });
+        if (!response.ok) {
+            const error = new LiveError(response.status >= 500 && body ? 'unknown_outcome' : 'rejected',
+                hints[response.status] ?? '接口请求失败，请检查线路设置', { status: response.status });
+            if (response.status === 400 || response.status === 415 || response.status === 422) {
+                const payload = await response.json().catch(() => null);
+                if (isImageTypeRejection({ status: response.status, message: payload?.error?.message })) error.code = 'IMAGE_UNSUPPORTED';
+            }
+            throw error;
+        }
         return response;
     }
     let queue = Promise.resolve();
@@ -96,23 +106,26 @@ export async function createWebLines(host) {
         const id = lineId ?? config.selected[role] ?? config.selected.chat ?? Object.keys(config.lines)[0];
         const line = config.lines[id];
         if (!line?.model || host.storage.readOnly) return null;
+        const identity = JSON.stringify([id, line.url, line.model]);
+        const key = 'direct:' + hashText(identity, identity.length);
         return {
             timeoutMs: line.timeoutMs,
             supportsLowReasoning: () => role !== 'vision',
-            imageRoute: () => 'direct:' + id,
-            imageTarget: () => ({ id, key: 'direct:' + id }),
+            imageRoute: () => key,
+            imageTarget: () => ({ id, key, model: line.model, probe: true }),
             call(opts) {
                 const controller = new AbortController();
                 jobs.add(controller);
                 const signal = AbortSignal.any([opts.signal, controller.signal]);
                 const task = queue.then(async () => {
                     signal.throwIfAborted();
+                    const limit = opts.maxTokens ?? line.maxTokens;
                     const response = await fetchLine(line, '/chat/completions', {
                         model: line.model, messages: opts.messages, stream: true,
-                        temperature: opts.temperature ?? line.temperature, max_tokens: opts.maxTokens ?? line.maxTokens,
+                        temperature: opts.temperature ?? line.temperature, max_tokens: limit,
                         ...(opts.lowReasoning && { reasoning_effort: 'low' }),
                     }, signal);
-                    try { return await readCompletion(response, opts.onText); }
+                    try { return { ...await readCompletion(response, opts.onText), replyLimit: limit }; }
                     catch {
                         signal.throwIfAborted();
                         throw new LiveError('unknown_outcome', '回复未完整接收，请确认接口状态后手动重试');

@@ -1,0 +1,115 @@
+import { chooseSky, skyInfo } from '../meet-sky.js';
+import { prose, turns } from './meet-view.js';
+import { openCard } from './meet-card-actions.js';
+
+export const errors = {
+    EMPTY_TEXT: '写一句台词或动作，心声只有你自己看得见', STALE_REPLY: '上一段变了，请重新打开', SWIPE_BOUNDARY: '已经到头了',
+    STOPPED: '已停止', HOST_BUSY: '酒馆正忙，稍后再试', WRITER_BUSY: '另一个标签页正在写',
+    SUBAPI_UNCONFIGURED: '还没接模型，先去设置里接上', CARD_MISSING: '没有可用的角色卡，暂时无法见面',
+    PHONE_ONLY: '这段人生只能对戏', RECOVERY_REQUIRED: '上次见面中断了', CHAT_CHANGED: '聊天已切换，请先恢复',
+    SAVE_FAILED: '没能保存，请稍后再试', TIMEOUT: '等得太久了，请重试', UNKNOWN_OUTCOME: '连接中断，请核对上一段',
+    EMPTY_REPLY: '没收到回复', LOCK_UNAVAILABLE: '这个页面无法安全写入', HOST_ONLY: '请回酒馆主页操作',
+    STALE_SESSION: '这次见面已结束', NO_GENERATION: '这一段已经写完', CONTACT_MISSING: '找不到这位联系人',
+};
+
+export function createMeetSession(context, paint) {
+    const { data, ui, api, id, lifeId, card, s, initial, drafts, key, back, stage, wx, win } = context;
+
+    function restore(status) {
+        if (s.sessionId && s.sessionId !== status.sessionId) Object.assign(s, initial, { make: null });
+        Object.assign(s, { place: status.place || s.place,
+            sessionId: status.sessionId, chatKey: status.chatKey, sky: chooseSky({ manual: status.sky || s.sky }),
+            way: status.kind === 'stage' ? 'stage' : 'novel', segments: status.segments, recovery: status.phase === 'recovery' });
+        if (status.text && !s.beats.length && !s[s.way]) s[s.way] = status.text;
+    }
+    const localErrors = data.capabilities?.localTools && {
+        HOST_BUSY: '还有一段正在写，请稍候', SUBAPI_UNCONFIGURED: '请先在手札接好对话线路', HOST_ONLY: '请回人生列表再试',
+    };
+    const fail = err => { s.error = localErrors?.[err.code] || errors[err.code] || '没能写完，请再试一次'; };
+    async function init() {
+        if (card) {
+            const record = await api.readMeet({ lifeId, sessionId: card.id });
+            if (!record.segments?.length) throw Error();
+            const at = new Date(card.createdAt);
+            const segments = record.segments.map(x => ({ ...x }));
+            if (!card.capsule.excerpt && !segments.some(x => x.capsule)) segments.at(-1).capsule = card.capsule.text;
+            Object.assign(s, { sessionId: card.id, segments, place: record.place || '', sky: chooseSky({ manual: record.sky }),
+                way: record.kind === 'stage' ? 'stage' : 'novel',
+                date: at.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' }),
+                time: at.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) });
+        } else {
+            if (s.busy) { paint('end'); return; }
+            const status = await api.status();
+            if (context.gone) return;
+            if (status.sessionId) {
+                if (status.lifeId !== lifeId || status.contactId !== id) { back(); ui.toast('请先回到上次见面'); return; }
+                restore(status);
+                if (context.gone) return;
+            } else {
+                if (s.sessionId) { drafts.delete(key); back(); return; }
+                context.places = [...new Set([...context.places, ...await data.getLocationChoices(id).catch(() => [])])].slice(0, 4);
+                s.place ||= context.places[0] || '';
+            }
+        }
+        paint('start');
+    }
+
+    async function run(action) {
+        const sessionId = s.sessionId;
+        s.busy = true;
+        s.error = '';
+        const sending = action === 'send';
+        s.rewrite = action === 'add';
+        s.writing = sending || s.rewrite;
+        const text = s[s.way].trim();
+        const beats = [...s.beats, ...(text ? [{ kind: s.kind, text }] : [])];
+        const last = s.segments.at(-1);
+        s.pending = s.rewrite ? (last.stage ? turns(last.stage.user, true) : prose(last.userText, true))
+            : stage() ? turns([{ beats }], true) : prose(text, true);
+        context.target = context.shown = '';
+        paint(s.writing ? 'end' : '');
+        try {
+            if (action === 'enter') {
+                const entered = await api.enter({ lifeId, contactId: id, kind: s.way, place: s.place, sky: s.sky, weather: skyInfo(s.sky)?.[1] || wx?.current?.text || "", length: s.length });
+                Object.assign(s, { sessionId: entered.sessionId, chatKey: entered.chatKey });
+            } else if (action === 'leave' || action === 'return') {
+                if (action === 'leave') {
+                    const result = await api.leave({ sessionId });
+                    if (!result.capsule && s.segments.length) ui.toast('没有摘要，未生成画卡');
+                }
+                else await api.recover({ action });
+                drafts.delete(key);
+                if (!context.gone) back();
+                return;
+            } else if (action === 'rollback') {
+                const recovered = await api.recover({ action });
+                if (!recovered?.sessionId) { drafts.delete(key); if (!context.gone) back(); return; }
+                restore(recovered);
+            } else if (sending) {
+                const result = stage() ? await api.sendStage({ sessionId, beats }) : await api.send({ sessionId, text });
+                s.segments.push(result);
+                s[s.way] = '';
+                if (stage()) s.beats = [];
+            } else {
+                const change = last.stage ? api.changeStage : api.change;
+                s.segments[s.segments.length - 1] = await change({ sessionId, action });
+            }
+        } catch (err) {
+            if (err.code === 'CARD_MISSING' && s.way === 'novel') openCard(s);
+            else {
+                fail(err);
+                if (err.recoveryRequired || ['CHAT_CHANGED', 'RECOVERY_REQUIRED'].includes(err.code)) {
+                    const status = await api.status();
+                    if (status.sessionId) restore(status);
+                }
+            }
+        } finally {
+            win.cancelAnimationFrame(context.frame);
+            context.frame = null;
+            s.busy = s.writing = false;
+            s.pending = s.partial = '';
+            s.repaint?.(action === 'enter' ? 'start' : 'follow');
+        }
+    }
+    return { init, run, fail };
+}

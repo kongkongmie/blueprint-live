@@ -8,8 +8,8 @@ import { isThinkingOnly, THINKING_ONLY_MESSAGE } from '../memory/line-protocol.j
 import { messageTokens } from '../memory/request.js';
 import { readReplyMetadata } from './adapters/reply-metadata.js';
 import { isImageTypeRejection } from './adapters/connection-manager.js';
-import { visionFailure, withoutThinking } from './adapters/vision.js';
-import { recognizesProbe, visionProbeMessages } from '../media/vision-probe.js';
+import { visionFailure } from './adapters/vision.js';
+import { createImageRoute } from './image-route/probe.js';
 
 const RECENT_MAX = 12;
 // 蓝图内核出队后另有 120 秒时限，给同用途排队留出余量。
@@ -28,7 +28,7 @@ export function timeoutHint({ route, lastRole, timeoutMs, chars, canDirect }) {
     return tips.join('；');
 }
 
-export function createSubApi({ kernel, getSettings, adapters, onUsage = () => {}, defaultTimeoutMs = 300_000 }) {
+export function createSubApi({ kernel, getSettings, adapters, readVerdict, writeVerdict, onUsage = () => {}, defaultTimeoutMs = 300_000 }) {
     const timeoutFor = route => getSettings().api.requestTimeoutMs ?? (route === 'blueprint' ? BLUEPRINT_TIMEOUT_MS : defaultTimeoutMs);
     function resolveRoute({ manual = false, purpose, lineId } = {}) {
         if (adapters.direct) {
@@ -47,24 +47,13 @@ export function createSubApi({ kernel, getSettings, adapters, onUsage = () => {}
     const recent = [];
     const record = entry => { recent.push(entry); if (recent.length > RECENT_MAX) recent.shift(); };
 
+    const images = createImageRoute({ kernel, getSettings, resolveRoute, readVerdict, writeVerdict, request: opts => api.request(opts) });
     const api = {
         resolveRoute,
         getDiagnostics: () => recent.map(e => ({ ...e })),
         clearDiagnostics: () => { recent.length = 0; },
-        async testChatVision() {
-            try {
-                kernel.guard();
-                const { adapter } = resolveRoute({ manual: true });
-                const target = adapter?.imageTarget?.();
-                if (!target) return { ok: false, message: '当前回信线路无法传图，可换酒馆连接配置或配置识图助手' };
-                const result = await api.request({ messages: visionProbeMessages(), purpose: 'chat-vision-test', target, maxTokens: 512, timeoutMs: 15_000 });
-                const ok = recognizesProbe(withoutThinking(result.text));
-                await adapter.verdict?.(target.key, ok);
-                return { ok, message: ok ? '聊天模型认出了红色' : '当前线路没有认出测试图的颜色，自动档会走识图助手或文字描述' };
-            } catch (error) {
-                return { ok: false, message: error?.imageRejected ? '当前线路拒绝了图片，已记为看不了' : visionFailure(error) };
-            }
-        },
+        imageDelivery: images.hint,
+        testChatVision: images.test,
         status({ manual = true } = {}) {
             const r = resolveRoute({ manual });
             return {
@@ -87,7 +76,6 @@ export function createSubApi({ kernel, getSettings, adapters, onUsage = () => {}
                 ? { route: 'vision', adapter: adapters.vision }
                 : resolveRoute({ manual, purpose, lineId: opts.lineId });
             const timeoutMs = opts.timeoutMs ?? adapter?.timeoutMs ?? timeoutFor(route);
-            // 不替线路设回复长度上限；只有连通测试会传小值。
             const { maxTokens } = opts;
 
             const t0 = Date.now();
@@ -141,23 +129,16 @@ export function createSubApi({ kernel, getSettings, adapters, onUsage = () => {}
                         ]);
                     } finally { kernel.timers.clearTimeout(timer); }
                 }
-                // 同一条线路和同一份连接配置才继续带图。准备期间发生切换时回退文字。
-                let imageRoute;
-                const imageRouteReady = () => {
-                    if (resolveRoute({ manual }).route !== route) return false;
-                    const current = adapter.imageRoute?.() || '';
-                    imageRoute ??= current;
-                    return !!imageRoute && current === imageRoute;
-                };
+                const imageRoute = images.prepare({ route, adapter, manual, purpose, signal: controller.signal });
                 const prepared = opts.prepareMessages?.({
                     signal: controller.signal,
-                    imageRouteReady,
+                    ...imageRoute,
                 }) ?? opts.messages;
                 const payload = prepared?.then ? await Promise.race([prepared, aborted]) : prepared;
                 controller.signal.throwIfAborted();
                 let messages = payload?.messages ?? payload;
                 if (payload?.imageStats) entry.imageStats = { ...payload.imageStats };
-                if (entry.imageStats?.count && (!imageRouteReady() || !getSettings().api.modelImages.enabled)) {
+                if (entry.imageStats?.count && !imageRoute.imageRouteReady()) {
                     messages = payload.plainMessages;
                     const { count, failed, skipped } = entry.imageStats;
                     entry.imageStats = { unsupported: count + failed + skipped };
@@ -169,10 +150,10 @@ export function createSubApi({ kernel, getSettings, adapters, onUsage = () => {}
                 try { result = await dispatch(messages, target?.id); }
                 catch (error) {
                     if (!target || !isImageTypeRejection(error) || controller.signal.aborted) throw error;
-                    await adapter.verdict?.(target.key, false);
                     if (purpose === 'chat-vision-test') {
                         throw Object.assign(new LiveError('rejected', '当前回信线路拒绝图片'), { imageRejected: true });
                     }
+                    await images.remember(adapter, target, false);
                     const fallback = await Promise.race([payload.onImageRejected(controller.signal), aborted]);
                     entry.imageStats = { rejected: entry.imageStats.count, ...fallback.imageStats };
                     measure(fallback.messages);
@@ -180,7 +161,7 @@ export function createSubApi({ kernel, getSettings, adapters, onUsage = () => {}
                     result = await dispatch(fallback.messages, target.id);
                 }
                 answered = result;
-                Object.assign(entry, readReplyMetadata(result), { textChars: result.text?.length });
+                Object.assign(entry, readReplyMetadata(result), { textChars: result.text?.length, maxTokens: result.replyLimit ?? entry.maxTokens });
                 if (isVision) diagnoseModel(result.model);
                 if (isVision || opts.target) {
                     if (Number.isSafeInteger(result.usage?.input) && result.usage.input >= 0) entry.inputTokens = result.usage.input;

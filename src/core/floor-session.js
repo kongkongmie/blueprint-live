@@ -1,10 +1,10 @@
 import { patchFloorPhone, readFloorPhone, rawFloorSummary, relocateFloorPhone, restoreFloorSummary } from '../memory/floor-phone.js';
 import { floorChronicle } from '../memory/floor-record.js';
-import { FLOOR_KEY, lastFloorEntry, readFloor, replayFloors, updateFloor } from '../storage/floor-replay.js';
+import { FLOOR_KEY, isRecordRow, lastFloorEntry, readFloor, replayFloors, updateFloor } from '../storage/floor-replay.js';
 
 // 只有 AI 回复算翻页：用户自己发的正文楼不改变手机所在的楼。
 function currentFloor(rows) {
-    const index = rows.findLastIndex(row => row && !row.is_system && !row.is_hidden && !row.extra?.isHidden && !row.is_user);
+    const index = rows.findLastIndex(row => row && !row.is_system && !row.is_hidden && !row.extra?.isHidden && !row.is_user && !isRecordRow(row));
     const row = rows[index];
     return row && row.extra?.type !== 'narrator' ? index : -1;
 }

@@ -1,5 +1,5 @@
 import { backdrop } from './backgrounds.js';
-import { audience, authorKey, buildFeedView, feedNotice, isVerified } from '../../../src/apps/feed-view.js';
+import { audience, authorKey, buildFeedView, feedNotice, isSelf, isVerified } from '../../../src/apps/feed-view.js';
 import { chatImageSrc } from '../../../src/apps/kit.js';
 import { drawnPhoto } from '../drawn-photo.js';
 import { photoActions } from './draw.js';
@@ -7,7 +7,7 @@ import { cameraButton, wireCamera } from './image-panel.js';
 import { btn, empty, esc, heading, icon, portrait } from '../parts.js';
 import { coverPrint } from '../materials.js';
 import { shore } from '../prints.js';
-import { accountsHTML, editMyAlt, guessAlt, profileHTML, tellMyAlt } from './feed-alts.js';
+import { accountsHTML, editMyAlt, followButton, guessAlt, profileHTML, tellMyAlt } from './feed-alts.js';
 import { offNote, showError, wire, withBusy } from './shared.js';
 
 const appName = app => app === 'moments' ? '朋友圈' : '微博';
@@ -44,7 +44,7 @@ function interactions(p, weibo, readOnly) {
     }).join('');
     return likes || comments ? `<div class="lv-feed-notes">${likes}${comments}</div>` : '';
 }
-function entry(p, album, avatarHTML, contacts, readOnly, draw) {
+function entry(p, album, avatarHTML, contacts, readOnly, draw, following) {
     const a = p.author, wb = p.app === 'weibo';
     const avatar = btn('album:' + p.id, avatarHTML, 'lv-feed-avatar', `查看${a.name}的${wb ? '主页' : '相册'}`);
     const send = a.contactId && contacts.has(a.contactId) && (a.kind !== 'alt' || a.discovered === 'open') ? btn('dm:' + p.id, icon('envelope', 17), '', '带帖私聊') : '';
@@ -57,8 +57,10 @@ function entry(p, album, avatarHTML, contacts, readOnly, draw) {
         : wb ? btn('repost:' + p.id, icon('repost', 16) + p.reposts, '', '转发') + comment + like + send
         : date + send + btn('more', icon('more', 18), 'lv-feed-more', '赞或评论');
     const handle = wb ? `${p.verified ? '<i class="lv-feed-verified" title="认证">V</i>' : ''} <time>${esc(p.handle)}　${when(p)}</time>` : '';
+    // 好友默认都关注着，卡片上只在没关注时出按钮；取消去主页。
+    const follow = wb && !album && !readOnly && !isSelf(a) && !(following && a.kind === 'contact') ? followButton('follow:' + p.id, following, a.name) : '';
     return `<article class="lv-feed-post" data-post="${esc(p.id)}">${album && !wb ? `<time>${when(p).split('　')[0]}</time>` : avatar}
-        <div><header><b>${esc(a.name)}</b>${handle}</header>${content(p, draw)}${p.original ? original(p.original, draw) : ''}
+        <div><header><b>${esc(a.name)}</b>${handle}${follow}</header>${content(p, draw)}${p.original ? original(p.original, draw) : ''}
         <footer>${ops}</footer>${wb || readOnly ? '' : `<div class="lv-feed-menu" hidden>${like}${comment}</div>`}${interactions(p, wb, readOnly)}</div></article>`;
 }
 
@@ -123,7 +125,7 @@ export function feedScreen(el, ctx, route) {
         const viewportTop = scroll && scroller.getBoundingClientRect().top;
         const anchor = scroll && [...scroller.querySelectorAll('[data-post]')].find(n => n.getBoundingClientRect().bottom > viewportTop);
         const offset = anchor && anchor.getBoundingClientRect().top;
-        ({ rows, trends } = buildFeedView(feed.list(app), { app, hot, author: album && authorKey(album), topic }));
+        ({ rows, trends } = buildFeedView(feed.list(app), { app, hot: hot && !album, author: album && authorKey(album), topic, isFollowed: feed.follows.has }));
         // 改名、认出来之后，主页跟着换成最新的样子。
         if (album) album = rows[0]?.author ?? (album.mine ? { ...album, ...myAlt() } : album);
         const who = wb ? null : album || { kind: 'me', name: data.getUserProfile()?.name || '我' };
@@ -131,18 +133,19 @@ export function feedScreen(el, ctx, route) {
         const entries = rows.map(p => {
             const key = authorKey(p.author);
             if (!avatars.has(key)) avatars.set(key, face(data, p.author));
-            return entry(p, album, avatars.get(key), contacts, historical(), data.draw);
+            return entry(p, album, avatars.get(key), contacts, historical(), data.draw, wb && feed.follows.has(p.author));
         });
         const scene = coverPrint(album?.name);
         const cover = wb ? '' : `<div class="lv-feed-cover"><div class="lv-print" data-print="${scene}">${shore(scene)}</div>${who.kind === 'me' ? backdrop(ctx, 'cover') : ''}<div><b>${esc(who.name)}</b></div>${face(data, who)}</div>`;
         const profile = wb && album ? profileHTML({ ...album, realName: contactName(album.contactId) }, { face: face(data, album), count: rows.length, verified: isVerified(album),
-            live: enabled() && !historical(), signature: album.kind === 'contact' ? data.getContact?.(album.contactId)?.signature : '' }) : '';
+            live: enabled() && !historical(), following: feed.follows.has(album), signature: album.kind === 'contact' ? data.getContact?.(album.contactId)?.signature : '' }) : '';
         const accounts = wb && enabled() && !historical() ? accountsHTML(data.getUserProfile()?.name || '我', feed.alts.mine()) : '';
         const search = hot ? `<section class="lv-feed-trends"><h3>${icon('search', 16)} 热搜</h3>${trends.map((tag, i) => btn('trend:' + i, `<i>${i + 1}</i>${esc(tag)}`, topic === tag ? 'lv-selected' : '')).join('') || '<small>有话题后会在这里上榜</small>'}</section>` : '';
+        const tabs = wb && !album ? `<nav class="lv-feed-tabs" role="tablist" aria-label="微博">${[['hot', '热门', hot], ['following', '关注', !hot]].map(([id, name, on]) => `<button type="button" class="lv-btn${on ? ' lv-selected' : ''}" role="tab" aria-selected="${on}" data-act="tab:${id}">${name}</button>`).join('')}</nav>` : '';
         const right = enabled() && !historical() ? btn('refresh-feed', icon('refresh', 20), busy ? 'lv-iconbtn lv-spinning' : 'lv-iconbtn', busy ? '刷新中…' : '刷新') + btn('publish', icon(wb ? 'pen' : 'camera', 21), 'lv-iconbtn', `发${appName(app)}`) : '';
         const head = heading({ backAction: album && 'exit-album', title: album ? (wb ? '微博主页' : '个人相册') : appName(app), right });
-        const blank = empty({ title: '这一页还是空的', desc: !enabled() ? '开启 Live 并打开正文聊天后即可刷新。' : wb && !hot ? '这里收录你和联系人的微博，去热门看看吧。' : '和朋友聊聊天，或刷新看看新动态。' });
-        el.innerHTML = head
+        const blank = empty({ title: wb && !hot && !album ? '关注的人还没发微博' : '这一页还是空的', desc: !enabled() ? '开启 Live 并打开正文聊天后即可刷新。' : wb && !hot && !album ? '在「热门」里看到喜欢的，点一下关注。' : '和朋友聊聊天，或刷新看看新动态。' });
+        el.innerHTML = head + tabs
             + `<div class="lv-scroll lv-feed ${wb ? 'lv-feed-weibo' : ''} ${album && !wb ? 'lv-feed-album' : ''}">${offNote(ctx)}${feed.snapshot() ? '' : '<p class="lv-note">请先打开正文聊天</p>'}${historical() ? '<p class="lv-note">正在回看历史楼，这里只能看。</p>' : ''}${wb ? profile || accounts + search : cover}
             ${entries.join('') || blank}</div>`;
         const next = el.querySelector('.lv-scroll');
@@ -154,7 +157,7 @@ export function feedScreen(el, ctx, route) {
         if (!album && !topic && enabled() && ui.canShowSheet() && feed.unread(app)) feed.markRead(app).catch(e => showError(ctx, e));
     }
     function done(published) {
-        if (published) { hot = wb; topic = album = null; }
+        if (published) topic = album = null;
         draw(published);
         markRead();
     }
@@ -181,6 +184,9 @@ export function feedScreen(el, ctx, route) {
         'alt-chat': () => ui.navigate(`chat/${album.contactId}`),
         album: id => openHome(find(id).author),
         'exit-album': () => { album = null; draw(true); el.querySelector('.lv-scroll').scrollTop = savedScroll; markRead(); },
+        tab: id => { hot = id === 'hot'; topic = null; draw(true); },
+        follow: write(id => { const { author } = find(id); return feed.follows.set(author, !feed.follows.has(author)); }),
+        'follow-home': write(() => feed.follows.set(album, !feed.follows.has(album))),
         trend: i => { topic = topic === trends[i] ? null : trends[i]; draw(true); },
         more: (_, b) => { const menu = b.closest('footer').nextElementSibling; menu.hidden = !menu.hidden; },
         publish: write(() => editor(ctx, app, done)),

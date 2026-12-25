@@ -6,6 +6,8 @@ import { PROMPT_LABELS } from '../../prompts/templates.js';
 import { cleanIdentity, tavernIdentity, writeIdentity } from './identity.js';
 import { moveFeats } from './feats.js';
 import { validKnowledge } from './brain-knowledge.js';
+import { LIFE_BACKUP_MIB, backupNearLimit, measureImages } from './image-cleanup/backup-size.js';
+import { embedBackupImages, portableImage } from './image-cleanup/backup-images.js';
 
 const VERSION = 1;
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -19,7 +21,7 @@ function checksum(payload) {
     return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-function parseBackup(json, { size = 64, nodes = 1_000_000 } = {}) {
+function parseBackup(json, { size = LIFE_BACKUP_MIB, nodes = 1_000_000 } = {}) {
     if (typeof json !== 'string' || json.length > size * 1024 * 1024) throw fail('LIFE_INVALID', '备份文件过大或无效');
     let doc;
     try { doc = JSON.parse(json); }
@@ -41,7 +43,6 @@ function parseBackup(json, { size = 64, nodes = 1_000_000 } = {}) {
 
 const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const validPhone = value => record(value) && record(value.contacts) && record(value.threads);
-const portableImage = /^\/user\/files\/bp-live-(?:avatar|img|bg)-[\w.-]+\.(?:png|jpg|webp|gif)$/i;
 const isDataImage = value => typeof value === 'string' && /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(value);
 const omitImages = value => JSON.parse(JSON.stringify(value), (_, item) =>
     typeof item === 'string' && (isDataImage(item) || portableImage.test(item)) ? '' : item);
@@ -140,28 +141,6 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
             }));
         }));
     }
-    async function embedImages(data) {
-        if (!host.readBackupImage) return;
-        const found = new Map();
-        const scan = value => {
-            if (!value || typeof value !== 'object') return;
-            for (const [key, child] of Object.entries(value)) {
-                if (typeof child === 'string' && portableImage.test(child)) {
-                    const links = found.get(child) ?? [];
-                    links.push([value, key]);
-                    found.set(child, links);
-                } else scan(child);
-            }
-        };
-        scan(data);
-        let lost = 0; // 取不到的图：原文件已经没了，或者太大
-        for (const [path, links] of found) {
-            const image = await host.readBackupImage(path).catch(() => '');
-            if (!image) lost++;
-            for (const [owner, key] of links) owner[key] = image;
-        }
-        return lost;
-    }
     /** 备份里随身带着的图片和旧聊天放回用户文件，存档本身才不会越来越大。放不回去的留在存档里，照样能看。 */
     async function settle(data) {
         const images = new Map(), shards = [];
@@ -192,7 +171,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
     }
 
     // 设置里不跟着备份走的：另外单独装的那几块、只对这台机器有意义的、和密钥密码。
-    const STAY = ['enabled', 'phone', 'lives', 'activeLifeId', 'brain', 'brainKnowledge', 'localCards', 'feats', 'usage', 'account', 'privacyLock', 'visionCache', 'imageVerdicts', 'schemaVersion'];
+    const STAY = ['enabled', 'phone', 'lives', 'activeLifeId', 'brain', 'brainKnowledge', 'localCards', 'feats', 'usage', 'account', 'privacyLock', 'visionCache', 'imageVerdicts', 'schemaVersion', 'drawImageFiles'];
     function settingsOf(all) {
         const kept = copy(Object.fromEntries(Object.entries(all).filter(([key]) => !STAY.includes(key))));
         if (kept.api?.vision) delete kept.api.vision.key;
@@ -224,6 +203,47 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
             }
         }
         return { payload, lives: payload.backups.map(decode), cards };
+    }
+
+    async function exportLife(life, images, measure) {
+        life = copy(life);
+        for (const [contactId, ref] of Object.entries(life.dedicatedChats ?? {})) {
+            if (!host.readForeignChat) throw fail("LIFE_CHAT", "宿主无法只读获取专属聊天");
+            (life.dedicatedChatRowsByContact ??= {})[contactId] = copy(await host.readForeignChat(ref));
+        }
+        await Promise.all([embedArchives(life.phone), embedArchives(life.chat)]);
+        if (images) await embedBackupImages(life, host.readBackupImage?.bind(host), measure);
+        const payload = { version: VERSION, life: images ? life : omitImages(life) };
+        return JSON.stringify({ ...payload, checksum: measure ? '00000000' : checksum(payload) });
+    }
+
+    async function exportDevice(images, measure) {
+        const settings = store.getSettings();
+        const brain = settings.brain ? copy(settings.brain) : undefined;
+        const brainKnowledge = settings.brainKnowledge ? copy(settings.brainKnowledge) : undefined;
+        const [backups, phone] = await Promise.all([
+            Promise.all(Object.values(settings.lives ?? {}).map(life => exportLife(life, images, measure))),
+            Promise.resolve(copy(settings.phone)),
+            embedArchives(brain),
+        ]);
+        await embedArchives(phone);
+        const own = settingsOf(settings);
+        const missing = images ? await embedBackupImages({ phone, brain, own }, host.readBackupImage?.bind(host), measure) : 0;
+        const cards = settings.localCards && copy(settings.localCards);
+        const payload = { kind: 'blueprint-live-device', version: VERSION, backups, activeIndex: Object.keys(settings.lives ?? {}).indexOf(settings.activeLifeId),
+            ...(missing && { missingImages: missing }), settings: images ? own : omitImages(own), phone: images ? phone : omitImages(phone),
+            ...(brain && { brain: images ? brain : omitImages(brain) }), ...(cards && { cards: images ? cards : omitImages(cards) }), ...(brainKnowledge && { brainKnowledge }),
+            ...(settings.feats && { feats: copy(settings.feats) }) };
+        return JSON.stringify({ ...payload, checksum: measure ? '00000000' : checksum(payload) });
+    }
+    let estimate;
+    function nearLimit() {
+        const settings = store.getSettings(), now = Date.now();
+        if (estimate?.settings === settings && now - estimate.at < 30_000) return estimate.result;
+        const measure = measureImages(host.backupImageSize);
+        const result = exportDevice(true, measure).then(json => backupNearLimit(json.length + measure.extra));
+        estimate = { settings, at: now, result };
+        return result;
     }
 
     const lives = {
@@ -284,17 +304,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
             bus.emit('lives:changed', { lifeId: id });
         },
         setActive: id => context.enterLife(id),
-        async export(id, { images = true } = {}) {
-            const life = copy(lookup(id));
-            for (const [contactId, ref] of Object.entries(life.dedicatedChats ?? {})) {
-                if (!host.readForeignChat) throw fail("LIFE_CHAT", "宿主无法只读获取专属聊天");
-                (life.dedicatedChatRowsByContact ??= {})[contactId] = copy(await host.readForeignChat(ref));
-            }
-            await Promise.all([embedArchives(life.phone), embedArchives(life.chat)]);
-            if (images) await embedImages(life);
-            const payload = { version: VERSION, life: images ? life : omitImages(life) };
-            return JSON.stringify({ ...payload, checksum: checksum(payload) });
-        },
+        async export(id, { images = true } = {}) { return exportLife(lookup(id), images); },
         preview(json) {
             const life = decode(json);
             const threads = Object.values(life.phone.threads);
@@ -305,25 +315,6 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
                 chatRows: Object.values(life.dedicatedChatRowsByContact ?? {}).reduce((n, rows) => n + rows.length, 0)
                     + Object.values(life.importedChats ?? {}).reduce((n, chat) => n + (chat.rows?.length ?? 0), 0),
             };
-        },
-        async exportDevice({ images = true } = {}) {
-            const settings = store.getSettings();
-            const brain = settings.brain ? copy(settings.brain) : undefined;
-            const brainKnowledge = settings.brainKnowledge ? copy(settings.brainKnowledge) : undefined;
-            const [backups, phone] = await Promise.all([
-                Promise.all(Object.keys(settings.lives ?? {}).map(id => lives.export(id, { images }))),
-                Promise.resolve(copy(settings.phone)),
-                embedArchives(brain),
-            ]);
-            await embedArchives(phone);
-            const own = settingsOf(settings);
-            const missing = images ? await embedImages({ phone, brain, own }) : 0;
-            const cards = settings.localCards && copy(settings.localCards);
-            const payload = { kind: 'blueprint-live-device', version: VERSION, backups, activeIndex: Object.keys(settings.lives ?? {}).indexOf(settings.activeLifeId),
-                ...(missing && { missingImages: missing }), settings: images ? own : omitImages(own), phone: images ? phone : omitImages(phone),
-                ...(brain && { brain: images ? brain : omitImages(brain) }), ...(cards && { cards: images ? cards : omitImages(cards) }), ...(brainKnowledge && { brainKnowledge }),
-                ...(settings.feats && { feats: copy(settings.feats) }) };
-            return JSON.stringify({ ...payload, checksum: checksum(payload) });
         },
         previewDevice(json) {
             const { payload, lives, cards } = readDevice(json);
@@ -390,6 +381,6 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
             return { json };
         },
     };
-    const { exportDevice, importDevice, previewDevice, ...lifeOperations } = lives;
-    return { context, lives: lifeOperations, backup: { export: exportDevice, preview: previewDevice, import: importDevice } };
+    const { importDevice, previewDevice, ...lifeOperations } = lives;
+    return { context, lives: lifeOperations, backup: { export: ({ images = true } = {}) => exportDevice(images), preview: previewDevice, import: importDevice, nearLimit } };
 }

@@ -7,15 +7,19 @@ const BIOS = ['随便发发', '在线时间不定', '别问，问就是在上班
     '不接广告', '吃饭最大', '说话不算数', '养猫的', '下雨就不出门', '偶尔诈尸', '话多，见谅', '路过人间', '今天也没早起'];
 const bioOf = name => BIOS[[...String(name)].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) >>> 0, 7) % BIOS.length];
 
-export function profileHTML(author, { face, count, signature, live, verified }) {
+/** 「关注」按钮。小号和路人一个样，看不出区别。 */
+export const followButton = (act, on, name) => `<button type="button" class="lv-btn lv-feed-follow${on ? ' lv-on' : ''}" data-act="${esc(act)}" aria-pressed="${on}" aria-label="${on ? '取消关注' : '关注'}${esc(name)}">${on ? '已关注' : '关注'}</button>`;
+
+export function profileHTML(author, { face, count, signature, live, verified, following }) {
     const alt = author.kind === 'alt';
     const bio = alt ? author.bio || bioOf(author.seed) : signature || (author.kind === 'npc' ? bioOf(author.name) : '');
     const known = alt && author.discovered;
-    const actions = !live ? '' : author.mine ? btn('my-alt', `${icon('pen', 16)}改昵称和简介`, 'lv-paperbtn') + btn('alt-tell', '告诉谁', 'lv-paperbtn')
+    const follow = live && !author.mine && author.kind !== 'me' ? followButton('follow-home', following, author.name) : '';
+    const actions = follow + (!live ? '' : author.mine ? btn('my-alt', `${icon('pen', 16)}改昵称和简介`, 'lv-paperbtn') + btn('alt-tell', '告诉谁', 'lv-paperbtn')
         : author.kind === 'me' || author.kind === 'contact' ? ''
         : author.discovered === 'quiet' ? btn('alt-confront', '去摊牌', 'lv-primary')
         : author.discovered === 'open' ? btn('alt-chat', '去聊聊', 'lv-paperbtn')
-        : btn('alt-guess', '我猜是……', 'lv-paperbtn');
+        : btn('alt-guess', '我猜是……', 'lv-paperbtn'));
     return `<section class="lv-feed-profile">${face}<div><b>${esc(author.name)}</b>${verified ? '<i class="lv-feed-verified" title="认证">V</i>' : ''}
         ${bio ? `<p>${esc(bio)}</p>` : ''}
         <small>${count} 条微博${alt && author.history.length ? `　曾用名　${esc(author.history.join('、'))}` : ''}</small></div>

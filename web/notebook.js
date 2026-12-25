@@ -1,4 +1,5 @@
 import { startLife } from '../src/apps/life-view.js';
+import { BACKUP_WARNING } from '../src/apps/kit.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const button = (op, title, primary = false) => `<button type="button" data-book="${op}" class="lv-btn ${primary ? 'lv-primary' : 'lv-paperbtn'}">${title}</button>`;
@@ -82,7 +83,8 @@ export function mountNotebook(root, api, shell, status) {
         const options = selected => list.map(x => option(x.id, x.name || x.model || '未命名', selected)).join('');
         const roles = ['对话','后台','识图'].map((name,i) => {
             const role = ['chat','background','vision'][i];
-            return `<label>${name}<select data-role="${role}">${i ? option('', '跟随对话', sel[role]) : ''}${options(sel[role])}</select></label>`;
+            const fallback = role === 'vision' ? '未设置' : '跟随对话';
+            return `<label>${name}<select data-role="${role}">${i ? option('', fallback, sel[role]) : ''}${options(sel[role])}</select></label>`;
         }).join('');
         frame(first ? '接上模型' : '接口线路', '使用 OpenAI 兼容接口。密钥只存在这台设备的浏览器里，导出备份不带。', `
         <form autocomplete="off" data-id="${esc(line.id)}">
@@ -204,7 +206,15 @@ export function mountNotebook(root, api, shell, status) {
                 <section><small>此站点已用空间</small><h2 data-size>正在估算…</h2></section>
                 <label><input name="images" type="checkbox" checked> 包含图片</label>
                 ${button('export','导出整机备份',true)}<p>含人生、主脑和角色卡。线路与密钥留在本机。</p>
+                <p class="lv-warning" data-backup-warning hidden></p>
+                ${button('image-cleanup','清理没人用的图')}<p class="lv-note" data-image-cleanup hidden></p>
                 <label class="lv-drop">选择备份并预览<input hidden type="file" accept=".json"></label>`);
+            void api.backup.nearLimit().then(warn => {
+                if (!warn || version !== revision) return;
+                const hint = $('[data-backup-warning]');
+                hint.textContent = BACKUP_WARNING;
+                hint.hidden = false;
+            }).catch(() => {});
             const estimate = await storage.estimate();
             if (version === revision) $('[data-size]').textContent = estimate ? (estimate.usage/1048576).toFixed(2)+' MB' : '浏览器未提供';
         }
@@ -273,6 +283,16 @@ export function mountNotebook(root, api, shell, status) {
                 link.download = '蓝图Live-'+new Date().toISOString().slice(0,10)+'.json';
                 link.click();
                 setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+                return;
+            }
+            case 'image-cleanup': {
+                const version = revision;
+                await api.imageCleanup.scan();
+                if (version === revision) {
+                    const hint = $('[data-image-cleanup]');
+                    hint.textContent = '本机图片随存档保存，没有可以单独清理的图片。';
+                    hint.hidden = false;
+                }
                 return;
             }
             case 'copy': case 'replace':

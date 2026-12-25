@@ -11,3 +11,4 @@ export { memoryFor } from '../memory/memory-map.js';
 export { TIERS } from '../core/feat-list.js';
 export { makeId } from '../storage/basics.js';
 export { weatherSourceLabel } from '../realtime/story-weather.js';
+export { BACKUP_WARNING } from '../core/image-cleanup/backup-size.js';

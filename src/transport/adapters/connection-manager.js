@@ -4,6 +4,8 @@
 import { LiveError } from '../../core/errors.js';
 import { readReplyMetadata } from './reply-metadata.js';
 import { hashText } from '../../memory/context-reader.js';
+import { replyLimit } from '../reply-limits.js';
+export { replyLimit } from '../reply-limits.js';
 
 // 自动档只按模型族猜测，代理的实际能力以后续拒绝或主动测试为准。
 const VISION_MODELS = {
@@ -30,19 +32,6 @@ export function connectionSupportsImages(source, model) {
     return VISION_MODELS[source]?.test?.(leaf) === true;
 }
 
-/** 回复长度不设限：不传，由模型写到自己的上限。有两处必须带数，给该型号的最大值：
- *  Claude 源缺了会报错；Gemini 2.5 的思考强度由酒馆按这个数折算，缺了「压到低」就不生效。 */
-export function replyLimit(source, model) {
-    const name = String(model ?? '');
-    if (['makersuite', 'vertexai'].includes(source) && /gemini-2\.5-(?!.*image)/i.test(name)) return 65_535;
-    if (source !== 'claude') return undefined;
-    if (/claude-3-(?:opus|sonnet|haiku)/i.test(name)) return 4_096;
-    if (/claude-3-5/i.test(name)) return 8_192;
-    if (/opus-4(?:-[01])?(?:-\d{8}|$)/i.test(name)) return 32_000;
-    if (/claude-3-7|sonnet-4(?:-0)?(?:-\d{8}|$)|-4-5/i.test(name)) return 64_000;
-    return 128_000;
-}
-
 export function isImageTypeRejection(error) {
     // 蓝图副 API 中心 caps 3：线路明确不支持图片（outcome not_sent，未发出请求）。
     for (let e = error, depth = 0; e && depth < 5; e = e.cause, depth++) if (e.code === 'IMAGE_UNSUPPORTED') return true;
@@ -64,22 +53,28 @@ export function createConnectionAdapter({ getService, getProfileId, getSource, g
             const profile = getService?.()?.getProfile?.(getProfileId?.());
             const source = profile && getSource?.(profile);
             if (!source || !profile.model || !profile.id) return null;
-            const config = JSON.stringify(profile);
-            return { id: profile.id, key: 'p-' + hashText(config, config.length), source, model: profile.model };
+            const config = JSON.stringify([profile.id, source, profile.model, profile['api-url'] ?? profile.url]);
+            const legacy = JSON.stringify(profile);
+            return { id: profile.id, key: 'p-' + hashText(config, config.length), source, model: profile.model,
+                legacyKey: 'p-' + hashText(legacy, legacy.length),
+                probe: true };
         } catch { return null; }
     }
     const sourceNow = id => { try { const profile = getService?.()?.getProfile?.(id); return profile ? getSource?.(profile) ?? '' : ''; } catch { return ''; } };
+    const imageVerdict = target => learned.has(target.key) ? learned.get(target.key)
+        : readVerdict?.(target.key) ?? readVerdict?.(target.legacyKey);
     return {
         id: 'connection',
         // Claude 源带上强度反而会打开思考，不发。
         supportsLowReasoning() { const source = sourceNow(getProfileId?.()); return !!source && source !== 'claude'; },
         isReady() { return Boolean(getService?.() && getProfileId?.()); },
         imageTarget,
+        imageVerdict,
         imageRoute() {
             const target = imageTarget();
             if (!target || getDirectMode?.() === 'no') return '';
-            const verdict = learned.has(target.key) ? learned.get(target.key) : readVerdict?.(target.key);
-            if (verdict === false || (getDirectMode?.() !== 'yes' && verdict !== true && !connectionSupportsImages(target.source, target.model))) return '';
+            const verdict = imageVerdict(target);
+            if (getDirectMode?.() !== 'yes' && (verdict === false || (verdict !== true && !connectionSupportsImages(target.source, target.model)))) return '';
             return target.key;
         },
         async verdict(key, canSee) {
@@ -94,10 +89,12 @@ export function createConnectionAdapter({ getService, getProfileId, getSource, g
             const probe = purpose === 'chat-vision-test';
             // 自定义源的 reasoning_effort 会被酒馆后端按模型名丢掉，要走附加请求体。
             const effort = lowReasoning && (sourceNow(profileId) === 'custom' ? { custom_include_body: 'reasoning_effort: low' } : { reasoning_effort: 'low' });
-            const res = await svc.sendRequest(profileId, messages, maxTokens ?? replyLimit(sourceNow(profileId), svc.getProfile?.(profileId)?.model), { stream: false, signal, includePreset: false, includeInstruct: false, ...(probe ? { extractData: false } : {}) }, ...(effort ? [effort] : []));
+            const profile = svc.getProfile?.(profileId);
+            const limit = maxTokens ?? replyLimit(sourceNow(profileId), profile?.model);
+            const res = await svc.sendRequest(profileId, messages, limit, { stream: false, signal, includePreset: false, includeInstruct: false, ...(probe ? { extractData: false } : {}) }, ...(effort ? [effort] : []));
             return { text: String(res?.choices?.[0]?.message?.content ?? res?.content ?? ''), ...readReplyMetadata(res),
                 usage: { input: res?.usage?.prompt_tokens, output: res?.usage?.completion_tokens },
-                ms: Date.now() - t0, source: 'connection', raw: res };
+                ms: Date.now() - t0, source: 'connection', raw: res, replyLimit: limit };
         },
     };
 }

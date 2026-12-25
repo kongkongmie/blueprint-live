@@ -5,12 +5,13 @@ import { VISION_PRESETS, visionSettings } from '../transport/adapters/vision.js'
 export const dropStaleKey = (next, current) => (Object.hasOwn(next, 'url') && !Object.hasOwn(next, 'key') && visionSettings(next).url !== current.url
     ? { ...next, key: '' } : next);
 
-export function createVisionApi({ ctx, kernel, getSettings, subApi, adapters, update }) {
+export function createVisionApi({ ctx, kernel, getSettings, subApi, update }) {
     return {
         imageDelivery() {
             if (!kernel.isEnabled() || !getSettings().api.modelImages.enabled) return 'text';
-            if (subApi.resolveRoute({ manual: true }).adapter?.imageRoute?.()) return 'direct';
-            return adapters.vision.resolve() ? 'assistant' : 'text';
+            const delivery = subApi.imageDelivery();
+            if (delivery) return delivery;
+            return ctx.vision.enabled() ? 'assistant' : 'text';
         },
         retryVision: ctx.vision.retry,
         testVision: ctx.vision.test,

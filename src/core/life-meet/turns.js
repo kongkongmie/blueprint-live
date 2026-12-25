@@ -1,0 +1,229 @@
+import { readStage } from '../../memory/stage-format.js';
+import { MARK, lifeMeetError, sameChat, clone, trimmed, clean } from './meet-shared.js';
+
+export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, state }, controls, journal, view, { generate }) {
+    const { rows, current, emit, clear, check, persist, requireHost, bound, canNovel, refresh } = controls;
+    const { mark, tagged, assertTurn, saveTurn, rollback } = journal;
+    const { segment, collect } = view;
+
+    async function run(p, execute, { generate = false } = {}) {
+        state.session.pending = p;
+        delete state.session.restoredText;
+        persist();
+        const active = { stopped: false, phase: generate ? 'generating' : 'saving' };
+        state.job = active;
+        let releaseControls;
+        const check = () => assertTurn(p);
+        active.done = (async () => {
+            try {
+                releaseControls = st.guardControls?.(() => state.job === active);
+                emit('started');
+                const index = await execute(check);
+                check();
+                active.phase = 'saving';
+                if (active.stopped) throw lifeMeetError('STOPPED', '已停止');
+                kernel.guard();
+                const row = rows()[index];
+                if (!row || row.is_user || row.is_system || !row.mes?.trim() || index !== rows().length - 1) {
+                    throw lifeMeetError('UPSTREAM_ERROR', '没有收到完整正文');
+                }
+                mark(row, p, 'reply');
+                if (active.storyOpening && !p.action && tagged(rows()[p.index], p, 'user')) {
+                    rows()[p.index].extra.blueprintLiveStoryOpening = true;
+                }
+                row.mes = trimmed(row.mes);
+                if (row.swipes) row.swipes = row.swipes.map(trimmed);
+                check();
+                const result = await segment(index);
+                await saveTurn(p);
+                state.segments = [...state.segments.filter(s => s.floor !== index), result];
+                const saved = await collect(true);
+                await store.mutateSettings(settings => {
+                    const record = settings.lives[state.session.lifeId]?.meets?.[state.session.sessionId];
+                    if (!record) return;
+                    record.segments = saved;
+                    if (!state.session.chatKey) Object.assign(record, { rows: clone(rows()), committedTurn: p.id });
+                });
+                delete state.session.pending;
+                persist();
+                emit('committed', { turnId: p.id, segment: result });
+                return result;
+            } catch (error) {
+                const code = active.stopped ? 'STOPPED' : error.code ?? 'UPSTREAM_ERROR';
+                let failure = lifeMeetError(code, error.message);
+                try { await rollback(p); }
+                catch (rollbackError) {
+                    failure = rollbackError;
+                    failure.recoveryRequired = true;
+                }
+                failure.text = p.text;
+                emit(failure.code === 'STOPPED' ? 'stopped' : 'failed', {
+                    turnId: p.id, code: failure.code, text: p.text, recoveryRequired: !!failure.recoveryRequired,
+                });
+                throw failure;
+            } finally {
+                clear();
+                releaseControls?.();
+                state.job = null;
+            }
+        })();
+        return active.done;
+    }
+
+    async function send({ sessionId, text }) {
+        check(sessionId);
+        if (state.session.phoneOnly && !canNovel()) throw lifeMeetError('PHONE_ONLY', '这段人生仅使用手机设定，请用对戏');
+        if (!state.session.chatKey && canNovel()) {
+            state.localNovel.requireRoute();
+            return appendPair({ sessionId, text, produce: (signal, index, onText) =>
+                state.localNovel.produce({ text, index, signal, onText }) });
+        }
+        if (!state.session.chatKey) throw lifeMeetError('CARD_MISSING', '联系人没有可用角色卡');
+        if (!trimmed(text)) throw lifeMeetError('EMPTY_TEXT', '请输入可发送的正文');
+        const p = { id: uuid(), index: rows().length, text: String(text) };
+        return run(p, async assertTurn => {
+            if (state.session.chatKey && !await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
+            assertTurn();
+            const stopSent = host.on(host.eventTypes.MESSAGE_SENT, index => {
+                const row = rows()[index];
+                if (sameChat(current(), state.session.chatKey) && state.session.pending?.id === p.id && index === p.index && row?.is_user) {
+                    p.nativeUser = JSON.stringify(row);
+                    persist();
+                    mark(row, p, 'user');
+                }
+            });
+            try { await st.send(trimmed(text), me(state.session.lifeId).name); } finally { stopSent(); }
+            assertTurn();
+            if (rows().length !== p.index + 1 || !tagged(rows()[p.index], p, 'user')) throw lifeMeetError('RECOVERY_REQUIRED', '用户楼未能绑定轮次');
+            rows()[p.index].extra.blueprintLiveMeetText = p.text;
+            await saveTurn(p);
+            assertTurn();
+            if (state.job.stopped) throw lifeMeetError('STOPPED', '已停止');
+            const result = await generate(p, p.index + 1, () => st.generate());
+            if (!result || state.job.upstreamStopped) throw lifeMeetError('UPSTREAM_ERROR', '上游未完成生成');
+            return p.index + 1;
+        }, { generate: true });
+    }
+
+    /** 对戏的一次副 API 请求：停止与关总开关走这里的信号，不碰酒馆生成。 */
+    async function ask(p, produce, assertTurn) {
+        const controller = new AbortController();
+        const active = state.job;
+        active.abort = () => controller.abort();
+        const made = await produce(controller.signal, p.index, text => {
+            if (state.job === active && !active.stopped) emit('text', { text: clean(text).replace(/^\s*<live>/i, '') });
+        });
+        assertTurn();
+        if (active.stopped) throw lifeMeetError('STOPPED', '已停止');
+        return made;
+    }
+
+    function addCandidate(row, made, p) {
+        const at = row.swipe_id ?? 0;
+        row.swipes ??= [row.mes];
+        row.swipe_info ??= [];
+        row.swipes[at] = row.mes;
+        row.swipes.forEach((_, i) => { mark(row.swipe_info[i] ??= { send_date: row.send_date }, p, 'reply'); });
+        row.swipe_info[at].extra = clone(row.extra);
+        row.mes = made.mes;
+        row.extra = made.extra;
+        row.send_date = new Date(clock.now()).toISOString();
+        mark(row, p, 'reply');
+        row.swipes.push(row.mes);
+        row.swipe_id = row.swipes.length - 1;
+        row.swipe_info[row.swipe_id] = { send_date: row.send_date, extra: clone(row.extra) };
+    }
+
+    async function change({ sessionId, action, produce }) {
+        check(sessionId);
+        const index = rows().length - 1;
+        const row = rows()[index];
+        if (index < state.session.start || row?.extra?.[MARK]?.role !== 'reply') throw lifeMeetError('STALE_REPLY', '没有可切换的正文');
+        const count = row.swipes?.length ?? 1;
+        const selected = row.swipe_id ?? 0;
+        if (action === 'left' && selected === 0 || action === 'right' && selected + 1 >= count) throw lifeMeetError('SWIPE_BOUNDARY', '没有更多候选');
+        if (!['left', 'right', 'add'].includes(action)) throw lifeMeetError('INVALID_ACTION', '未知候选操作');
+        if (action === 'add' && readStage(row) && !produce) throw lifeMeetError('INVALID_ACTION', '对戏段请用 changeStage 换一版');
+        if (action === 'add' && !produce && !state.session.chatKey && canNovel()) {
+            state.localNovel.requireRoute();
+            produce = (signal, _, onText) => state.localNovel.produce({
+                text: rows()[index - 1]?.mes, index: index - 1, signal, onText,
+            });
+        }
+        const p = { id: uuid(), index, action, before: clone(row) };
+        return run(p, async assertTurn => {
+            if (state.session.chatKey && !await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
+            assertTurn();
+            if (rows()[index] !== row || rows().length !== index + 1) throw lifeMeetError('STALE_REPLY', '正文尾楼已变化');
+            mark(row, p, 'reply');
+            for (const info of row.swipe_info ?? []) if (info) mark(info, p, 'reply');
+            await saveTurn(p);
+            assertTurn();
+            if (produce) {
+                const made = await ask(p, produce, assertTurn);
+                if (rows()[index] !== row || rows().length !== index + 1) throw lifeMeetError('STALE_REPLY', '正文尾楼已变化');
+                addCandidate(row, made, p);
+                await refresh();
+            } else if (action === 'add') {
+                for (let step = selected; step < count - 1; step++) {
+                    assertTurn();
+                    await st.swipe('right', index);
+                    if (rows()[index].swipe_id !== step + 1) throw lifeMeetError('STALE_REPLY', '候选未切换');
+                }
+                await generate(p, index, () => st.swipe('right', index));
+                if (state.job.upstreamStopped || rows()[index]?.swipes?.length !== count + 1 || !rows()[index]?.mes?.trim()) throw lifeMeetError('UPSTREAM_ERROR', '新候选未完成');
+            } else {
+                if (!state.session.chatKey) {
+                    row.swipe_id = selected + (action === 'left' ? -1 : 1);
+                    row.mes = row.swipes[row.swipe_id];
+                    row.extra = clone(row.swipe_info[row.swipe_id].extra);
+                } else await st.swipe(action, index);
+                if (rows()[index]?.swipe_id !== selected + (action === 'left' ? -1 : 1)) {
+                    throw lifeMeetError('STALE_REPLY', '候选未切换');
+                }
+            }
+            return index;
+        }, { generate: action === 'add' });
+    }
+
+    async function stop({ sessionId }) {
+        kernel.guard();
+        requireHost();
+        if (state.session?.sessionId !== sessionId || state.job?.phase !== 'generating') throw lifeMeetError('NO_GENERATION', '没有可停止的生成');
+        const active = state.job;
+        active.stopped = true;
+        bound();
+        if (active.abort) active.abort();
+        else if (state.session.chatKey) await st.stop();
+        try { await active.done; } catch (error) {
+            if (error.code !== 'STOPPED') throw error;
+            return { stopped: true, rollback: true, text: error.text };
+        }
+        return { stopped: false };
+    }
+
+    async function appendPair({ sessionId, text, reply, capsule, user: mine, produce }) {
+        check(sessionId);
+        if (!trimmed(text) || !produce && !trimmed(reply)) throw lifeMeetError('EMPTY_TEXT', '对戏需要两段正文');
+        const p = { id: uuid(), index: rows().length, text: String(text) };
+        return run(p, async assertTurn => {
+            if (state.session.chatKey && !await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
+            assertTurn();
+            const made = produce ? await ask(p, produce, assertTurn) : { mes: trimmed(reply), extra: { blueprintLiveMeetCapsule: trimmed(capsule) } };
+            if (rows().length !== p.index) throw lifeMeetError('STALE_REPLY', '正文尾楼已变化');
+            const send_date = new Date(clock.now()).toISOString();
+            const user = { name: mine?.name ?? '你', is_user: true, is_system: false, send_date, mes: mine?.mes ?? trimmed(text),
+                extra: { ...mine?.extra, blueprintLiveMeetText: p.text } };
+            const ai = { name: state.session.chatKey ? current().charName : store.getSettings().lives[state.session.lifeId].phone.contacts[state.session.contactId].name, is_user: false, is_system: false, send_date, mes: made.mes,
+                swipes: [made.mes], swipe_id: 0, extra: made.extra };
+            mark(user, p, 'user');
+            mark(ai, p, 'reply');
+            ai.swipe_info = [{ send_date, extra: clone(ai.extra) }];
+            rows().push(user, ai);
+            await refresh();
+            return p.index + 1;
+        }, { generate: !!produce });
+    }
+
+    return { send, change, stop, appendPair };
+}

@@ -205,7 +205,7 @@ export function createCadenceModule(ctx) {
                         void saved.catch(error => kernel.logger.warn?.('[蓝图Live] 保存请求已读失败', error));
                     }
                 };
-                const prepareMessages = ({ signal, imageRouteReady } = {}) => {
+                const prepareMessages = ({ signal, ensureImageRoute, imageRouteReady } = {}) => {
                     const initial = buildPrompt();
                     if (!initial.imageCandidates.length) {
                         markIncluded(initial, signal);
@@ -213,7 +213,7 @@ export function createCadenceModule(ctx) {
                     }
                     return (async () => {
                         const imageSettings = getSettings().api.modelImages;
-                        const supported = imageSettings.enabled && imageRouteReady?.();
+                        const supported = imageSettings.enabled && await ensureImageRoute();
                         const loaded = imageSettings.enabled && supported
                             ? await loadModelImages(initial.imageCandidates, imageSettings, host.readModelImage?.bind(host), signal)
                             : null;

@@ -1,0 +1,198 @@
+import { LiveError } from '../errors.js';
+import { splitFeed } from '../../social/feed-protocol.js';
+import { parseReply, stripThinking } from '../../memory/line-protocol.js';
+import { matchQuote } from '../../memory/message-format.js';
+import { clockText } from '../../memory/relative-time.js';
+import { buildRoundRecord } from '../../memory/round-record.js';
+import { patchFloorPhone } from '../../memory/floor-phone.js';
+import { chatFeedEvents } from '../floor-feed.js';
+import { candidateEvents } from '../floor-agreements.js';
+import { lastFloorEntry, readFloor } from '../../storage/floor-replay.js';
+import { parseGroupReply } from '../floor-groups.js';
+import { settleByReply, storable, withInputImages } from '../floor-rich.js';
+import { reject, uuid } from './floor-context.js';
+import { roundsOf } from './floor-state.js';
+
+// 提示词和存档里不带的本地字段（草稿号、投递状态等）。
+const LOCAL_FIELDS = ['id', 'createdAt', 'displayTime', 'deliveryState', 'visibility', 'markedForStory', 'origin', 'turnId', 'bubbleIndex', 'archived', 'imagePending', 'seenByPeer', 'storyTime'];
+const REPLY_KINDS = new Set(['text', 'sticker', 'image', 'voice', 'transfer', 'redpacket', 'location', 'link', 'share', 'call', 'poke']);
+
+export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatPrompt, rich) {
+    const { ctx, host, kernel, bus, getSettings, subApi, getBaseState, clock, stickers, offsetMinutes, session, state, changed } = floor;
+    const { scope, nativeGroup, aliasOf, timeAt } = position;
+    const { promptFor, webFeeds, webShares } = chatPrompt;
+
+    function inputFrom(s, payloads, useDraftIds) {
+        const now = clock.now();
+        const time = timeAt(s.rows, s.index, roundsOf(s.row)).text;
+        return payloads.map((p, i) => {
+            const body = storable(Object.fromEntries(Object.entries(p).filter(([k]) => !LOCAL_FIELDS.includes(k))));
+            return {
+                kind: 'text', ...body, id: useDraftIds ? p.id : uuid(), threadId: s.thread.id, from: 'me',
+                speaker: host.getUserName?.() || '用户', threadName: s.thread.name, createdAt: now + i, displayTime: clockText(now, offsetMinutes),
+                ...(time ? { storyTime: time } : {}),
+                ...(s.group ? { visibility: 'group', threadName: s.thread.name } : {}),
+            };
+        });
+    }
+    function replyFrom(s, bubbles, history, innerVoice) {
+        const now = clock.now();
+        const time = timeAt(s.rows, s.index, roundsOf(s.row) + 1).text;
+        const messages = [];
+        const patches = [];
+        for (let bubble of bubbles) {
+            const speaker = bubble.speaker ?? s.thread.name;
+            if (bubble.kind === 'receipt') {
+                const settled = settleByReply(history, bubble.action, speaker);
+                if (!settled) continue;
+                patches.push(settled.patch);
+                bubble = { ...settled.payload, from: bubble.from };
+            } else if (bubble.kind === 'retract') {
+                const { text, ...rest } = bubble;
+                bubble = { ...rest, kind: 'retracted', retracted: { by: bubble.from ?? s.thread.id, at: now + ctx.retractions.delay(), text, seenByUser: false } };
+            } else if (!REPLY_KINDS.has(bubble.kind) || (bubble.kind === 'text' && !bubble.text?.trim())) continue;
+            const { quoteKeyword, innerVoice: voice, ...payload } = bubble;
+            const quoteId = quoteKeyword ? matchQuote([...history, ...messages.map(m => ({ ...m, deliveryState: 'sent' }))], quoteKeyword) : null;
+            const hit = bubble.kind === 'sticker' ? stickers?.resolve(bubble.sticker, s.contact ?? null) : null;
+            messages.push({
+                ...storable(payload), ...(quoteId ? { quoteId } : {}), ...(hit ? { stickerId: hit.stickerId } : {}),
+                ...(innerVoice && voice ? { innerVoice: voice } : {}),
+                id: uuid(), threadId: s.thread.id, from: bubble.from ?? 'peer', speaker, threadName: s.thread.name,
+                ...(s.group ? { visibility: 'group', threadName: s.thread.name } : {}),
+                createdAt: now + messages.length, displayTime: clockText(now, offsetMinutes), ...(time ? { storyTime: time } : {}),
+            });
+        }
+        return { messages, patches };
+    }
+
+    async function perform(args, action, useDraftIds = false) {
+        if (!kernel.isEnabled()) throw reject('请先打开 Live 总开关');
+        const s = scope(args);
+        if (!s && nativeGroup()) throw reject('同层手机暂不支持酒馆原生群聊');
+        if (!s) throw reject('当前剧情没有可用的角色正文楼');
+        const { row, snapshot, index, thread } = s;
+        if (state.gen) throw reject('正文正在生成，请等本层落定后再操作手机');
+        if (state.focus != null && state.focus < s.latest) throw reject('正在回看历史楼，手机只读；回到最新楼才能操作');
+        if (snapshot?.floorIndex !== index) throw reject('只有当前剧情最新正文楼可以操作手机');
+        if (!patchFloorPhone(row.mes, null).ok) throw reject('这楼正文没有写摘要，手机暂时只能看');
+        if (state.pending) throw reject('本楼手机正在处理上一项操作');
+        const last = lastFloorEntry(readFloor(row));
+        if (action !== 'send' && (last?.type !== 'round' || last.id !== args.roundId || aliasOf(s, last.input?.[0]?.threadId) !== thread.id)) {
+            throw reject('只能操作本楼最后一轮手机回复');
+        }
+        const controller = new AbortController();
+        state.pending = controller;
+        let optimistic = [], caught = false, sharedUrl = '';
+        try {
+            let operation;
+            if (action === 'selectReply') {
+                if (!last.replies.some(reply => reply.id === args.replyId)) throw reject('找不到这条候选回复');
+                if (last.selectedReplyId === args.replyId) return view(args);
+                operation = { type: action, roundId: last.id, replyId: args.replyId };
+            } else {
+                const text = typeof args.text === 'string' ? args.text.trim() : '';
+                const payloads = Array.isArray(args.payloads) && args.payloads.length ? args.payloads : (text ? [{ kind: 'text', text }] : []);
+                if (action === 'send' && !payloads.length) throw reject('请输入要发送的文字');
+                const id = () => uuid();
+                const roundId = action === 'send' ? id() : last.id;
+                const beforeReply = action === 'regenerate' ? { floorIndex: index, roundId } : undefined;
+                // 重抽时按当前状态取本轮输入，撤回过的不再带原文。
+                const input = action === 'send' ? inputFrom(s, payloads, useDraftIds)
+                    : session.read({ through: index, beforeReply, limit: 0 }).messages.filter(m => m.entryId === roundId);
+                const feeds = webFeeds(s, input, controller.signal);
+                const { prompt, social, firstSend } = promptFor(s, input, beforeReply, [], feeds);
+                // 用户自己定的每次上限只管减旧内容，人设长得减不下来也照发。
+                if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || input.some(m => m.kind !== 'retracted' && !prompt.includedUserMsgIds.includes(m.id))) {
+                    throw reject('当前输入超出手机提示词预算，请缩短后再发送');
+                }
+                if (firstSend && prompt.meta.tokens > 20_000
+                    && (args.confirmLargePrompt !== true || prompt.meta.tokens > (args.confirmedTokens ?? Infinity))) {
+                    const confirmation = args.draftIds?.length ? uuid() : null;
+                    if (confirmation) {
+                        state.largePromptConfirmation = {
+                            confirmation, chatId: s.chatId, index, row, mes: row.mes, swipeId: row.swipe_id,
+                            version: snapshot.version, threadId: args.threadId, draftIds: args.draftIds, tokens: prompt.meta.tokens,
+                        };
+                    }
+                    throw new LiveError('rejected', '首轮预计超过两万 token，请先整理设定卡组或确认直接发送', {
+                        detail: { type: 'card-clean', chatId: s.chatId, tokens: prompt.meta.tokens, ...(confirmation ? { confirmation } : {}) },
+                    });
+                }
+                if (action === 'send') {
+                    optimistic = input;
+                    for (const message of input) bus.emit('message:queued', { threadId: thread.id, message: toPhoneMessage(message, s) });
+                }
+                caught = action === 'send' && prompt.meta.blocks.some(block => block.id === 'peek_notice' && !block.empty);
+                bus.emit('message:typing', { threadId: thread.id, typing: true });
+                const visionPatches = [];
+                const seePictures = prompt.imageCandidates.length && getSettings().api.modelImages.enabled;
+                const result = await subApi.request({ messages: prompt.messages, ...(seePictures && { prepareMessages: route => withInputImages({
+                    ...route, prompt, settings: getSettings().api.modelImages, read: host.readModelImage?.bind(host),
+                    rebuild: () => promptFor(s, input, beforeReply, visionPatches, feeds).prompt,
+                    async caption(msgId, signal) {
+                        const message = input.find(m => m.id === msgId);
+                        const vision = message.vision ? null : await rich.caption(message, signal);
+                        if (!vision) return;
+                        message.vision = vision; // 新发的随输入一起存；重抽的跟着新候选存
+                        if (action !== 'send') visionPatches.push({ id: msgId, set: { vision } });
+                    },
+                }) }), maxTokens: ctx.maxTokens, signal: controller.signal });
+                controller.signal.throwIfAborted();
+                const names = stickers?.knownNames?.(s.contact ?? null) ?? [];
+                const groupResult = s.group ? splitFeed(stripThinking(result.text)) : null;
+                const parsed = s.group ? parseGroupReply(groupResult.text, s.group, getBaseState(s.chatId).contacts, names, prompt.meta.userLabel)
+                    : parseReply(result.text, { speaker: s.contact?.name, stickers: names, innerVoice: prompt.meta.innerVoiceRuleTokens > 0 });
+                const swapped = webShares(parsed.bubbles, feeds), bubbles = swapped.bubbles;
+                sharedUrl = swapped.sharedUrl;
+                const history = session.read({ through: index, beforeReply }).messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s));
+                const { messages, patches } = replyFrom(s, bubbles, action === 'send' ? [...history, ...input.map(m => toPhoneMessage(m, s))] : history, prompt.meta.innerVoiceRuleTokens > 0);
+                if (!messages.length) throw reject('角色没有返回可用的文字消息');
+                const notes = prompt.meta.blocks.some(b => b.id === 'notebook_rules' && !b.empty)
+                    ? parsed?.notes?.map(note => ({ ...note, recordId: id() })) : null;
+                const events = candidateEvents(parsed.candidates, {
+                    thread, group: s.group, sourceMsgId: input.at(-1)?.id ?? '', now: clock.now(),
+                    storyTime: messages[0].storyTime,
+                });
+                if (notes?.length) events.push({ id: id(), threadId: thread.id, memory: { notes, at: clock.now() } });
+                if (getSettings().feed.enabled && prompt.meta.blocks.some(b => b.id === 'feed_rules' && !b.empty)) {
+                    const lines = groupResult?.lines ?? parsed?.feed ?? [];
+                    if (lines.length) events.push(...chatFeedEvents(social, lines, {
+                        rows: s.rows, threadId: thread.id, lead: s.mainThreadId, userName: host.getUserName?.() || '用户',
+                        limits: getSettings().feed, actionIds: prompt.meta.feedActionIds, at: clock.now(), storyTime: messages[0].storyTime,
+                    }));
+                }
+                const sent = buildRoundRecord({ id: roundId, at: clock.now(), meta: prompt.meta, usage: result.usage, reply: result.text,
+                    notebook: ctx.getComposedState(s.chatId).threads[thread.id]?.notebook });
+                const reply = { id: id(), messages, ...(events.length && { events }), ...(sent && { sent }) };
+                if (visionPatches.length || patches.length) reply.patches = [...visionPatches, ...patches];
+                operation = action === 'send'
+                    ? { type: 'round', entry: { id: roundId, input, replies: [reply] } }
+                    : { type: 'addReply', roundId, reply };
+            }
+            const result = await session.commit(snapshot, operation);
+            if (!result.ok) {
+                if (result.reason === 'backup-failed') throw reject('首次同层备份失败，原摘要已保留');
+                if (result.reason === 'save-failed') throw reject('手机记录保存失败，原回复已保留，请核对存档后再试');
+                throw reject('当前聊天、楼层或候选已变化，请刷新后重试');
+            }
+            changed();
+            if (sharedUrl) await ctx.search.markShared(sharedUrl).catch(() => {});
+            for (const m of operation.entry?.input ?? []) bus.emit('message:added', { threadId: thread.id, msgId: m.id });
+            for (const m of operation.entry?.replies?.[0]?.messages ?? operation.reply?.messages ?? []) {
+                if (m.kind === 'retracted') ctx.retractions.show(thread.id, m.id, m.retracted.at);
+                bus.emit('message:added', { threadId: thread.id, msgId: m.id, ...(operation.reply && { again: true }) });
+            }
+            if (caught) bus.emit('feats:did', { act: 'caught' });
+            return view(args);
+        } catch (error) {
+            const failure = controller.signal.aborted ? reject('当前聊天、楼层、候选或开关已变化，操作已结束') : error;
+            if (optimistic.length) bus.emit('turn:status', { threadId: thread.id, status: 'failed', error: { kind: failure.kind ?? 'unknown', message: failure.message } });
+            throw failure;
+        } finally {
+            if (state.pending === controller) state.pending = null;
+            bus.emit('message:typing', { threadId: thread.id, typing: false });
+        }
+    }
+
+    return { perform };
+}
