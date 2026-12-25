@@ -54,8 +54,7 @@ export function drawSettings(raw) {
         cloudQueue: s.cloudQueue === true, // 合用 key 的人轮流画，见 draw-line.js
         queueUrl: cleanQueueUrl(s.queueUrl), // 空着就跟喵喵文生图或默认的走
         model: DRAW_MODELS.some(model => model.id === s.model) ? s.model : DRAW_MODELS[0].id,
-        daily: s.dailyLimitMigrated !== true && Number(s.daily) === 20 ? null : (s.daily == null || s.daily === '' ? null : Math.trunc(number(s.daily, 1, 200) ?? 1)),
-        dailyLimitMigrated: true,
+        daily: s.daily == null || s.daily === '' ? null : Math.trunc(number(s.daily, 1, 200) ?? 1),
         scene: known(s.scene) ? s.scene : 'photo',
         people: known(s.people) ? s.people : 'plain',
         styles,

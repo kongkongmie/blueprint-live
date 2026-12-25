@@ -13,7 +13,7 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
     const st = host.lifeMeet;
     const win = host.window;
     const uuid = () => newId();
-    const state = { session: undefined, job: undefined, opening: false, release: undefined, segments: [], localRows: [], localNovel: undefined };
+    const state = { session: undefined, job: undefined, opening: false, release: undefined, segments: [], localRows: [], localNovel: undefined, digest: undefined, ensureCard: undefined };
     const ctx = { me, host, st, win, kernel, store, bus, clock, scheduler, stopPhone, uuid, state };
     const controls = createMeetSession(ctx);
     const { rows, current, read, clear, paused, frozen, route, enter, readMeet, updateMeet } = controls;
@@ -27,7 +27,8 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
     let off = [];
 
     return {
-        setLocalNovel(value) { state.localNovel = value; },
+        /** localNovel：独立版自己写长文；digest：把这次见面压成总结；ensureCard：没有角色卡就建一张。 */
+        setHelpers(helpers) { Object.assign(state, helpers); },
         api: { route, enter, send, change, stop, leave, recover, status, readMeet, updateMeet },
         appendPair, capsuleOf, openingContext, rows, current: () => state.session,
         replyFloors: () => rows().flatMap((row, index) => row.extra?.[MARK]?.role === 'reply' ? [index] : []),

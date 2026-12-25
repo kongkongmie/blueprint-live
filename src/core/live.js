@@ -72,6 +72,7 @@ import { createImageCleanup } from './image-cleanup/index.js';
 import { createLifeGroups } from './life-groups.js';
 import { createDiagnostics, rememberErrors } from './diagnostics.js';
 import { createUsage } from './usage.js';
+import { createRequestLog } from './request-log.js';
 import { createRoundsApi } from './api-rounds.js';
 import { createPrivacyLock } from './privacy-lock.js';
 import { LINE_TEST_LIMIT } from '../transport/reply-limits.js';
@@ -143,7 +144,8 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         vision: createVisionAdapter({ host, getSettings, fetchImpl }),
     };
     const usage = createUsage({ store, clock, offsetMinutes, logger });
-    const subApi = createSubApi({ kernel, getSettings, adapters, ...imageVerdictIO, onUsage: usage.note });
+    const requestLog = createRequestLog();
+    const subApi = createSubApi({ kernel, getSettings, adapters, ...imageVerdictIO, onUsage: usage.note, onSent: requestLog.note });
     const ledger = createAgreementLedger({
         store, clock, getChatId: () => host.getChatId?.(),
         onChange: p => { bus.emit('agreement:changed', p); bus.emit('chronicle:changed', { agreementId: p.agreementId, status: 'active' }); },
@@ -189,7 +191,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     const stay = ctx.stay = createStay({ ...ctx, calling: () => { const now = call.api.get(); return !!now && now.phase !== 'ended'; } });
     const diary = ctx.diary = createDiary(ctx);
     const lifeStage = createLifeStage(ctx, lifeMeet);
-    lifeMeet.setLocalNovel(lifeStage.novel);
+    lifeMeet.setHelpers({ localNovel: lifeStage.novel, digest: lifeStage.digest, ensureCard: createLifeCard(ctx) });
     const retractions = ctx.retractions = createRetractions(ctx);
     ctx.vision = createVisionCaption(ctx, host.lines ? {
         resolve: () => host.lines.resolve({ purpose: 'vision' }),
@@ -334,7 +336,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             },
             storage: { readOnly: host.storage.readOnly, estimate: host.storage.estimate },
         } }),
-        lifeMeet: { ...lifeMeet.api, ...lifeStage.api, card: createLifeCard(ctx) },
+        lifeMeet: { ...lifeMeet.api, ...lifeStage.api },
         listCardChats: avatar => host.listCardChats?.(avatar) ?? Promise.resolve([]),
         async listCards() {
             const native = await host.listCards?.() ?? [];
@@ -454,6 +456,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         chatEdit: createChatEdit(ctx).api,
         groups: createLifeGroups(ctx).api,
         usage: usage.api,
+        requestLog: requestLog.api,
         ...(host.save && { save: { status: host.save.status, restore: id => host.save.restore(id), flush: () => host.save.flush(),
             /** 清空整部手机，回到刚装好的样子。做完要刷新页面。 */
             async wipe({ confirm = false } = {}) {
@@ -489,7 +492,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
 
     return {
         lifeMeet, kernel, store, registry, stickers, subApi, cadence, bridge, storyGuard, ledger, weather, scheduler, api, adapters,
-        /** 读开关并进入对应状态。开着的话顺手做数据迁移 + 收拾上次残留的 pending。 */
+        /** 读开关并进入对应状态。开着的话顺手收拾上次残留的 pending。 */
         async start() {
             await store.getSettings();
             if (host.capabilities?.floor === false) await prepareActiveContext();

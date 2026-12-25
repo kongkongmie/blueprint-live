@@ -4,6 +4,7 @@ export { STYLES, diceUrl, guessSex } from '../media/npc.js';
 export { chatImageSrc, safeHttpUrl, safeImageSrc } from '../media/sanitize.js';
 export { backgroundFor, parseGallery } from '../media/backgrounds.js';
 export { describeMessagePlain, paymentStatus } from '../memory/message-format.js';
+export { novelParas } from '../memory/novel-format.js';
 export { defaultBookNames, loreRole } from '../memory/clean-selection.js';
 export { CLEAN_SECTIONS } from '../memory/card-cleaner.js';
 export { SCENES, describeBlock } from '../memory/prompt-layout.js';

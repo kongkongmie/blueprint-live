@@ -1,4 +1,4 @@
-import { patchFloorPhone, readFloorPhone, rawFloorSummary, relocateFloorPhone, restoreFloorSummary } from '../memory/floor-phone.js';
+import { patchFloorPhone, readFloorPhone, rawFloorSummary, restoreFloorSummary } from '../memory/floor-phone.js';
 import { floorChronicle } from '../memory/floor-record.js';
 import { FLOOR_KEY, isRecordRow, lastFloorEntry, readFloor, replayFloors, updateFloor } from '../storage/floor-replay.js';
 
@@ -33,7 +33,6 @@ function proposedPhone(rows, floorIndex, next, replaceReply, scripted, userName)
 }
 
 // 预设的摘要显示正则管到深度 5，修旧楼看最近几条就够。
-const REPAIR_ROWS = 8;
 
 /** 改一个字段并登记撤销；别处已经改过的值不覆盖。 */
 function setWithUndo(undo, object, key, value, canRestore = () => true) {
@@ -184,48 +183,10 @@ export function createFloorSession({ host, isEnabled, scripted = false }) {
         return result;
     }
 
-    async function moveMisplaced(stillValid) {
-        if (!isEnabled() || !stillValid()) return { ok: false, moved: [] };
-        const rows = host.getChat();
-        if (!Array.isArray(rows)) return { ok: false, moved: [] };
-        const undo = [];
-        const moved = [];
-        for (let index = Math.max(0, rows.length - REPAIR_ROWS); index < rows.length; index++) {
-            const row = rows[index];
-            if (!row || row.is_user || row.extra?.type === 'narrator') continue;
-            const extras = [row.extra, ...(Array.isArray(row.swipe_info) ? row.swipe_info : []).map(info => info?.extra)];
-            if (!extras.some(extra => extra?.[FLOOR_KEY] != null)) continue;
-            const before = undo.length;
-            const swipeId = row.swipe_id;
-            const mes = relocateFloorPhone(row.mes);
-            if (mes !== row.mes) setWithUndo(undo, row, 'mes', mes, () => row.swipe_id === swipeId);
-            (Array.isArray(row.swipes) ? row.swipes : []).forEach((text, i) => {
-                const next = relocateFloorPhone(text);
-                if (next !== text) setWithUndo(undo, row.swipes, i, next);
-            });
-            if (undo.length > before) moved.push(index);
-        }
-        if (!moved.length) return { ok: true, moved };
-        try {
-            if (await host.saveChat() === false) throw new Error('saveChat returned false');
-        } catch {
-            for (const restore of undo) restore();
-            return { ok: false, moved: [] };
-        }
-        return { ok: true, moved };
-    }
-
-    /** 把旧版写在摘要最上面的 phone 行挪回原处；和 commit 排同一条队。 */
-    function repair(stillValid = () => true) {
-        const result = tail.then(() => moveMisplaced(stillValid));
-        tail = result.catch(() => {});
-        return result;
-    }
-
     // 宿主收到聊天/正文候选切换或关闭通知时作废票据，包括切走又立刻切回的情况。
     function invalidate() {
         generation++;
     }
 
-    return { current, fresh, read, commit, repair, invalidate };
+    return { current, fresh, read, commit, invalidate };
 }

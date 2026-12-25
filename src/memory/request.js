@@ -44,8 +44,8 @@ export function assembleRequest(settings, scene, render = {}, { charName = '', u
             if (block.kind === 'custom') text = raw(block.text);
             else if (Object.hasOwn(render, block.id)) text = String(render[block.id](tpl) || '').trim();
             else if (FIXED.has(block.id)) text = tpl(info.template);
-            // 没开的任务在尾部不留空行。
-            if (block.id === 'format') text = text.replace(/(<live>)([\s\S]*?)(<\/live>)/, (_, a, body, b) => [a, ...body.split('\n').filter(line => line.trim()), b].join('\n'));
+            // 没开的任务在尾部不留空行；开着的每块【标题】前空一行，分得清。
+            if (block.id === 'format') text = text.replace(/(<live>)([\s\S]*?)(<\/live>)/, (_, a, body, b) => [a, ...body.split('\n').filter(line => line.trim()).flatMap((line, i) => i && /^【[^】]+】$/.test(line.trim()) ? ['', line] : [line]), b].join('\n'));
         }
         text = named(text);
         const empty = !text;

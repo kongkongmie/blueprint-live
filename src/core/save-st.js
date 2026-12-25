@@ -5,7 +5,7 @@ import { utf8ToBase64 } from '../storage/basics.js';
 const JOURNAL = 'bp-live-unsaved', WRITING = 'bp-live-writing';
 const PATH = '/user/files/';
 
-export function createTavernSave({ win, ctx, key }) {
+export function createTavernSave({ win, ctx }) {
     const request = async (url, options) => {
         const fetchFn = win.fetch ?? globalThis.fetch;
         if (typeof fetchFn !== 'function') throw new Error('当前环境不能读写用户文件');
@@ -62,15 +62,10 @@ export function createTavernSave({ win, ctx, key }) {
     };
 
     return {
-        /** 开机读一次。settings.json 里若还有没上线时留下的旧存档，直接拿掉，不搬。 */
+        /** 开机读一次。 */
         async open({ version = '' } = {}) {
             files = createSaveFiles({ io, version, journal, onNotice: notice => { for (const fn of listeners) fn(notice); } });
-            const c = ctx();
             const result = await files.open();
-            if (c.extensionSettings?.[key]) {
-                delete c.extensionSettings[key];
-                c.saveSettingsDebounced?.();
-            }
             watch();
             return result;
         },

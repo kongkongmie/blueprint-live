@@ -1,5 +1,6 @@
 import { readStage } from '../../memory/stage-format.js';
-import { MARK, lifeMeetError, sameChat, clone, trimmed, clean } from './meet-shared.js';
+import { splitNovel } from '../../memory/novel-format.js';
+import { MARK, lifeMeetError, sameChat, clone, trimmed } from './meet-shared.js';
 
 export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, state }, controls, journal, view, { generate }) {
     const { rows, current, emit, clear, check, persist, requireHost, bound, canNovel, refresh } = controls;
@@ -72,7 +73,6 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
 
     async function send({ sessionId, text }) {
         check(sessionId);
-        if (state.session.phoneOnly && !canNovel()) throw lifeMeetError('PHONE_ONLY', '这段人生仅使用手机设定，请用对戏');
         if (!state.session.chatKey && canNovel()) {
             state.localNovel.requireRoute();
             return appendPair({ sessionId, text, produce: (signal, index, onText) =>
@@ -111,7 +111,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
         const active = state.job;
         active.abort = () => controller.abort();
         const made = await produce(controller.signal, p.index, text => {
-            if (state.job === active && !active.stopped) emit('text', { text: clean(text).replace(/^\s*<live>/i, '') });
+            if (state.job === active && !active.stopped) emit('text', { text: splitNovel(text).body });
         });
         assertTurn();
         if (active.stopped) throw lifeMeetError('STOPPED', '已停止');
@@ -202,14 +202,14 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
         return { stopped: false };
     }
 
-    async function appendPair({ sessionId, text, reply, capsule, user: mine, produce }) {
+    async function appendPair({ sessionId, text, user: mine, produce }) {
         check(sessionId);
-        if (!trimmed(text) || !produce && !trimmed(reply)) throw lifeMeetError('EMPTY_TEXT', '对戏需要两段正文');
+        if (!trimmed(text)) throw lifeMeetError('EMPTY_TEXT', '请输入可发送的正文');
         const p = { id: uuid(), index: rows().length, text: String(text) };
         return run(p, async assertTurn => {
             if (state.session.chatKey && !await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             assertTurn();
-            const made = produce ? await ask(p, produce, assertTurn) : { mes: trimmed(reply), extra: { blueprintLiveMeetCapsule: trimmed(capsule) } };
+            const made = await ask(p, produce, assertTurn);
             if (rows().length !== p.index) throw lifeMeetError('STALE_REPLY', '正文尾楼已变化');
             const send_date = new Date(clock.now()).toISOString();
             const user = { name: mine?.name ?? '你', is_user: true, is_system: false, send_date, mes: mine?.mes ?? trimmed(text),
@@ -222,7 +222,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
             rows().push(user, ai);
             await refresh();
             return p.index + 1;
-        }, { generate: !!produce });
+        }, { generate: true });
     }
 
     return { send, change, stop, appendPair };

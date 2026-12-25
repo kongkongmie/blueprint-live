@@ -19,7 +19,6 @@ export function createFloorContext(ctx) {
         draftFlush: Promise.resolve(),
         viewEpoch: 0,
         bufferedDrafts: new Set(), // 流式生成时不触发酒馆整档保存
-        chatSerial: 0, // 换聊天 / 关总开关就放弃排队中的旧楼修复
     };
     const changed = () => bus.emit('floor:changed', { chatId: host.getChatId() });
 

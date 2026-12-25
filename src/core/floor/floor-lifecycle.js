@@ -2,7 +2,7 @@ import { FLOOR_KEY } from '../../storage/floor-replay.js';
 import { isStoryRow } from './floor-state.js';
 
 export function createFloorLifecycle(floor, position, drafts) {
-    const { ctx, host, kernel, bus, session, state, changed, whenFree, release } = floor;
+    const { ctx, host, kernel, bus, session, state, changed, release } = floor;
     const { latestStory, locate } = position;
     const { saveRetainedDrafts, draftChatKey, draftFloorOf, settleDrafts } = drafts;
     const off = [];
@@ -31,22 +31,6 @@ export function createFloorLifecycle(floor, position, drafts) {
         for (const item of state.deferred.splice(0)) item.resolve({ kept: true });
         invalidate();
         saveRetainedDrafts();
-        state.chatSerial++;
-        repairSoon();
-    }
-    /** 旧楼里写错位置的 phone 行：打开聊天、扩展就绪、正文生成结束后顺手修。 */
-    function repairSoon() {
-        const serial = state.chatSerial;
-        const chatId = host.getChatId();
-        const valid = () => serial === state.chatSerial && kernel.isEnabled() && ctx.isStoryChat() && !state.gen && !state.pending
-            && host.getChatId() === chatId && !host.getHomeChatRef?.()?.isGroup;
-        Promise.resolve().then(async () => {
-            await whenFree();
-            const { moved } = await session.repair(valid);
-            if (!moved.length || host.getChatId() !== chatId) return;
-            for (const index of moved) await host.redrawMessage?.(index);
-            changed();
-        }).catch(error => ctx.logger?.warn?.('[蓝图Live] 旧楼手机行修复失败', error));
     }
     function onGenerationStart(type, _params, dryRun) {
         if (dryRun || type === 'quiet' || type === 'impersonate' || !kernel.isEnabled()) return;
@@ -80,11 +64,9 @@ export function createFloorLifecycle(floor, position, drafts) {
             saveRetainedDrafts();
         }
         changed();
-        Promise.resolve(state.draftFlush).then(repairSoon);
     }
     function stop() {
         state.enteredChat = null;
-        state.chatSerial++;
         for (const unsubscribe of off.splice(0)) unsubscribe();
         for (const item of state.deferred.splice(0)) item.resolve({ kept: true });
         state.gen = null;
@@ -109,7 +91,6 @@ export function createFloorLifecycle(floor, position, drafts) {
             if (t.GENERATION_ENDED) off.push(host.on(t.GENERATION_ENDED, () => onGenerationEnd()));
             if (t.GENERATION_STOPPED) off.push(host.on(t.GENERATION_STOPPED, () => onGenerationEnd(true)));
             saveRetainedDrafts();
-            repairSoon();
             off.push(bus.on('message:typing', p => { if (!p.typing) release(); }));
         },
         deactivate: stop,

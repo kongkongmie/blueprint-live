@@ -1,11 +1,18 @@
 import { parseMeowFM } from '../../memory/context-reader.js';
 import { STAGE_KEY, stageItems } from '../../memory/stage-format.js';
-import { MARK, trimmed, clean } from './meet-shared.js';
+import { novelDisplay, splitNovel } from '../../memory/novel-format.js';
+import { MARK, trimmed } from './meet-shared.js';
 
 export function createTurnView({ st, state }, { rows }) {
     function capsuleOf(row) {
         const fm = parseMeowFM(trimmed(row.mes));
         return trimmed(row.extra?.blueprintLiveMeetCapsule ?? fm?.plot ?? fm?.scene ?? '');
+    }
+
+    /** 正文过一遍用户自己的正则；附加块另放，界面默认收着。 */
+    async function novel(mes) {
+        const { body, extras } = splitNovel(mes);
+        return { display: novelDisplay(body, await st.display(body)), ...(extras.length && { extras }) };
     }
 
     async function segment(index, source = rows()) {
@@ -16,7 +23,7 @@ export function createTurnView({ st, state }, { rows }) {
         return {
             kind: stage ? 'stage' : 'novel', ...(stage && { stage: { user: stageItems(user), reply: stageItems(row) } }),
             floor: index, userIndex: index - 1, userText: user?.extra?.blueprintLiveMeetText ?? user?.mes ?? '',
-            display: await st.display(clean(row.mes)), capsule: capsuleOf(row),
+            ...await novel(row.mes), capsule: capsuleOf(row),
             swipeId, swipeCount: row.swipes?.length ?? 1,
         };
     }
@@ -27,7 +34,7 @@ export function createTurnView({ st, state }, { rows }) {
         const candidates = await Promise.all((row.swipes ?? [row.mes]).map(async (mes, swipeId) => {
             const extra = swipeId === result.swipeId ? row.extra : row.swipe_info?.[swipeId]?.extra;
             const candidate = { mes, extra };
-            return { swipeId, display: await st.display(clean(mes)), capsule: capsuleOf(candidate),
+            return { swipeId, ...await novel(mes), capsule: capsuleOf(candidate),
                 ...(extra?.[STAGE_KEY] && { stage: { user: stageItems(source[index - 1]), reply: stageItems(candidate) } }) };
         }));
         return { ...result, candidates };

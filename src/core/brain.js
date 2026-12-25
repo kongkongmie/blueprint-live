@@ -1,6 +1,8 @@
 import brainTemplates from '../../prompts/modules/brain.js';
 import { createContact, createDefaultPhoneState, createThread, makeId } from '../storage/schema.js';
 import { parseReply, stripThinking } from '../memory/line-protocol.js';
+import { unfoldBlocks } from '../memory/reply-blocks.js';
+import { isBlankNote } from '../memory/output-protocol.js';
 import { messageLine } from '../memory/message-format.js';
 import { categories, knownText, noteLines, notesOn, rankNotes, recentQuery } from '../memory/notebook.js';
 import { labeled, promptAmount, promptLabel, resolvePrompt } from '../memory/prompts.js';
@@ -31,9 +33,9 @@ function realTime(now, settings, offsetMinutes) {
 
 export function brainReply(raw, options, now, zone) {
     let later;
-    const clean = stripThinking(raw).replace(/^[\t ]*消息[\t ]+([^｜|\r\n]+)[｜|]([^\r\n]*)$/gm, (_, time, text) => {
+    const clean = unfoldBlocks(stripThinking(raw)).replace(/^[\t ]*消息[\t ]+([^｜|\r\n]+)[｜|]([^\r\n]*)$/gm, (_, time, text) => {
         const match = /^(\d{1,2})[:：](\d{2})$/.exec(time.trim());
-        if (!later && match && +match[1] < 24 && +match[2] < 60 && text.trim()) {
+        if (!later && match && +match[1] < 24 && +match[2] < 60 && text.trim() && !isBlankNote(text)) {
             const local = new Date(now + zone.offset * 60000);
             local.setUTCHours(+match[1], +match[2], 0, 0);
             let at = local.getTime() - zone.offset * 60000;

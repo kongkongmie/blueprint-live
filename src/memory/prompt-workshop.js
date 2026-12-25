@@ -15,12 +15,11 @@ import { buildSummaryRequest } from './soft-summary.js';
 import { buildBatchRequest } from '../realtime/schedule-plan.js';
 import { buildFeedRequest } from '../social/feed-service.js';
 import { buildPeekRequest } from '../peek/peek-service.js';
-import { buildLifeCardRequest } from '../core/life-card.js';
 import { groupRoster } from '../core/floor-groups.js';
 import { resolvePhoneClock } from '../realtime/clocks.js';
 import { fillNames } from './macros.js';
 import { promptAmount, renderPeekNotice, renderTemplate, resolvePrompt, listPromptTemplates } from './prompts.js';
-import { assembleRequest, messageTokens } from './request.js';
+import { assembleRequest, buildTask, messageTokens } from './request.js';
 import { CHAT_KEYWORDS, TASK_KEYWORDS } from './output-protocol.js';
 
 const variableLabels = {
@@ -83,7 +82,9 @@ export function lintPrompt(id, fields = {}) {
         }
         const cap = '新帖最多 {{maxPosts}} 条，评论和回复合计最多 {{maxComments}} 条。';
         if (original.includes(cap) && !text.includes(cap)) report('warn', '动态上限句发生变化，选择不限时可能无法省略上限');
-        for (const heading of original.match(/^## .+$/gm) ?? []) {
+        // 任务自己的大标题随便改；查手机、整理设定里的「## 标题」手机要认。
+        const own = /^(?:peek_section|clean_|card_clean_)/.test(id) ? '' : original.split('\n')[0];
+        for (const heading of (original.match(/^## .+$/gm) ?? []).filter(line => line !== own)) {
             if (!text.split('\n').includes(heading)) report('error', `缺少分区标题「${heading}」`);
         }
     }
@@ -124,10 +125,9 @@ function sceneOf(id) {
     if (id.startsWith('diary_')) return 'diary';
     if (id.startsWith('life_novel_')) return 'novel';
     if (id.startsWith('life_stage_')) return 'stage';
-    if (id === 'life_card_draft') return 'card';
     if (id.startsWith('peek_section_') || id === 'peek_phone') return 'peek';
     if (id.startsWith('card_clean') || id.startsWith('clean_')) return 'clean';
-    if (['soft_summary', 'soft_summary_group', 'summary_relation', 'notebook_rules'].includes(id)) return 'summary';
+    if (['soft_summary', 'soft_summary_group', 'meet_digest', 'summary_relation', 'notebook_rules'].includes(id)) return 'summary';
     if (id.startsWith('schedule_')) return 'schedule';
     if (id.startsWith('feed_')) return 'feed';
     if (id.startsWith('draw_')) return 'draw';
@@ -233,11 +233,12 @@ function sceneRequest(scene, f, settings, id) {
             heart: { story: { megaTail: '此前约在旧书店。', recent: [{ fm: { time: '傍晚', plot: '外面下起雨。' } }] }, mail: { past: ['- 那本地图 TA 应该会喜欢。'] } },
             diary: { input: diarySignal({ userLabel, mood: '有点累', weather: '小雨', text: input }) },
         }[scene] });
-    case 'card': return buildLifeCardRequest(settings, { material: archive, ...names });
     case 'peek': return buildPeekRequest(settings, { user: userLabel, charName: contact.name, archive });
     case 'clean': return buildCleanPrompt({ settings, charName: contact.name, personaMode: 'cleaned', personaText: contact.personaCard || archive,
         extractSources: [{ title: '旧书店见闻', content: input }], userMemory: true, userPersona: '爱找旧地图。', roster: '林屿：旧书店隔壁花店的老板。' });
-    case 'summary': return buildSummaryRequest(settings, { ...names, dateText: clockInfo.dateStr, messagesText: archive,
+    case 'summary':
+        if (id === 'meet_digest') return buildTask(settings, 'summary', { source: tpl => tpl.raw(resolvePrompt(id, settings).user, { messagesText: archive }), task: tpl => tpl(id) }, names);
+        return buildSummaryRequest(settings, { ...names, dateText: clockInfo.dateStr, messagesText: archive,
         ...(id === 'soft_summary_group' ? { group: true } : { relation: true, remember: true }) });
     case 'schedule':
         if (id === 'schedule_rewrite') return buildRewriteRequest(settings, { charName: contact.name, nowText: clockInfo.clock,

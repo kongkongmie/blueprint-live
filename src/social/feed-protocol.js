@@ -1,8 +1,9 @@
 import { FEED_KEYWORDS, PRIVATE_KEYWORDS, stripThinking, tokenize } from '../memory/output-protocol.js';
+import { unfoldBlocks } from '../memory/reply-blocks.js';
 
 export function splitFeed(raw) {
     const lines = [], visible = [];
-    for (const token of tokenize(stripThinking(raw), 'feed')) {
+    for (const token of tokenize(unfoldBlocks(stripThinking(raw)), 'feed')) {
         if (FEED_KEYWORDS.has(token.keyword)) {
             const item = feedFromToken(token);
             if (item) lines.push(item);

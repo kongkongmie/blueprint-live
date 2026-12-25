@@ -4,7 +4,6 @@ import { createMeetWeather } from './life-meet/meet-weather.js';
 import { createMemoryCard } from './life-meet/memory-card.js';
 import { createMeetView } from './life-meet/meet-view.js';
 import { createMeetSession, errors } from './life-meet/meet-session.js';
-import { createMeetCardActions, openCard } from './life-meet/meet-card-actions.js';
 
 const clock = (data, contactId) => data.getClockState(undefined, { contactId });
 
@@ -21,7 +20,7 @@ function createLifePage(weather) {
         const month = Number(now.dateStr.split('-')[1]);
         const options = { weather: wx?.current?.text, hour: Number(now.clock.split(':')[0]), city: wx?.city, forest: /森(林)?|林区|山林/.test(wx?.city || who.city || ''),
             season: '冬春夏秋'[Math.floor(month % 12 / 3)], date: now.dateStr };
-        const initial = { sky: chooseSky(options), way: who.cardAvatar ? 'novel' : 'stage', length: 800, kind: 'say', beats: [], novel: '', stage: '',
+        const initial = { sky: chooseSky(options), way: 'novel', length: 800, kind: 'say', beats: [], novel: '', stage: '',
             date: now.displayDate, time: now.clock, place: agreements.find(a => a.whereText)?.whereText || '', think: true, segments: [] };
         if (!sessions.has(data)) sessions.set(data, new Map());
         const drafts = sessions.get(data);
@@ -44,7 +43,6 @@ function createLifePage(weather) {
         function paint(scroll) { view.paint(scroll); }
         const { find, restock } = view;
         const { init, run, fail } = createMeetSession(context, paint);
-        const { draftCard, cancelCard, toStage, saveCard } = createMeetCardActions(context, paint, run);
 
         restock().catch(() => {}); // 取不到就用手边这份
         init().catch(() => {
@@ -53,8 +51,7 @@ function createLifePage(weather) {
             ui.toast('暂时打不开');
         });
         page.oninput = e => {
-            if (e.target.dataset.field) s.make.fields[e.target.dataset.field] = e.target.value;
-            else if (e.target.matches('textarea')) {
+            if (e.target.matches('textarea')) {
                 s[s.way] = e.target.value;
                 e.target.style.height = '44px';
                 e.target.style.height = e.target.scrollHeight + 'px';
@@ -64,27 +61,15 @@ function createLifePage(weather) {
             const raw = e.target.closest('[data-m]')?.dataset.m;
             if (!raw) return;
             const [a, v] = raw.split(':');
-            if (s.make) {
-                if (s.busy) return;
-                if (a === 'card-draft') return draftCard();
-                if (a === 'card-save') return saveCard();
-                if (a === 'card-stage') { cancelCard(); return toStage(); }
-                if (a === 'card-connect') { s.make = null; return ui.navigate('settings'); }
-                if (a === 'card-cancel') cancelCard();
-                else if (a === 'card-back') { cancelCard(); s.make = null; }
-                return paint();
-            }
             if (a === 'back' && (!s.busy || s.writing)) return back();
             if (a === 'stop') {
                 try { await api.stop({ sessionId: s.sessionId }); } catch (err) { ui.toast(errors[err.code] || '稍后再试'); }
                 return;
             }
             if (s.busy) return;
-            if (a === 'make-card') { openCard(s); return paint(); }
             if (a === 'way') {
                 s.error = '';
                 if (s.sessionId && !card) {
-                    if (v === 'novel' && s.chatKey === null && s.way === 'stage' && !data.capabilities?.localNovel) { openCard(s); return paint(); }
                     try { await api.updateMeet({ lifeId, sessionId: s.sessionId, kind: v }); }
                     catch (err) { fail(err); return paint(); }
                 }

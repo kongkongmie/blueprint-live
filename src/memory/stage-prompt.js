@@ -13,8 +13,7 @@ import { labeled, promptAmount, promptLabel } from './prompts.js';
 import { assembleRequest } from './request.js';
 import { STAY_KINDS } from './stay-format.js';
 
-const VERBATIM_ROUNDS = 8; // 最近几段给原文，更早的只给摘要
-const NOVEL_CHARS = 300;
+const NOVEL_CHARS = 300; // 对戏里带出更早的长文，没有摘要时取多少字
 const CALL_LINES = 120;
 const STAY_LINES = { 15: 10, 25: 14, 45: 18, 60: 21 };
 const STAY_SHARE = { less: 0.6, normal: 0.8 };
@@ -24,13 +23,13 @@ const VOICE = { call: 'life_call_voice', stay: 'life_stay_voice', letter: 'mail_
 const clip = (text, max) => text.length > max ? '…' + text.slice(-max) : text;
 
 /**
- * rounds：[{ kind:'novel'|'stage', user, reply, capsule }]，本次见面从早到晚。input：用户这一段。
+ * rounds：[{ kind:'novel'|'stage', user, reply, capsule }]，本次见面从早到晚，长文和对戏排在一起。digest：更早那些轮压成的总结。input：用户这一段。
  * 打电话时 rounds 是逐句的 { who, text }，input 是 dial / answer / say / listen。
  * 心声卡片可带 story（正文进展）和 whenText（剧情时间）。
  * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。写信、出门、日记时 mail = { past:[行], vars }。
  * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，人设保留。
  */
-export function buildStageMessages({ settings, chatState, contactId, rounds = [], input, clockInfo, now, offsetMinutes,
+export function buildStageMessages({ settings, chatState, contactId, rounds = [], digest = '', input, clockInfo, now, offsetMinutes,
     userLabel, tavernPersona, storyOpening, place, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null, story = null, whenText = '' }) {
     const budget = given > 0 ? given : settings.rules?.sendBudget ?? 0;
     const visible = selectVisibleContext(chatState, { kind: 'dm', contactId });
@@ -52,7 +51,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         { now, options: settings.notebook });
     const agreements = visible.agreements.filter(a => a.state === 'active').slice(-6);
     const summaries = visible.softSummaries.filter(s => (s.at ?? s.createdAt ?? 0) >= (thread?.lifeMeetLastAt ?? 0));
-    const limits = { verbatim: novel ? rounds.length : call ? CALL_LINES : VERBATIM_ROUNDS, earlier: 20, summaries: 3, extras: extras.length, world: true, phone: phoneLimit, meets: 12, notes: notes.length };
+    const limits = { verbatim: call ? CALL_LINES : rounds.length, earlier: 20, summaries: 3, extras: extras.length, world: true, phone: phoneLimit, meets: 12, notes: notes.length };
     const ctx = { mode: chatState.worldMode, now, storyNowText: '', offsetMinutes };
     const list = (title, items) => items.length ? [title, ...items.map(item => '- ' + item)].filter(Boolean).join('\n') : '';
     const last = (items, n) => n > 0 ? items.slice(-n) : [];
@@ -91,10 +90,10 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
             place && labeled(settings, 'place', place), sky && labeled(settings, 'weather', sky)].filter(Boolean).join('\n'), '\n'),
         transcript,
         task: tpl => tpl(describeBlock({ id: 'task' }, mode).template, { length: '约 ' + length + ' 字', ...mail.vars, ...(stay && stayVars(tpl)),
-            amount: novel || mode === 'heart' ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
+            amount: novel || ['heart', 'stage'].includes(mode) ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
         input: () => [promptLabel(settings, 'signalOpen'), signal(), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n'),
     };
-    const mine = `【${userLabel}】${novel ? '' : '[0]'}\n`;
+    const mine = `【${userLabel}】\n`;
 
     const stayVars = tpl => ({ what: { sleep: '准备睡觉', any: '自己待一会儿' }[stay.what] ?? STAY_KINDS[stay.what], minutes: stay.minutes,
         mood: tpl(stay.what === 'sleep' ? 'life_stay_sleep' : 'life_stay_mood') });
@@ -120,14 +119,16 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         }
         const recent = last(rounds, limits.verbatim);
         const earlier = last(rounds.slice(0, rounds.length - recent.length).map(r => r.capsule).filter(Boolean), limits.earlier);
-        const shown = recent.map(r => novel || r.kind === 'stage'
-            ? [mine + r.user, (novel ? '【正文】\n' : '') + r.reply].join('\n')
+        // 对戏整段都给；对戏里带出的长文只有紧挨着的那一段给全文，更早的给摘要。
+        const shown = recent.map((r, i) => novel || r.kind === 'stage' || i === recent.length - 1
+            ? [r.user && mine + r.user, (r.kind === 'stage' ? '' : '【正文】\n') + r.reply].filter(Boolean).join('\n')
             : [r.user && mine + clip(r.user, NOVEL_CHARS), '（这一段的经过）' + (r.capsule || clip(r.reply, NOVEL_CHARS))].filter(Boolean).join('\n'));
         return [
             promptLabel(settings, 'meeting'),
             ...met,
+            digest && labeled(settings, 'stageDigest', digest),
             ...earlier.map(text => '- ' + text),
-            shown.join('\n') || (earlier.length ? '' : '刚见到面。'),
+            shown.join('\n') || (earlier.length || digest ? '' : '刚见到面。'),
         ].filter(Boolean).join('\n');
     }
     const assemble = () => assembleRequest(settings, mode, render, { charName, userName: userLabel });

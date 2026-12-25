@@ -17,13 +17,13 @@ function letterBody(lines) {
         if (found && !isBlankNote(found[1])) enclosed = cut(found[1], 60);
         return line && !found && !/^(?:```|#{1,3}\s)/.test(line);
     });
-    return kept.length ? { text: kept.join('\n').slice(0, 6000), ...(enclosed && { enclosed }) } : null;
+    return kept.length && !(kept.length === 1 && isBlankNote(kept[0])) ? { text: kept.join('\n').slice(0, 6000), ...(enclosed && { enclosed }) } : null;
 }
 
 /** 回信 → { text, enclosed? }；没写出东西就是 null。 */
 export const parseLetter = raw => letterBody(stripThinking(raw).replace(BLOCKS, '').split(/\r?\n/));
 
-/** 聊天回信里夹带的「## 寄信」：从气泡里摘出来。心声、记下、动态仍归聊天。 */
+/** 聊天回信里夹带的「## 寄信」：从气泡里摘出来。心声、小本本、动态仍归聊天。 */
 export function takeLetter(tokens) {
     const at = tokens.findIndex(token => token.keyword === '##' && LETTER.test(token.args));
     if (at < 0) return { tokens, letter: null };

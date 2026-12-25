@@ -1,7 +1,6 @@
 import { LiveError } from './errors.js';
 import { makeId } from '../storage/schema.js';
 import { clockText } from '../memory/relative-time.js';
-import { importedStoryCard } from '../memory/story-media.js';
 
 export function createPaymentsApi({ store, kernel, clock, bus, getComposedState, offsetMinutes, floorGate }) {
     const reject = text => { throw new LiveError('rejected', text); };
@@ -22,13 +21,12 @@ export function createPaymentsApi({ store, kernel, clock, bus, getComposedState,
                 const current = phone.contacts[threadId] ?? phone.groups?.[threadId];
                 if (store.getLifeId() !== lifeId || !current || (current.homeChat?.chatId ?? null) !== saveId) reject('存档已切换，请重新打开会话');
                 const thread = phone.threads?.[threadId];
-                const raw = thread?.hotMessages?.find(m => m.id === messageId);
-                const message = importedStoryCard(raw);
+                const message = thread?.hotMessages?.find(m => m.id === messageId);
                 if (!message || !message.from || ['me', 'system'].includes(message.from) || !['transfer', 'redpacket'].includes(message.kind)) reject('这条消息不能这样操作');
                 if (['accepted', 'returned'].includes(message.status)) { result = { ok: true, status: message.status, changed: false }; return; }
                 if (message.status != null && message.status !== 'pending') reject('这条消息不能这样操作');
                 const status = action === 'return' ? 'returned' : 'accepted';
-                raw.status = status;
+                message.status = status;
                 const label = message.kind === 'redpacket' ? '红包' : '转账';
                 const text = `你${action === 'return' ? '退回' : '收下'}了 TA 的${label}`;
                 thread.hotMessages.push({ id: makeId('msg', now), from: 'system', kind: 'system_note', text, targetId: messageId,

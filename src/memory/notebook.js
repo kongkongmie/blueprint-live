@@ -11,14 +11,20 @@ const clean = value => String(value ?? '').trim();
 const canon = value => clean(value).normalize('NFKC').toLowerCase().replace(/\s+|[。.!！]+$/gu, '');
 export const personaOf = (user, contact, tavern) => clean(contact?.userPersona) || clean(user?.persona) || clean(tavern);
 
+/** 小本本的一行：「小本本+」记上或更新，「小本本-」划掉。 */
+export function noteFrom({ keyword, body }) {
+    if (keyword !== '小本本+' && keyword !== '小本本-') return null;
+    const note = parseNote(body);
+    return note && keyword === '小本本-' ? { ...note, remove: true } : note;
+}
+
 export function parseNote(line) {
     const fields = line.split(/[｜|]/).map(clean);
     const weight = fields.length === 3 && /^(?:重要度\s*)?[1-5]$/.test(fields[1]) ? Number(fields.splice(1, 1)[0].slice(-1)) : null;
     if (fields.length !== 2 || fields.some(s => !s || /[\[\]]/.test(s))) return null;
-    const [category, body] = fields;
-    const value = body.replace(/^作废[：:]\s*/, '');
-    if (!value || category.length > 20 || value.length > 240) return null;
-    return { category, text: value, ...(weight && { weight }), ...(value !== body && { remove: true }) };
+    const [category, text] = fields;
+    if (category.length > 20 || text.length > 240) return null;
+    return { category, text, ...(weight && { weight }) };
 }
 
 // 同类检索只提供候选。改写和作废都要求命中明确的主题或原事实，不能因语义相似误删。

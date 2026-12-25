@@ -1,4 +1,3 @@
-import { importedStoryCard } from '../../memory/story-media.js';
 
 const SEPARATOR_GAP_MS = 20 * 60_000;
 
@@ -45,10 +44,7 @@ export function collectMessages({ data, contactId, loadedShards, optimistic }) {
         deliveryState: 'draft',
         displayTime: '待发送',
     }));
-    // 早先收进来的正文消息只存了文字，在这里补成卡片。
-    const all = [...archivedMsgs, ...stored, ...extra, ...drafts].map(m => {
-        return importedStoryCard(m, m.from === 'me' ? '你' : `「${m.speaker || data.getContact(contactId)?.name || '对方'}」`);
-    });
+    const all = [...archivedMsgs, ...stored, ...extra, ...drafts];
     if (typeof data.resolveSticker !== 'function') return all;
     return all.map(m => {
         if (m?.kind !== 'sticker') return m;

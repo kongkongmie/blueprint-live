@@ -1,7 +1,7 @@
 import { isBlankNote, tokenize } from './output-protocol.js';
 // 手机软小结：每满约 40 条新消息或跨日满 10 条时，只把上次游标之后的新消息压成日记体小结，并可顺带抽出剧情相关纪事。
 // 遵循三层可见性裁剪与外部可管理提示词；仅在存在副 API 时运行，绝不偷用主 API。
-import { categories, memoryWork, notesOn, putNote, setRelation, parseNote } from './notebook.js';
+import { categories, memoryWork, notesOn, putNote, setRelation, noteFrom } from './notebook.js';
 import { selectVisibleContext } from '../core/visibility.js';
 import { feedAudience, feedMemories, visiblePosts } from '../social/feed-store.js';
 import { reserveBudget } from '../realtime/budget.js';
@@ -9,6 +9,7 @@ import { resolveZoneParts } from '../realtime/clocks.js';
 import { makeId } from '../storage/basics.js';
 import { createChronicle } from './agreements.js';
 import { stripThinking } from './line-protocol.js';
+import { unfoldBlocks } from './reply-blocks.js';
 import { messageLine } from './message-format.js';
 import { buildTask } from './request.js';
 import { renderTemplate, resolvePrompt } from './prompts.js';
@@ -45,17 +46,16 @@ export function shouldSummarizeThread(thread, { threshold = 40, todayStr = '', o
 export function parseSoftSummaryReply(raw) {
     const notes = [], diaryLines = [], chrLines = [];
     let change;
-    for (const { keyword, body } of tokenize(stripThinking(raw), 'summary')) {
+    for (const token of tokenize(unfoldBlocks(stripThinking(raw)), 'summary')) {
+        const { keyword, body } = token, note = noteFrom(token);
         if (!body || isBlankNote(body)) continue;
         if (keyword === '关系变化') {
             const parts = body.split(/[｜|]/).map(s => s.trim());
             if (parts.length === 2 && parts.every(Boolean)) change = { reason: parts[0], text: parts[1] };
         } else if (keyword === '小结') diaryLines.push(body);
         else if (keyword === '纪事') chrLines.push(body);
-        else if (keyword === '记下') {
-            const note = parseNote(body);
-            if (note) notes.push(note);
-        } else if (!keyword && !diaryLines.length && !chrLines.length) diaryLines.push(body);
+        else if (note) notes.push(note);
+        else if (!keyword && !diaryLines.length && !chrLines.length) diaryLines.push(body);
     }
     return { ...(notes.length && { notes }), ...(change && { change }), diaryText: diaryLines.join(' ').trim(), chronicleText: chrLines.join(' ').trim() };
 }

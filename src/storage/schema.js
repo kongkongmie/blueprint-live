@@ -6,7 +6,7 @@ import { drawSettings } from '../core/draw-styles.js';
 import { normalizePrivacyLock } from '../core/privacy-lock.js';
 import { modelImageSettings } from '../media/model-image.js';
 import { visionSettings } from '../transport/adapters/vision.js';
-import { STORY_HISTORY_DEFAULTS, makeId, normalizePhoneHistoryLimit, migrateStoryHistory, normalizeStoryHistory } from './basics.js';
+import { STORY_HISTORY_DEFAULTS, makeId, normalizePhoneHistoryLimit, normalizeStoryHistory } from './basics.js';
 
 export { makeId, normalizePhoneHistoryLimit, normalizeStoryHistory };
 // 默认值与规范化（对应 架构\01_数据契约.md）。缺字段用默认值补齐。
@@ -67,13 +67,11 @@ export function createDefaultSettings() {
             onlyAddMetInStory: true,
             replyCadence: 'realistic',
             sendMode: 'queue', // 攒几句，点发送一起发
-            sendModeV: 2,
             debounceMs: 2500,
             dailyBackgroundBudget: 6,
             defaultMeetAnchor: 'continue_story',
             promptProfile: { amount: 'more' },
             storyHistory: { ...STORY_HISTORY_DEFAULTS },
-            storyHistoryV: 2,
             softSummaryEvery: 40,
             hotMessageLimit: 300,
             phoneHistoryLimit: 50,
@@ -212,10 +210,8 @@ export function normalizeSettings(raw) {
     s.draw = drawSettings(raw?.draw);
     s.peek = { notice: ['always', 'sometimes', 'never'].includes(s.peek?.notice) ? s.peek.notice : 'sometimes' };
     s.privacyLock = normalizePrivacyLock(s.privacyLock);
-    s.rules.storyHistory = migrateStoryHistory(raw?.rules?.storyHistory, raw?.rules?.storyHistoryV === 2);
-    s.rules.storyHistoryV = 2;
-    s.rules.sendMode = raw?.rules?.sendModeV === 2 && raw?.rules?.sendMode === 'now' ? 'now' : 'queue';
-    s.rules.sendModeV = 2;
+    s.rules.storyHistory = normalizeStoryHistory(raw?.rules?.storyHistory);
+    s.rules.sendMode = raw?.rules?.sendMode === 'now' ? 'now' : 'queue';
     s.rules.debounceMs = Math.max(0, Number(s.rules.debounceMs) || 0);
     s.rules.softSummaryEvery = Math.min(200, Math.max(10, Math.trunc(Number(s.rules.softSummaryEvery) || 40)));
     s.rules.phoneHistoryLimit = normalizePhoneHistoryLimit(s.rules.phoneHistoryLimit);
@@ -263,8 +259,7 @@ export function normalizeSettings(raw) {
     }
     s.prompts.overrides = cleanOverrides;
     // 0.3.26 前默认按话题挑几条，现在默认整本都带。自己选过关键词或端点的不动。
-    if (raw?.notebook?.v !== 2 && s.notebook?.mode === 'auto') delete s.notebook.mode;
-    s.notebook = { ...notebookOptions(s.notebook), v: 2 };
+    s.notebook = notebookOptions(s.notebook);
     s.phone = normalizePhoneState(s.phone);
     if (!isPlain(s.lives)) s.lives = {};
     s.phone.user.personaEnabled = s.phone.user.personaEnabled !== false;

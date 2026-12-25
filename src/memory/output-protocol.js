@@ -1,17 +1,19 @@
-const chat = '消息 表情 语音 图片 位置 链接 转账 红包 通话 未接来电 拍一拍 收款 退还 领取 引用 撤回 转发 约定 心声 记下 分享';
+import { dropTaskHeads } from './reply-blocks.js';
+
+const chat = '消息 表情 语音 图片 位置 链接 转账 红包 通话 未接来电 拍一拍 收款 退还 领取 引用 撤回 转发 约定 心声 分享 小本本+ 小本本-';
 export const FEED_KEYWORDS = new Set(['朋友圈', '微博', '评论', '回复', '点赞', '开小号', '改名']);
 const domains = {
     chat: [...chat.split(' '), ...FEED_KEYWORDS],
     feed: [...FEED_KEYWORDS],
     schedule: ['日程', '消息', '补发', '近况', '问候'],
     rewrite: ['改写', '作废', '保留'],
-    summary: ['小结', '纪事', '关系变化', '记下'],
+    summary: ['小结', '纪事', '关系变化', '小本本+', '小本本-'],
     weather: ['天气'],
     stage: ['摘要'],
     mail: ['去处', '出门', '时候', '画面', '背面', '用上', '带回', '回来说'],
     draw: ['尺寸', '画面', '人物', '长相'],
 };
-export const PRIVATE_KEYWORDS = new Set(['心声', '记下', '仅叙述者', '目前关系', '已知用户', '所在地', '剧情地点']);
+export const PRIVATE_KEYWORDS = new Set(['心声', '小本本+', '小本本-', '仅叙述者', '目前关系', '已知用户', '所在地', '剧情地点']);
 export const { chat: CHAT_KEYWORDS, ...TASK_KEYWORDS } = domains;
 // 出门和生图那几个词太日常，只在各自的任务里认，别处照常当普通话。
 const LOCAL = ['mail', 'draw'];
@@ -39,8 +41,11 @@ export function normalizeEnvelope(raw) {
         (_, closing, tag) => '<' + (closing ? '/' : '') + tag.toLowerCase() + '>');
 }
 
+/** 小本本的加减号常被写成全角、长横，或中间多个空格；漏了加号但格式对的，当作加。 */
+const signed = line => line.replace(/^小本本\s*[+＋]\s*(?=[:：]|$)/, '小本本+').replace(/^小本本\s*[-－—–−]+\s*(?=[:：]|$)/, '小本本-').replace(/^小本本(?=\s*[:：].*[｜|])/, '小本本+');
+
 function action(line, keywords) {
-    const source = decorated(line.replace(/^(\s*(?:(?:[-+*]\s+|\d+[.)、]\s*))?)(\*\*|__|\x60)([^:：]+)\2(?=\s*[:：])/, '$1$3'));
+    const source = signed(decorated(line.replace(/^(\s*(?:(?:[-+*]\s+|\d+[.)、]\s*))?)(\*\*|__|\x60)([^:：]+)\2(?=\s*[:：])/, '$1$3')));
     const heading = /^##\s+(.+)$/.exec(source);
     if (heading) return { keyword: '##', args: heading[1], body: '' };
     const start = /^([^\s:：\*_\x60「]+)\s*/.exec(source);
@@ -135,6 +140,6 @@ export function stripThinking(raw) {
             || open[1] === 'preprint' && (/^\s*\[LOAD:\]/i.test(line) || startsProtocolLine(line)));
         text = text.slice(0, open.index) + (resume < 0 ? '' : '\n' + rest.slice(resume).join('\n'));
     }
-    return liveBody(text).replace(LOAD, '').trim();
+    return dropTaskHeads(liveBody(text).replace(LOAD, '')).trim();
 }
 

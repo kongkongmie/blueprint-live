@@ -1,6 +1,7 @@
 import { FEED_KEYWORDS, PRIVATE_KEYWORDS, normalizeEnvelope, stripThinking, tokenize } from './output-protocol.js';
+import { unfoldBlocks } from './reply-blocks.js';
 import { takeLetter } from './mail-format.js';
-import { parseNote } from './notebook.js';
+import { noteFrom } from './notebook.js';
 import { feedFromToken } from '../social/feed-protocol.js';
 import { richPayload } from './rich-message.js';
 import { buildFictionShare } from './share-protocol.js';
@@ -72,7 +73,7 @@ export function parseReply(raw, { stickers = [], innerVoice = false, speaker } =
         if (share) bubbles.push({ kind: 'share', share: buildFictionShare(share.args, share.body, share.lines) });
         share = null;
     };
-    const { tokens, letter } = takeLetter(tokenize(stripThinking(raw), 'chat', { speaker }));
+    const { tokens, letter } = takeLetter(tokenize(unfoldBlocks(stripThinking(raw)), 'chat', { speaker }));
     for (const token of tokens) {
         const { keyword, args, body } = token;
         if (share && !keyword && body.startsWith('>')) {
@@ -82,10 +83,8 @@ export function parseReply(raw, { stickers = [], innerVoice = false, speaker } =
         closeShare();
         if (PRIVATE_KEYWORDS.has(keyword)) {
             if (keyword === '心声' && innerVoice) voices.push(token);
-            if (keyword === '记下') {
-                const note = parseNote(body);
-                if (note) notes.push(note);
-            }
+            const note = noteFrom(token);
+            if (note) notes.push(note);
             continue;
         }
         if (FEED_KEYWORDS.has(keyword)) {

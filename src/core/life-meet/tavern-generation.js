@@ -5,7 +5,8 @@ import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { fillNames } from '../../memory/macros.js';
 import { personaOf } from '../../memory/notebook.js';
 import { scrubStage } from '../../memory/stage-format.js';
-import { PROMPT, sameChat, trimmed, clean } from './meet-shared.js';
+import { splitNovel } from '../../memory/novel-format.js';
+import { PROMPT, sameChat, trimmed } from './meet-shared.js';
 
 export function createTavernGeneration({ me, host, st, store, kernel, state }, { rows, current, emit, clear }, { mark }) {
     function openingContext() {
@@ -54,7 +55,7 @@ export function createTavernGeneration({ me, host, st, store, kernel, state }, {
         const listeners = [
             host.on(host.eventTypes.STREAM_TOKEN_RECEIVED, text => {
                 tag();
-                if (same()) emit('text', { text: clean(text) });
+                if (same()) emit('text', { text: splitNovel(text).body });
             }),
             host.on(host.eventTypes.MESSAGE_RECEIVED, floor => { if (floor === index) tag(); }),
             host.on(host.eventTypes.GENERATION_STOPPED, () => { if (same()) state.job.upstreamStopped = true; }),

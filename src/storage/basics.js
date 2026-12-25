@@ -20,14 +20,6 @@ export function normalizeStoryHistory(raw) {
     };
 }
 
-/** 0.3.26 前默认带 8 楼原文、共 2800 字。没动过的换成新默认，自己改过的留着。 */
-export function migrateStoryHistory(raw, migrated) {
-    const old = { ...raw };
-    if (!migrated && Number(old.historyFloors) === 8) delete old.historyFloors;
-    if (!migrated && Number(old.maxHistoryChars) === 2800) delete old.maxHistoryChars;
-    return normalizeStoryHistory(old);
-}
-
 let counter = 0;
 /** 稳定唯一 id：前缀 + 时间 + 递增 + 随机尾。 */
 export function makeId(prefix, now = Date.now()) {

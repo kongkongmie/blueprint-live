@@ -3,7 +3,7 @@
 export const SCENES = Object.freeze({
     dm: '私聊', group: '群聊', brain: '主脑', morning: '早晨一页', daily: '每日一读', stage: '对戏', novel: '长文',
     call: '打电话', stay: '一起待着', letter: '回信', trip: '出门', diary: '交换日记', heart: '心声卡片',
-    feed: '刷动态', peek: '查手机', schedule: '日程', summary: '小结', clean: '整理设定', card: '整理角色卡', weather: '剧情天气', draw: '生图',
+    feed: '刷动态', peek: '查手机', schedule: '日程', summary: '小结', clean: '整理设定', weather: '剧情天气', draw: '生图',
 });
 const ALL = Object.keys(SCENES);
 const MEET = ['stage', 'novel'];
@@ -67,7 +67,7 @@ const catalog = [
         dm: 'chat_reply_rules', group: 'group_task', brain: 'brain_task', morning: 'morning_task', daily: 'daily_task', heart: 'heart_task', stage: 'life_stage_task', novel: 'life_novel_task',
         call: 'life_call_task', stay: 'life_stay_task', letter: 'mail_letter_task', trip: 'mail_trip_task', diary: 'diary_task',
         feed: 'feed_refresh_task', peek: 'peek_phone', schedule: 'schedule_batch', summary: 'soft_summary', clean: 'card_clean',
-        card: 'life_card_draft', weather: 'story_weather', draw: 'draw_task' }, always: true }),
+        weather: 'story_weather', draw: 'draw_task' }, always: true }),
     row('brain_wall', '破墙聊剧情', '任务', '任务', ['brain'], { template: 'brain_wall' }),
     row('group_actions', '群里的表情与动作', '任务', '任务', ['group'], { template: 'floor_group_rich' }),
     row('rich_rules', '图片、语音、转账、位置', '任务', '任务', ['dm', 'group', 'brain'], { template: 'chat_rich_rules' }),
@@ -75,7 +75,7 @@ const catalog = [
     row('share_rules', '随手分享', '任务', '任务', ['dm'], { template: 'chat_share_rules' }),
     row('inner_voice_rules', '透视', '任务', '任务', ['dm', 'brain'], { template: 'chat_inner_voice_rules' }),
     row('relation_rules', '核对关系', '任务', '任务', ['summary'], { template: 'summary_relation' }),
-    row('notebook_rules', '小本本 · 记下', '任务', '任务', ['dm', 'brain', 'summary'], { template: 'notebook_rules' }),
+    row('notebook_rules', '小本本 · 怎么记', '任务', '任务', ['dm', 'brain', 'summary'], { template: 'notebook_rules' }),
     row('brain_later', '晚点想起', '任务', '任务', ['brain'], { template: 'brain_later' }),
     row('feed_rules', '朋友圈与微博', '任务', '任务', ['dm', 'group'], { template: 'chat_feed_rules' }),
     row('mail_rules', '主动寄信', '任务', '任务', ['dm'], { template: 'mail_chat_rules' }),

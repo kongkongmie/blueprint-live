@@ -181,7 +181,7 @@ export function promptLayout(el, ctx) {
                     + ' tokens · 预计另生成约 ' + preview.innerVoiceOutputTokens + ' tokens</div>' : ''}${hint}</div>
                 <div class="lv-scroll lv-bricks">${view === 'memory' ? memoryTree(memories, blocks) : blocks.map((b, i) => card(b, i, blocks.length - 1, expanded === b.id,
                     b.section && b.section !== blocks.slice(0, i).findLast(x => x.section)?.section ? b.section : '', expanded === b.id ? body(b, i) : '')).join('')}</div>
-                <footer class="lv-brick-tools">${view === 'memory' ? '' : btn('add', icon('plus', 16) + ' 新增词条') + btn('reset', '恢复默认顺序')}${btn('preview', '看整份请求', 'lv-smallprimary')}</footer>`;
+                <footer class="lv-brick-tools">${view === 'memory' ? btn('sent', '最近发出的请求', 'lv-paperbtn') : btn('add', icon('plus', 16) + ' 新增词条') + btn('reset', '恢复默认顺序')}${btn('preview', '看整份请求', 'lv-smallprimary')}</footer>`;
         const list = find('.lv-bricks');
         list.scrollTop = scroll;
         drag = view === 'blocks' ? bindDrag(list, move) : null;
@@ -256,6 +256,7 @@ export function promptLayout(el, ctx) {
         copy: i => add(+i + 1, { ...layout[i], title: layout[i].title + ' · 副本' }),
         remove: i => confirm(`删除「${layout[i].title}」？`, () => save(layout.filter(b => b !== layout[i]), +i)),
         reset: () => confirm(`「${SCENES[kind]}」恢复默认顺序，并移除自定义词条？`, () => save(null)),
+        sent: () => ui.navigate('request-log'),
         preview: () => showPromptPreviewSheet(ctx, preview),
         template: i => openWorkshop(el, ctx, blocks[i].template),
     }, {

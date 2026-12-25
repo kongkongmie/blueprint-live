@@ -2,6 +2,8 @@ import { meetAvatar } from '../../storage/life-chats.js';
 import { putNote } from '../../memory/notebook.js';
 import { VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
 
+const DIGEST_WAIT = 90_000; // 散场时等总结最多这么久
+
 export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }, controls, { collect }, { syncSavedRows, rollback }) {
     const { rows, check, clear, bound, persist, restore, finish, requireHost, lock, read, pause, emit, current } = controls;
 
@@ -13,7 +15,11 @@ export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }
             clear();
             const segments = await collect(true);
             bound();
-            const summary = segments.map(s => s.capsule).filter(Boolean).join('\n');
+            // 全是长文：每段自带摘要，接起来就行。有对戏：整段对话压成一则总结，没写成就用现有的。
+            const digest = segments.some(s => s.kind === 'stage') && await state.digest?.({ signal: AbortSignal.timeout(DIGEST_WAIT) }).catch(() => '');
+            kernel.guard();
+            bound();
+            const summary = digest || segments.map(s => s.capsule).filter(Boolean).join('\n');
             const last = segments.at(-1);
             const spoken = last?.stage?.reply?.flatMap(item => item.beats ?? []).find(beat => beat.kind !== 'think')?.text;
             const excerpt = clean(spoken || last?.display).match(/[^。！？!?\r\n]+[。！？!?]?/)?.[0].trim().slice(0, 100) ?? '';

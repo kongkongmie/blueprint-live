@@ -1,12 +1,11 @@
 import { chooseSky, skyInfo } from '../meet-sky.js';
 import { prose, turns } from './meet-view.js';
-import { openCard } from './meet-card-actions.js';
 
 export const errors = {
     EMPTY_TEXT: '写一句台词或动作，心声只有你自己看得见', STALE_REPLY: '上一段变了，请重新打开', SWIPE_BOUNDARY: '已经到头了',
     STOPPED: '已停止', HOST_BUSY: '酒馆正忙，稍后再试', WRITER_BUSY: '另一个标签页正在写',
-    SUBAPI_UNCONFIGURED: '还没接模型，先去设置里接上', CARD_MISSING: '没有可用的角色卡，暂时无法见面',
-    PHONE_ONLY: '这段人生只能对戏', RECOVERY_REQUIRED: '上次见面中断了', CHAT_CHANGED: '聊天已切换，请先恢复',
+    SUBAPI_UNCONFIGURED: '还没接模型，先去设置里接上', CARD_MISSING: '角色卡没建成，再试一次',
+    RECOVERY_REQUIRED: '上次见面中断了', CHAT_CHANGED: '聊天已切换，请先恢复',
     SAVE_FAILED: '没能保存，请稍后再试', TIMEOUT: '等得太久了，请重试', UNKNOWN_OUTCOME: '连接中断，请核对上一段',
     EMPTY_REPLY: '没收到回复', LOCK_UNAVAILABLE: '这个页面无法安全写入', HOST_ONLY: '请回酒馆主页操作',
     STALE_SESSION: '这次见面已结束', NO_GENERATION: '这一段已经写完', CONTACT_MISSING: '找不到这位联系人',
@@ -16,7 +15,7 @@ export function createMeetSession(context, paint) {
     const { data, ui, api, id, lifeId, card, s, initial, drafts, key, back, stage, wx, win } = context;
 
     function restore(status) {
-        if (s.sessionId && s.sessionId !== status.sessionId) Object.assign(s, initial, { make: null });
+        if (s.sessionId && s.sessionId !== status.sessionId) Object.assign(s, initial);
         Object.assign(s, { place: status.place || s.place,
             sessionId: status.sessionId, chatKey: status.chatKey, sky: chooseSky({ manual: status.sky || s.sky }),
             way: status.kind === 'stage' ? 'stage' : 'novel', segments: status.segments, recovery: status.phase === 'recovery' });
@@ -59,6 +58,7 @@ export function createMeetSession(context, paint) {
         s.busy = true;
         s.error = '';
         const sending = action === 'send';
+        s.leaving = action === 'leave';
         s.rewrite = action === 'add';
         s.writing = sending || s.rewrite;
         const text = s[s.way].trim();
@@ -95,18 +95,15 @@ export function createMeetSession(context, paint) {
                 s.segments[s.segments.length - 1] = await change({ sessionId, action });
             }
         } catch (err) {
-            if (err.code === 'CARD_MISSING' && s.way === 'novel') openCard(s);
-            else {
-                fail(err);
-                if (err.recoveryRequired || ['CHAT_CHANGED', 'RECOVERY_REQUIRED'].includes(err.code)) {
-                    const status = await api.status();
-                    if (status.sessionId) restore(status);
-                }
+            fail(err);
+            if (err.recoveryRequired || ['CHAT_CHANGED', 'RECOVERY_REQUIRED'].includes(err.code)) {
+                const status = await api.status();
+                if (status.sessionId) restore(status);
             }
         } finally {
             win.cancelAnimationFrame(context.frame);
             context.frame = null;
-            s.busy = s.writing = false;
+            s.busy = s.writing = s.leaving = false;
             s.pending = s.partial = '';
             s.repaint?.(action === 'enter' ? 'start' : 'follow');
         }

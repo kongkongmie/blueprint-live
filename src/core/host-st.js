@@ -23,11 +23,11 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
     const context = { ctx, win };
     const { cleanStory, requestStoryTurn } = createStoryTurn(context);
     let tavern = '';
-    const save = createTavernSave({ win, ctx, key: SETTINGS_KEY });
+    const save = createTavernSave({ win, ctx });
     const host = {
         ...createTavernImageCleanup({ win, ctx }),
         ...createCardSource(getContext),
-        capabilities: { floor: true, storyInjection: true, preset: true, connectionProfiles: true, dedicatedMeet: true, localNovel: true },
+        capabilities: { floor: true, storyInjection: true, preset: true, connectionProfiles: true, dedicatedMeet: true, localNovel: false },
         window: win,
         drawKey: createTavernDrawKey({ win, headers: () => ctx().getRequestHeaders?.() ?? {} }),
         miao: createMiaoReader(ctx),

@@ -114,13 +114,6 @@ function placePhone(mes, phone, line) {
     return insertLine(stripped.mes, target, line);
 }
 
-/** 只挪位置，行内容一个字节不改；认不准就原样返回。 */
-export function relocateFloorPhone(mes) {
-    if (typeof mes !== 'string' || !/\bphone[ \t]*[:：]/i.test(mes)) return mes;
-    const { phone } = locatePhone(mes);
-    return phone ? placePhone(mes, phone, mes.slice(phone.start, phone.end)) : mes;
-}
-
 export function readFloorPhone(mes) {
     return locatePhone(mes).phone?.value ?? null;
 }

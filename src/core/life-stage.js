@@ -1,14 +1,24 @@
 // 对戏内核：见面里的短 RP。请求走副 API，双楼写入、回滚、停止与恢复都交给 life-meet 的同一套轮次。
+import { dropTaskHeads } from '../memory/reply-blocks.js';
 import { buildStageMessages } from '../memory/stage-prompt.js';
+import { parseMeowFM } from '../memory/context-reader.js';
+import { splitNovel } from '../memory/novel-format.js';
+import { buildTask, estimateTokens } from '../memory/request.js';
+import { parseSoftSummaryReply } from '../memory/soft-summary.js';
 import { STAGE_KEY, readStage, scrubStage, serializeBeats, splitStageReply, stageText } from '../memory/stage-format.js';
+import { resolvePrompt } from '../memory/prompts.js';
 import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
 import { resolvePhoneClock } from '../realtime/clocks.js';
-import { cleanMeetText, lifeMeetError } from './life-meet.js';
+import { lifeMeetError } from './life-meet.js';
 import { composeState } from './state-view.js';
 
 const CODES = { cancelled: 'STOPPED', timeout: 'TIMEOUT', unknown_outcome: 'UNKNOWN_OUTCOME', unconfigured: 'SUBAPI_UNCONFIGURED' };
 
-export function createLifeStage({ me, host, kernel, store, subApi, getSettings, offsetMinutes, budgetTokens = null }, lifeMeet) {
+// 这次见面的原文攒到这么多 token，就把前面的压成一则总结，只留最近一截原文。总结记在压到的那一楼上，跟着聊天走。
+const FOLD_AT = 12_000, FOLD_KEEP = 4_000;
+const DIGEST = 'blueprintLiveMeetDigest';
+
+export function createLifeStage({ me, host, kernel, store, subApi, getSettings, offsetMinutes, budgetTokens = null, logger = console }, lifeMeet) {
     const rows = () => lifeMeet.rows?.() ?? host.getChat();
 
     // 副 API 没配好就在写任何东西之前拒绝。manual:false 让路由器不可能落到主 API。
@@ -17,17 +27,53 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
         if (!subApi.status({ manual: false }).configured) throw lifeMeetError('SUBAPI_UNCONFIGURED', '对戏要先接好模型，去设置里接一下');
     }
 
-    function roundsBefore(index, start) {
-        return lifeMeet.replyFloors().filter(floor => floor > start && floor < index).map(floor => {
+    /** 长文和对戏是同一段对话：index 之前、上一则总结之后的每一轮。 */
+    function talkBefore(index) {
+        const { start } = lifeMeet.current();
+        const floors = lifeMeet.replyFloors().filter(floor => floor > start && floor < index);
+        const at = floors.findLastIndex(floor => rows()[floor].extra?.[DIGEST]);
+        return { digest: rows()[floors[at]]?.extra[DIGEST] ?? '', rounds: floors.slice(at + 1).map(floor => {
             const row = rows()[floor], user = rows()[floor - 1];
             const stage = readStage(row);
-            return stage
-                ? { kind: 'stage', user: readStage(user)?.mes ?? user?.mes ?? '', reply: stage.mes, capsule: row.extra.blueprintLiveMeetCapsule ?? '' }
-                : { kind: 'novel', user: cleanMeetText(user?.mes), reply: cleanMeetText(row.mes), capsule: lifeMeet.capsuleOf(row) };
-        });
+            return { floor, user: readStage(user)?.mes ?? splitNovel(user?.mes).body, ...(stage
+                ? { kind: 'stage', reply: stage.mes, capsule: '' }
+                : { kind: 'novel', reply: splitNovel(row.mes).body, capsule: lifeMeet.capsuleOf(row) }) };
+        }) };
     }
 
-    function request({ input, index, mode }) {
+    async function summarize({ digest, rounds }, signal) {
+        const { lifeId, contactId } = lifeMeet.current();
+        const charName = store.getSettings().lives[lifeId].phone.contacts[contactId].name, userName = me(lifeId).name || '用户';
+        const messagesText = [digest, ...rounds.map(r => `【${userName}】\n${r.user}\n${r.kind === 'novel' && r.capsule || r.reply}`)].filter(Boolean).join('\n');
+        const { messages } = buildTask(getSettings(), 'summary', {
+            source: tpl => tpl.raw(resolvePrompt('meet_digest', getSettings()).user, { messagesText }), task: tpl => tpl('meet_digest'),
+        }, { charName, userName });
+        const { text } = await subApi.request({ messages, signal, purpose: 'life-stage', priority: 'interactive', manual: false });
+        return parseSoftSummaryReply(text).diaryText;
+    }
+
+    async function talkFor({ index, mode, signal }) {
+        const talk = talkBefore(index), { rounds } = talk;
+        const size = r => estimateTokens(r.user + (r.kind === 'novel' && mode !== 'novel' && r.capsule || r.reply));
+        if (rounds.reduce((n, r) => n + size(r), 0) <= FOLD_AT) return talk;
+        let at = rounds.length - 1; // 最后一轮总留原文
+        for (let kept = size(rounds[at]); at > 0 && kept + size(rounds[at - 1]) <= FOLD_KEEP; at--) kept += size(rounds[at - 1]);
+        if (!at) return talk;
+        const last = rows()[rounds[at - 1].floor];
+        try {
+            const digest = await summarize({ ...talk, rounds: rounds.slice(0, at) }, signal);
+            if (!digest) return talk;
+            last.extra[DIGEST] = digest;
+            return { digest, rounds: rounds.slice(at) };
+        } catch (error) {
+            if (signal?.aborted) throw error;
+            logger.warn?.('[蓝图 Live] 见面总结没写成，这一轮照旧带原文', error?.message);
+            return talk;
+        }
+    }
+
+    async function request({ input, index, mode, signal }) {
+        const talk = await talkFor({ index, mode, signal });
         const session = lifeMeet.current();
         const scope = store.scoped(session.lifeId);
         const chatState = composeState({ phone: scope.getPhoneState(), chat: scope.getChatState() });
@@ -38,7 +84,7 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
         const { messages } = buildStageMessages({
             storyOpening: lifeMeet.openingContext?.(), place: session.place, sky: session.weather || session.sky, length: session.length, mode,
             settings, chatState, contactId: session.contactId, input, userLabel, offsetMinutes, budget: budgetTokens, now: session.at,
-            rounds: roundsBefore(index, session.start),
+            ...talk,
             tavernPersona: who.tavernPersona,
             clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now: session.at,
                 timezone: settings.location?.timezone || 'Asia/Shanghai', offsetMinutes }),
@@ -47,17 +93,19 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
     }
 
     async function produce({ input, index, signal }) {
-        const { messages, contact, userLabel } = request({ input, index });
-        let result;
+        let result, contact, userLabel;
         try {
+            const made = await request({ input, index, signal }), { messages } = made;
+            ({ contact, userLabel } = made);
             result = await subApi.request({ messages, signal, purpose: 'life-stage', priority: 'interactive', manual: false });
         } catch (error) {
+            if (!error.kind && error.code === 'CONTACT_MISSING') throw error;
             throw lifeMeetError(CODES[error.kind] ?? 'UPSTREAM_ERROR', error.message);
         }
         if (/^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '')) throw lifeMeetError('UPSTREAM_ERROR', '回复没写完就被截断，未保存');
-        const reply = splitStageReply(result.text, { speaker: contact.name, selfNames: [userLabel], fallbackSummary: false });
+        const reply = splitStageReply(result.text, { speaker: contact.name, selfNames: [userLabel] });
         if (!reply.mes) throw lifeMeetError('EMPTY_REPLY', '没有收到可用的对戏内容');
-        return { mes: reply.mes, extra: { blueprintLiveMeetCapsule: reply.capsule, [STAGE_KEY]: { v: 1, raw: reply.raw, mes: reply.mes } } };
+        return { mes: reply.mes, extra: { [STAGE_KEY]: { v: 1, raw: reply.raw, mes: reply.mes } } };
     }
 
     async function sendStage({ sessionId, beats, text }) {
@@ -91,27 +139,25 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
         novel: {
             requireRoute: requireSubApi,
             async produce({ text, index, signal, onText }) {
-                const { messages } = request({ input: text, index, mode: 'novel' });
+                const { messages } = await request({ input: text, index, mode: 'novel', signal });
                 let result;
                 const stream = raw => {
                     const body = raw.match(/<live>([\s\S]*?)(?:<\/live>|$)/i)?.[1];
-                    if (body === undefined) return;
-                    const display = body.split(/(?:^|\n)[ \t]*摘要[：:]|(?:^|\n)[ \t]*摘(?:要)?$|<[^>]*$|\[(?:L(?:O(?:A(?:D(?::?)?)?)?)?)?$/i)[0]
-                        .replace(/\[LOAD:\]/gi, '');
-                    onText?.(cleanMeetText(display));
+                    if (body !== undefined) onText?.(dropTaskHeads(body).replace(/^\s*【[^】\n]{0,4}$/, '').replace(/\[LOAD:\]|\[(?:L(?:O(?:A(?:D(?::?)?)?)?)?)?$/gi, ''));
                 };
                 try { result = await subApi.request({ messages, signal, onText: stream, purpose: 'life-novel', manual: false, priority: 'interactive' }); }
                 catch (error) { throw lifeMeetError(CODES[error.kind] ?? 'UPSTREAM_ERROR', error.message); }
                 if (/^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '')) {
                     throw lifeMeetError('UPSTREAM_ERROR', '回复未写完，请调高最大回复长度');
                 }
-                const source = result.text.match(/<live>([\s\S]*?)(?:<\/live>|$)/i)?.[1] ?? result.text;
-                const summary = source.match(/(?:^|\n)摘要[：:]([^\n]*)/);
-                const mes = cleanMeetText(summary ? source.slice(0, summary.index) : source);
+                const source = dropTaskHeads(result.text.match(/<live>([\s\S]*?)(?:<\/live>|$)/i)?.[1] ?? result.text);
+                const mes = splitNovel(source).body, summary = parseMeowFM(source);
                 if (!mes) throw lifeMeetError('EMPTY_REPLY', '没有收到可用正文');
-                return { mes, extra: { blueprintLiveMeetCapsule: summary?.[1].trim() ?? '' } };
+                return { mes, extra: { blueprintLiveMeetCapsule: summary?.plot ?? summary?.scene ?? '' } };
             },
         },
+        /** 散场用：把这次见面整个压成一则总结。 */
+        digest: ({ signal } = {}) => summarize(talkBefore(Infinity), signal),
         api: { sendStage, changeStage },
         module: {
             id: 'life-stage',

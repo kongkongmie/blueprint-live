@@ -18,6 +18,7 @@ import { privacyLock } from './screens/privacy-lock.js';
 import { meetSheetHook } from './screens/meet-sheet.js';
 import { schedule } from './screens/schedule.js';
 import { promptLayout } from './screens/prompt-layout.js';
+import { requestLog } from './screens/request-log.js';
 import { settings } from './screens/settings.js';
 import { splitTime, wire } from './screens/shared.js';
 import { weather } from './screens/weather.js';
@@ -41,6 +42,7 @@ const pages = {
     morning,
     settings,
     'prompt-layout': promptLayout,
+    'request-log': requestLog,
     diy,
     feats,
     wizard,

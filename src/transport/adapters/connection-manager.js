@@ -54,15 +54,12 @@ export function createConnectionAdapter({ getService, getProfileId, getSource, g
             const source = profile && getSource?.(profile);
             if (!source || !profile.model || !profile.id) return null;
             const config = JSON.stringify([profile.id, source, profile.model, profile['api-url'] ?? profile.url]);
-            const legacy = JSON.stringify(profile);
             return { id: profile.id, key: 'p-' + hashText(config, config.length), source, model: profile.model,
-                legacyKey: 'p-' + hashText(legacy, legacy.length),
                 probe: true };
         } catch { return null; }
     }
     const sourceNow = id => { try { const profile = getService?.()?.getProfile?.(id); return profile ? getSource?.(profile) ?? '' : ''; } catch { return ''; } };
-    const imageVerdict = target => learned.has(target.key) ? learned.get(target.key)
-        : readVerdict?.(target.key) ?? readVerdict?.(target.legacyKey);
+    const imageVerdict = target => learned.has(target.key) ? learned.get(target.key) : readVerdict?.(target.key);
     return {
         id: 'connection',
         // Claude 源带上强度反而会打开思考，不发。

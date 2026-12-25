@@ -170,3 +170,16 @@
   #bp-live-root .lv-workshop article > .lv-w-bar .lv-w-primary { padding-inline: 16px; }
   #bp-live-root .lv-workshop [data-state] { font-size: calc(12px*var(--lv-fs)); }
 }
+
+/* 最近发出的请求 */
+#bp-live-root .lv-sent {padding:4px 18px 24px;}
+#bp-live-root .lv-sent h3 {margin:18px 0 6px;font:600 calc(15px*var(--lv-fs))/1.5 var(--lv-font-title);}
+#bp-live-root .lv-sentlist {margin:8px 0 0;padding:0;list-style:none;}
+#bp-live-root .lv-sentlist .lv-btn {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:12px 2px;border-bottom:1px solid var(--lv-border-soft);color:var(--lv-ink);text-align:left;}
+#bp-live-root .lv-sentlist b {overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap;}
+#bp-live-root .lv-sentlist span {color:var(--lv-ink-2);font-size:calc(13px*var(--lv-fs));font-variant-numeric:tabular-nums;}
+#bp-live-root .lv-sentlist small {color:var(--lv-ink-muted);font-size:calc(12px*var(--lv-fs));}
+#bp-live-root .lv-sentlist small:last-child {text-align:right;}
+#bp-live-root .lv-sentlist small[data-bad] {color:var(--lv-danger);}
+#bp-live-root .lv-sent .lv-promptpre {max-height:none;font-size:calc(12px*var(--lv-fs));}
+#bp-live-root .lv-sent .lv-promptpre b {color:var(--lv-accent-ink);}

@@ -42,7 +42,7 @@ export function moreSettings(env) {
                     <label class="lv-field">全文最多多少字，超了留结尾<input type="number" name="maxHistoryChars" min="500" max="20000" step="1" value="${history.maxHistoryChars}" data-setting></label>
                     <label class="lv-field">写正文时最多带多少手机消息（按 token 算）<input type="number" name="storyPhoneTokenBudget" min="0" max="20000" step="1" value="${data.floor?.previewStoryPhone?.().budget ?? 2000}" data-setting></label>`)
                 + sub('写法') + `<form class="lv-formstack" data-form="global-style"><label class="lv-field">自定义全体联系人消息风格<textarea name="globalChatStyle" rows="3" class="lv-textarea" placeholder="可以不写。例如：像真人发微信一样自然简短">${esc(v.prompts.globalChatStyle)}</textarea></label><div class="lv-options"><button class="lv-paperbtn">保存写法</button></div></form>`
-                + `<section class="lv-prompt-card"><h3>提示词</h3>${btn('prompt-list', '发送顺序与记忆', 'lv-primary')}${btn('manage-prompts', `提示词后台（${v.prompts.totalCount} 条 · 已改 ${v.prompts.overriddenCount} 条）`, 'lv-paperbtn')}</section>` },
+                + `<section class="lv-prompt-card"><h3>提示词</h3>${btn('prompt-list', '发送顺序与记忆', 'lv-primary')}${btn('request-log', '最近发出的请求', 'lv-paperbtn')}${btn('manage-prompts', `提示词后台（${v.prompts.totalCount} 条 · 已改 ${v.prompts.overriddenCount} 条）`, 'lv-paperbtn')}</section>` },
         },
         handlers: {
             ...privacyActions(ctx),
@@ -50,6 +50,7 @@ export function moreSettings(env) {
             account: () => openAccount(ctx, () => refreshInPlace()),
             'notebook-settings': () => openRetrieval(ctx, undefined, undefined, el),
             'prompt-list': () => ui.navigate('prompt-layout'),
+            'request-log': () => ui.navigate('request-log'),
             'manage-prompts': () => openWorkshop(el, ctx),
             'toggle-story-history': async () => { await data.updateSettings({ rules: { storyHistory: { enabled: !history.enabled } } }); ui.refresh(); },
             'toggle-met': async () => { await data.updateSettings({ rules: { onlyAddMetInStory: !v.rules.onlyAddMetInStory } }); ui.refresh(); },

@@ -5,7 +5,7 @@ import { SCENES } from './prompt-layout.js';
 // 和一位联系人的专门场景：对戏、长文、打电话、一起待着、回信、出门、交换日记、心声卡片，共用一套资料。
 const PAIR = ['stage', 'novel', 'call', 'stay', 'letter', 'trip', 'diary', 'heart'];
 const pair = (rule, scenes = PAIR) => Object.fromEntries(scenes.map(id => [id, rule]));
-const card = { dm: '打开的卡片全带', group: '打开的卡片全带', ...pair('打开的卡片全带'), feed: '打开的卡片全带', peek: '打开的卡片全带', card: '打开的卡片全带' };
+const card = { dm: '打开的卡片全带', group: '打开的卡片全带', ...pair('打开的卡片全带'), feed: '打开的卡片全带', peek: '打开的卡片全带' };
 const cardPlus = { ...card, schedule: '只带前 200 字' };
 export const MEMORY_MAP = Object.freeze([
     { id: 'persona', group: '设定卡', title: '人设', from: '联系人 → 设定卡组', scenes: { ...card, schedule: '打开的卡片全带', draw: '还没写长相时，带前 3000 字' } },
@@ -14,12 +14,12 @@ export const MEMORY_MAP = Object.freeze([
     { id: 'relations', group: '设定卡', title: '人物关系', from: '联系人 → 设定卡组', scenes: card },
     { id: 'extras', group: '设定卡', title: '补充设定 / 世界书', from: '补充卡，加角色卡世界书里被提到的条目', scenes: {
         dm: '补充卡全带；世界书看最近 12 条里有没有关键词', group: '补充卡全带；世界书看最近 12 条里有没有关键词',
-        ...pair('补充卡全带；世界书看眼前这几段里有没有关键词'), card: '只带补充卡' } },
+        ...pair('补充卡全带；世界书看眼前这几段里有没有关键词') } },
 
     { id: 'user_persona', group: '我和 TA', title: '我的人设', from: '联系人里单独写的 → 我的身份 → 酒馆人设，取第一个有的', scenes: {
         dm: '没关就带', group: '没关就带，不带单独写给某人的', ...pair('没关就带'), clean: '没关就带' } },
     { id: 'relation_now', group: '我和 TA', title: '目前的关系', from: '联系人 → 目前关系；小结时会核对', scenes: {
-        dm: '写了就带', brain: '写了就带', morning: '写了就带', daily: '写了就带', ...pair('写了就带'), card: '写了就带', summary: '拿来核对变没变' } },
+        dm: '写了就带', brain: '写了就带', morning: '写了就带', daily: '写了就带', ...pair('写了就带'), summary: '拿来核对变没变' } },
     { id: 'c_knows_u', group: '我和 TA', title: 'TA 知道的我', from: '联系人 → TA 知道的我', scenes: {
         dm: '写了就带', brain: '写了就带', morning: '写了就带', daily: '写了就带', ...pair('写了就带') } },
 
@@ -35,7 +35,7 @@ export const MEMORY_MAP = Object.freeze([
     { id: 'chronicles', group: '手机', title: '手机纪事', from: '小结、散场时写下的事实', scenes: {
         dm: '最近 5 条', group: '最近 5 条，公开的和本群的', ...pair('最近 3 条'), schedule: '最近 4 条' } },
     { id: 'soft_summaries', group: '手机', title: '聊天小结', from: '每满约 40 条或跨天，TA 写一则日记', scenes: {
-        dm: '最近 2 则', group: '最近 2 则', brain: '最近 5 则', ...pair('上次见面之后的，最多 3 则'), card: '最近 8 则' } },
+        dm: '最近 2 则', group: '最近 2 则', brain: '最近 5 则', ...pair('上次见面之后的，最多 3 则') } },
     { id: 'agreements', group: '手机', title: '有效约定', from: '双方确认过、还没过去的约定', scenes: {
         dm: '全带', group: '全带，公开的和本群的', ...pair('最近 6 条'), peek: '全带', schedule: '全带' } },
     { id: 'notebook_recall', group: '手机', title: '小本本', from: 'TA 替你记着的事。默认整本都带，也可以改成只挑和话题沾边的', scenes: {
@@ -55,8 +55,8 @@ export const MEMORY_MAP = Object.freeze([
     { id: 'brain_knowledge', group: '手机', title: '翻资料（知识库）', from: '蓝图使用手册', scenes: { brain: '问到用法才带，最多 3 条' } },
     { id: 'transcript', group: '手机', title: '聊天记录', from: '手机聊天原文；见面时是这次见面的经过', scenes: {
         dm: '最近 50 条（设置可到 300）', group: '最近 50 条（设置可到 300）', brain: '最近 50 条（设置可到 300）', morning: '最近 12 条', daily: '最近 12 条',
-        call: '这通电话最近 120 句', stay: '只带以前见面的一句摘要', stage: '最近 8 段原文（长文段落只带摘要），更早的只留一句摘要', novel: '这次见面全部原文', feed: '最近 8 条；正文里的手机不带', peek: '最近 20 条',
-        schedule: '最近 6 条', summary: '上次小结之后的全部', card: '最近 24 条' } },
+        call: '这通电话最近 120 句', stay: '只带以前见面的一句摘要', stage: '这次见面的原文，攒长了把前面的压成一则总结；长文只有紧挨着的一段给全文', novel: '这次见面的原文，攒长了把前面的压成一则总结', feed: '最近 8 条；正文里的手机不带', peek: '最近 20 条',
+        schedule: '最近 6 条', summary: '上次小结之后的全部' } },
 ]);
 
 /** 一个场景的记忆清单。blocks = 这一轮试拼的词条，用来标出实际用量。 */

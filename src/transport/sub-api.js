@@ -28,7 +28,7 @@ export function timeoutHint({ route, lastRole, timeoutMs, chars, canDirect }) {
     return tips.join('；');
 }
 
-export function createSubApi({ kernel, getSettings, adapters, readVerdict, writeVerdict, onUsage = () => {}, defaultTimeoutMs = 300_000 }) {
+export function createSubApi({ kernel, getSettings, adapters, readVerdict, writeVerdict, onUsage = () => {}, onSent = () => {}, defaultTimeoutMs = 300_000 }) {
     const timeoutFor = route => getSettings().api.requestTimeoutMs ?? (route === 'blueprint' ? BLUEPRINT_TIMEOUT_MS : defaultTimeoutMs);
     function resolveRoute({ manual = false, purpose, lineId } = {}) {
         if (adapters.direct) {
@@ -200,7 +200,9 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
                 if (sent) {
                     const { input, output } = answered?.usage ?? {}, exact = input > 0;
                     const texts = sent.map(m => ({ content: Array.isArray(m.content) ? m.content.map(part => part.text ?? '').join('') : m.content ?? '' }));
-                    onUsage({ purpose, exact, input: exact ? input : messageTokens(texts), output: output > 0 ? output : messageTokens([{ content: answered?.text ?? '' }]) });
+                    const spent = { purpose, exact, input: exact ? input : messageTokens(texts), output: output > 0 ? output : messageTokens([{ content: answered?.text ?? '' }]) };
+                    onUsage(spent);
+                    onSent({ ...spent, at: t0, ms: entry.ms, route, ok: entry.ok, kind: entry.kind, message: entry.message, messages: sent, reply: answered?.text });
                 }
                 signal?.removeEventListener?.('abort', onCaller);
                 untrack();

@@ -2,7 +2,7 @@ import { meetAvatar } from '../../storage/life-chats.js';
 import { PROMPT, JOURNAL, VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
 
 export function createMeetSession({ host, st, win, kernel, store, bus, clock, scheduler, stopPhone, uuid, state }) {
-    // 无卡场次使用独立楼层，沿用轮次解析与候选逻辑。
+    // 独立版没有酒馆聊天，场次用自己的楼层，沿用轮次解析与候选逻辑。
     const canNovel = () => !!(state.localNovel && host.capabilities?.localNovel);
     const rows = () => state.session?.chatKey === null ? state.localRows : host.getChat();
     const refresh = () => state.session.chatKey ? st.refresh() : undefined;
@@ -68,13 +68,8 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
         bus.emit('lifeMeet:left', {});
     }
 
-    function route({ lifeId, contactId }) {
-        const life = store.getSettings().lives?.[lifeId];
-        const phoneOnly = !!(life?.phoneOnly || life?.source?.phoneOnly || life?.chat?.phoneOnly);
-        const avatar = meetAvatar(life, contactId);
-        return !phoneOnly && host.capabilities?.dedicatedMeet !== false && !!avatar && st?.hasCard(avatar)
-            ? 'dedicated' : 'local';
-    }
+    /** 在酒馆里：长文和对戏都写进专属聊天；独立版：写在手机自己的存档里。 */
+    const route = () => st && host.capabilities?.dedicatedMeet !== false ? 'dedicated' : 'local';
 
     async function enter({ lifeId, contactId, kind = 'novel', place = '', sky = '', weather = '', length = 800 }) {
         kernel.guard();
@@ -84,29 +79,31 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             await lock();
             if (read()) throw lifeMeetError('RECOVERY_REQUIRED', '请先恢复上次见面');
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
-            const life = store.getSettings().lives?.[lifeId];
-            const contact = life?.phone.contacts[contactId];
-            if (!contact) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
-            const phoneOnly = !!life.phoneOnly;
-            if (phoneOnly && kind !== 'stage' && !canNovel()) throw lifeMeetError('PHONE_ONLY', '这段人生仅使用手机设定');
+            if (!store.getSettings().lives?.[lifeId]?.phone.contacts[contactId]) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
+            const dedicated = route() === 'dedicated';
+            if (dedicated) await state.ensureCard?.({ lifeId, contactId });
+            kernel.guard();
+            const life = store.getSettings().lives[lifeId];
             const avatar = meetAvatar(life, contactId);
-            const hasCard = route({ lifeId, contactId }) === 'dedicated';
-            if (!hasCard && kind !== 'stage' && !canNovel()) throw lifeMeetError('CARD_MISSING', '联系人没有可用角色卡');
+            if (dedicated && !(avatar && st.hasCard(avatar))) throw lifeMeetError('CARD_MISSING', '联系人没有可用角色卡');
             const returnKey = current();
             const draft = st.draft();
             const bindings = clone(life);
-            const existing = bindings.dedicatedChats?.[contactId];
+            // 原来那张卡在酒馆里删掉了，聊天也就没了：换新卡，另开一份。
+            const usable = ref => ref && (ref.avatar === avatar || st.hasCard(ref.avatar)) ? ref : null;
+            const existing = usable(bindings.dedicatedChats?.[contactId]);
             const imported = bindings.importedChats?.[contactId];
-            const chatKey = hasCard ? existing ?? { avatar, chatId: 'Live-' + uuid() } : null;
+            const carry = !!imported && (imported.avatar === avatar || !st.hasCard?.(imported.avatar));
+            const chatKey = dedicated ? existing ?? { avatar, chatId: 'Live-' + uuid() } : null;
             if (chatKey && Object.entries(bindings.dedicatedChats ?? {}).some(([id, ref]) => id !== contactId && sameChat(ref, chatKey))) {
                 throw lifeMeetError('CHAT_CHANGED', '专属聊天已绑定到别的联系人');
             }
             const setup = { kind, place: clean(place), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
             if (chatKey && (chatKey.avatar !== avatar || sameChat(chatKey, returnKey))) throw lifeMeetError('CHAT_CHANGED', '角色卡与专属聊天绑定不符，或已在专属聊天');
             if (chatKey && existing) await st.verify(chatKey);
-            else if (chatKey) await st.create(chatKey, imported?.avatar === avatar && Array.isArray(imported.rows) ? imported.rows : []);
+            else if (chatKey) await st.create(chatKey, carry && Array.isArray(imported.rows) ? imported.rows : []);
             kernel.guard();
-            state.session = { sessionId: uuid(), lifeId, contactId, chatKey, returnKey, draft, ...setup, at: clock.now(), start: null, ...(phoneOnly && { phoneOnly }) };
+            state.session = { sessionId: uuid(), lifeId, contactId, chatKey, returnKey, draft, ...setup, at: clock.now(), start: null };
             persist();
             pause();
             await scheduler.drain?.();
@@ -125,7 +122,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
                 target.meets[state.session.sessionId] = { id: state.session.sessionId, contactId, ...setup, segments: [] };
                 if (!chatKey) return;
                 (target.dedicatedChats ??= {})[contactId] = chatKey;
-                if (target.importedChats?.[contactId]?.avatar === avatar) delete target.importedChats[contactId];
+                if (carry) delete target.importedChats[contactId];
             });
             return { sessionId: state.session.sessionId, chatKey, returnKey };
         } catch (error) {
@@ -165,8 +162,6 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             const life = settings.lives?.[lifeId];
             if (!Object.hasOwn(life?.meets ?? {}, sessionId)) throw lifeMeetError('MEET_MISSING', '找不到这次见面');
             if (kind !== undefined && !['stage', 'novel'].includes(kind)) throw lifeMeetError('INVALID_ACTION', '未知写法');
-            if (kind === 'novel' && !canNovel() && (life.phoneOnly || life.source?.phoneOnly || life.chat.phoneOnly)) throw lifeMeetError('PHONE_ONLY', '这段人生仅使用手机设定');
-            if (kind === 'novel' && !canNovel() && state.session?.sessionId === sessionId && !state.session.chatKey) throw lifeMeetError('CARD_MISSING', '联系人没有可用角色卡');
             Object.assign(life.meets[sessionId], patch);
         });
         if (state.session?.sessionId === sessionId && state.session.lifeId === lifeId) {

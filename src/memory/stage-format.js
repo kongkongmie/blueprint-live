@@ -1,6 +1,7 @@
 import { tokenize } from './output-protocol.js';
 // 对戏正文 ↔ 结构化段落（纯函数，样稿见 设计存档/20261222_见面页/stage-parse.js）。
-//   *时间｜地点*   > 环境   【名字】[n]   （动作）台词   *心声*
+//   *时间｜地点*   > 环境   【名字】   （动作）台词   *心声*
+// 谁是谁只认名字；模型照老习惯在名字后面标了 [1] 就去掉。
 // 只认标记不挑剔：半角全角都收，漏写右括号按到行尾算，认不出的行当环境描写，绝不丢字。
 // 返回的都是纯文字，界面自行转义，不执行其中的 HTML。
 //
@@ -104,21 +105,20 @@ function classify(line, { self, names = [] }) {
     const name = NAME.exec(line);
     if (name && (!self || SELF_NAMES.includes(name[1].trim()) || names.includes(name[1].trim()))) {
         const { beats, bare } = scan(line.slice(name[0].length));
-        const head = `【${name[1].trim()}】${name[2] ? `[${name[2].normalize('NFKC')}]` : ''}`;
-        return { type: 'turn', name: name[1].trim(), no: name[2]?.normalize('NFKC') ?? '', beats, bare: self ? bare : head + bare };
+        return { type: 'turn', name: name[1].trim(), beats, bare: self ? bare : `【${name[1].trim()}】${bare}` };
     }
     return { type: 'line', ...scan(line) };
 }
 
 /**
- * 解析成 [{kind:'scene',time,place} | {kind:'env',text} | {kind:'turn',name,no,beats:[{kind:'say'|'act'|'think',text}]}]。
+ * 解析成 [{kind:'scene',time,place} | {kind:'env',text} | {kind:'turn',name,beats:[{kind:'say'|'act'|'think',text}]}]。
  * speaker：没写名字却带动作或心声的行归给谁；self：用户自己写的那一楼。
  */
 export function parseStage(text, { speaker = '', self = false, names = [] } = {}) {
     const out = [];
     let who = null;
-    const turn = (name, no) => { who = { kind: 'turn', name, no, beats: [] }; out.push(who); };
-    if (self) turn('你', '0');
+    const turn = name => { who = { kind: 'turn', name, beats: [] }; out.push(who); };
+    if (self) turn('你');
     for (const line of fold(text, self)) {
         const row = classify(line, { self, names });
         if (row.type === 'scene') {
@@ -127,15 +127,15 @@ export function parseStage(text, { speaker = '', self = false, names = [] } = {}
         } else if (row.type === 'env') {
             if (row.text) out.push({ kind: 'env', text: row.text });
             if (row.thinks.length) {
-                if (!who) turn(speaker, '');
+                if (!who) turn(speaker);
                 who.beats.push(...row.thinks);
             }
         } else if (row.type === 'turn') {
-            if (!self) turn(row.name, row.no);
+            if (!self) turn(row.name);
             who.beats.push(...row.beats);
         } else {
             if (!who && !row.beats.some(b => b.kind === 'think' || speaker && b.kind === 'act')) { if (row.bare) out.push({ kind: 'env', text: row.bare }); continue; }
-            if (!who) turn(speaker, '');
+            if (!who) turn(speaker);
             who.beats.push(...row.beats);
         }
     }
@@ -240,15 +240,13 @@ function withoutThinking(text, speaker) {
     return at < 0 ? '' : lines.slice(at).join('\n');
 }
 
-/** 模型回复 → { raw, mes, capsule }。替用户演的部分从那里截断；没有可用正文时 mes 为空。 */
-export function splitStageReply(text, { speaker = '', selfNames = [], fallbackSummary = true } = {}) {
-    let capsule = '';
+/** 模型回复 → { raw, mes }。替用户演的部分从那里截断；没有可用正文时 mes 为空。对戏不写摘要，多写的那行丢掉。 */
+export function splitStageReply(text, { speaker = '', selfNames = [] } = {}) {
     const lines = [];
     for (const { keyword, body } of tokenize(withoutThinking(text, speaker).replace(BLOCKS, ''), 'stage')) {
-        if (keyword === '摘要') capsule = body;
-        else if (!keyword && body) {
+        if (!keyword && body) {
             const named = /^([\p{L}\p{N}·]{1,24})\s*[:：]\s*(.+)$/u.exec(body);
-            lines.push(named ? '【' + named[1] + '】' + named[2] : body);
+            lines.push(named ? '【' + named[1] + '】' + named[2] : body.replace(NAME, (_, name) => `【${name.trim()}】`));
         }
     }
     const mine = new Set(['你', '用户', ...selfNames].filter(name => name && name !== speaker));
@@ -264,12 +262,5 @@ export function splitStageReply(text, { speaker = '', selfNames = [], fallbackSu
         }
         return [line];
     });
-    const value = stageText(canonical.join('\n'));
-    capsule = scan(capsule.replace(TAGGED, '')).bare;
-    if (!capsule && fallbackSummary) {
-        // 模型漏写摘要时就地取第一句看得见的内容。
-        const first = parseStage(value.mes, { speaker }).map(item => item.text ?? item.beats?.[0]?.text).find(Boolean) ?? '';
-        capsule = first.length > 40 ? first.slice(0, 40) + '…' : first;
-    }
-    return { ...value, capsule };
+    return stageText(canonical.join('\n'));
 }

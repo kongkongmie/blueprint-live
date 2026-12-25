@@ -1,5 +1,6 @@
 import { newId } from './uuid.js';
 import { lifeMeetError, sameChat } from './life-meet.js';
+import { hashText } from '../memory/context-reader.js';
 
 const WORN = 'blueprint-live-worn';
 const NO_POSITION = 9; // 酒馆「人设不发送」
@@ -32,31 +33,41 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
         Object.assign(power, { persona_description: persona, persona_description_position: position });
     }
 
-    async function saveCard({ draftId, marker, card }) {
-        const fileName = 'Live-' + draftId;
-        const avatar = fileName + '.png';
-        const post = (action, body) => win.fetch('/api/characters/' + action, {
-            method: 'POST', headers: context().getRequestHeaders(), body: JSON.stringify(body),
-        });
-        // 用草稿编号定位文件，显示名可以与已有角色同名。
-        const existing = await post('get', { avatar_url: avatar });
-        if (existing.ok) {
-            const saved = await existing.json();
-            if (saved.data?.creator_notes !== marker) throw lifeMeetError('CARD_EXISTS', '角色卡文件已存在');
-        } else {
-            if (existing.status !== 404) throw lifeMeetError('SAVE_FAILED', '无法确认角色卡文件状态');
-            const response = await post('create', {
-                file_name: fileName, ch_name: card.name, description: card.description, personality: card.personality,
-                scenario: card.scenario, first_mes: card.firstMessage, creator_notes: marker,
-            });
-            if (!response.ok || await response.text() !== avatar) throw lifeMeetError('SAVE_FAILED', '酒馆未确认存卡，请用同一草稿重试');
-        }
+    // 建卡和更新：备注第二行记着是谁的卡、上次写进去的内容指纹，靠它认卡，也靠它看出用户有没有手改过。
+    const LABEL = 'Live 角色｜蓝图小手机自动建的，见面写正文用';
+    const stamp = card => hashText(card.name + '\n' + card.description, Infinity);
+    const notes = (marker, card) => `${LABEL}\n${marker}#${stamp(card)}`;
+    const post = (action, body) => win.fetch('/api/characters/' + action, {
+        method: 'POST', headers: context().getRequestHeaders(), body: JSON.stringify(body),
+    });
+    async function syncCard({ avatar, marker, card }) {
+        const note = context().characters.find(item => item.avatar === avatar)?.data?.creator_notes ?? '';
+        if (!note.includes(marker + '#') || note.endsWith('#' + stamp(card))) return;
+        const response = await post('get', { avatar_url: avatar });
+        if (!response.ok) return;
+        const { name, description, data } = await response.json();
+        if (!data?.creator_notes?.endsWith('#' + stamp({ name, description }))) return; // 在酒馆里改过
+        const text = notes(marker, card);
+        const merged = await post('merge-attributes', { avatar, ...card, creatorcomment: text, data: { ...card, creator_notes: text } });
+        if (!merged.ok) throw lifeMeetError('SAVE_FAILED', '角色卡没更新成');
+        await context().getCharacters();
+    }
+    async function saveCard({ marker, card }) {
+        // 上次建到一半断线：卡可能已经在了，接着用那张。
+        await context().getCharacters();
+        const made = context().characters.find(item => item.data?.creator_notes?.includes(marker + '#'))?.avatar;
+        if (made) { await syncCard({ avatar: made, marker, card }); return made; }
+        const fileName = 'Live-' + newId(win.crypto);
+        const response = await post('create', { file_name: fileName, ch_name: card.name, description: card.description,
+            creator: '蓝图 Live', creator_notes: notes(marker, card), tags: 'Live 角色' });
+        const avatar = response.ok ? await response.text() : '';
+        if (avatar !== fileName + '.png') throw lifeMeetError('SAVE_FAILED', '酒馆未确认存卡');
         await context().getCharacters();
         return avatar;
     }
 
     return {
-        saveCard,
+        saveCard, syncCard,
         waitForNativeSave,
         delaySave: ms => new Promise(resolve => win.setTimeout(resolve, ms)),
         async readSaved(key, check) {
