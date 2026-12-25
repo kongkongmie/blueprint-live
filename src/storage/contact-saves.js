@@ -58,6 +58,7 @@ export function removeContact(p, id) {
     delete p.chatBranches?.[id];
     p.arrivals = (p.arrivals ?? []).filter(item => item.contactId !== id);
     delete p.diary?.[id];
+    if (Array.isArray(p.hearts)) p.hearts = p.hearts.filter(item => item.contactId !== id);
     if (p.mail) {
         p.mail.letters = p.mail.letters.filter(letter => letter.contactId !== id);
         for (const key of ['drafts', 'trips', 'past', 'wrote']) delete p.mail[key][id];

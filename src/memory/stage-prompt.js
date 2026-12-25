@@ -1,4 +1,4 @@
-// 和一位联系人的专门场景：对戏、长文、打电话、一起待着、回信、出门、交换日记。各有一份词条顺序，资料来源和私聊同一套。
+// 和一位联系人的专门场景：对戏、长文、打电话、一起待着、回信、出门、交换日记、心声卡片。各有一份词条顺序，资料来源和私聊同一套。
 // 调用方只交剥过心声的内容，这里不碰原文。
 import { callLines } from './call-format.js';
 import { matchLocalCardBook } from './card-book.js';
@@ -18,19 +18,20 @@ const NOVEL_CHARS = 300;
 const CALL_LINES = 120;
 const STAY_LINES = { 15: 10, 25: 14, 45: 18, 60: 21 };
 const STAY_SHARE = { less: 0.6, normal: 0.8 };
-const WHEN = { letter: '收到信、写回信的这天：', trip: '出门的时候：', diary: 'TA 写日记的这会儿：', call: '现在：', stay: '现在：', stage: '见面开始时：', novel: '见面开始时：' };
-const PAST = { letter: 'pastLetters', trip: 'pastTrips', diary: 'pastDiary' };
-const VOICE = { call: 'life_call_voice', stay: 'life_stay_voice', letter: 'mail_voice', trip: 'mail_voice', diary: 'mail_voice' };
+const WHEN = { letter: '收到信、写回信的这天：', trip: '出门的时候：', diary: 'TA 写日记的这会儿：', heart: '现在：', call: '现在：', stay: '现在：', stage: '见面开始时：', novel: '见面开始时：' };
+const PAST = { letter: 'pastLetters', trip: 'pastTrips', diary: 'pastDiary', heart: 'pastHeart' };
+const VOICE = { call: 'life_call_voice', stay: 'life_stay_voice', letter: 'mail_voice', trip: 'mail_voice', diary: 'mail_voice', heart: 'heart_voice' };
 const clip = (text, max) => text.length > max ? '…' + text.slice(-max) : text;
 
 /**
  * rounds：[{ kind:'novel'|'stage', user, reply, capsule }]，本次见面从早到晚。input：用户这一段。
  * 打电话时 rounds 是逐句的 { who, text }，input 是 dial / answer / say / listen。
+ * 心声卡片可带 story（正文进展）和 whenText（剧情时间）。
  * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。写信、出门、日记时 mail = { past:[行], vars }。
  * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，人设保留。
  */
 export function buildStageMessages({ settings, chatState, contactId, rounds = [], input, clockInfo, now, offsetMinutes,
-    userLabel, tavernPersona, storyOpening, place, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null }) {
+    userLabel, tavernPersona, storyOpening, place, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null, story = null, whenText = '' }) {
     const budget = given > 0 ? given : settings.rules?.sendBudget ?? 0;
     const visible = selectVisibleContext(chatState, { kind: 'dm', contactId });
     const contact = visible.contacts[contactId];
@@ -73,6 +74,8 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         c_knows_u: wrap('c_knows_u', knownText(thread)),
         notebook_recall: tpl => limits.notes > 0 && notes.length && tpl('notebook_recall', { content: noteLines(notes.slice(0, limits.notes)) }),
         story_opening: () => storyOpening,
+        mega_summary: () => labeled(settings, 'megaSummary', story?.megaTail),
+        story_recent: () => list(promptLabel(settings, 'storyRecent'), (story?.recent ?? []).slice(0, 6).reverse().map(({ fm }) => [fm.time, fm.plot || fm.scene].filter(Boolean).join('｜'))),
         past: () => mail.past?.length && [promptLabel(settings, PAST[mode]), ...mail.past].filter(Boolean).join('\n'),
         recent_phone: () => !line && !mailing
             ? list(promptLabel(settings, 'recentPhone'), last(recentPhone, limits.phone).filter(m => m.text || m.kind === 'mail')
@@ -82,12 +85,13 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
                 ...last(recentPhone, limits.phone).map(m => messageLine(m, charName, userLabel))]),
         chronicles: () => list(promptLabel(settings, 'chronicles'), last(visible.chronicles, limits.summaries).map(c => c.text).filter(Boolean)),
         now: () => labeled(settings, 'now', [clockInfo && `${WHEN[mode]}${[clockInfo.displayDate, clockInfo.weekday + clockInfo.period, clockInfo.clock].filter(Boolean).join(' ')}`,
+            whenText && WHEN[mode] + whenText,
             (line || chatState.away?.[contactId]) && mode !== 'letter' && contact.doing && labeled(settings, 'doing', contact.doing),
             line && contact.presence === 'asleep' && 'TA 这个钟点多半睡着了。',
             place && labeled(settings, 'place', place), sky && labeled(settings, 'weather', sky)].filter(Boolean).join('\n'), '\n'),
         transcript,
         task: tpl => tpl(describeBlock({ id: 'task' }, mode).template, { length: '约 ' + length + ' 字', ...mail.vars, ...(stay && stayVars(tpl)),
-            amount: novel ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
+            amount: novel || mode === 'heart' ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
         input: () => [promptLabel(settings, 'signalOpen'), signal(), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n'),
     };
     const mine = `【${userLabel}】${novel ? '' : '[0]'}\n`;
@@ -103,6 +107,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
     function signal() {
         if (call) return cues[input] ?? callLines(last(rounds, spoken), names).join('\n');
         if (stay) return `（${userLabel}把手机立好，连上了线。接下来 ${stay.minutes} 分钟：${STAY_KINDS[stay.what]}${stay.goal ? `，想弄完「${stay.goal}」` : ''}）`;
+        if (mode === 'heart') return `（${userLabel}不在旁边，${charName}一个人想着。）`;
         return mailing ? input : mine + input;
     }
 

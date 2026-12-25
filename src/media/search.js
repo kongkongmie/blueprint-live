@@ -210,6 +210,14 @@ export function createSearchService({ host, kernel, store, getSettings, clock, o
         return picked;
     }
 
+    /** 主屏每日一读：沾喜好的排前面，其余随机凑满 max 条。没同意联网就是空的。 */
+    async function headlines(max, { text, persona, signal } = {}) {
+        if (!gateOpen()) return [];
+        const first = await candidatesFor({ text, persona, signal });
+        const rest = pool().filter(item => !first.some(hit => hit.url === item.url)).map(item => [random(), item]).sort((a, b) => a[0] - b[0]).map(([, item]) => item);
+        return [...first, ...rest].slice(0, max).map((item, i) => ({ ...item, ref: `F${i + 1}` }));
+    }
+
     /** 分享出去后 7 天内不再推同一条。 */
     async function markShared(url) {
         const now = clock.now();
@@ -220,5 +228,5 @@ export function createSearchService({ host, kernel, store, getSettings, clock, o
         });
     }
 
-    return { status, sources, refreshDue, pool, pickCandidates, candidatesFor, markShared };
+    return { status, sources, refreshDue, pool, pickCandidates, candidatesFor, headlines, markShared };
 }

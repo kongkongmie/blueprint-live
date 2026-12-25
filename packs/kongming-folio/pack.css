@@ -1107,13 +1107,6 @@
   gap: 6px;
   margin-top: 7px;
 }
-#bp-live-root .lv-sw,
-#bp-live-root .lv-sw i {
-  width: 34px;
-  height: 13px;
-  border-radius: var(--lv-r-pill);
-  background: linear-gradient(115deg, var(--lv-chip) 58%, var(--lv-chip2) 58%);
-}
 #bp-live-root .lv-subopts {
   margin: 6px 0 0;
 }

@@ -63,6 +63,7 @@ import { createStay } from './stay.js';
 import { createDiary } from './diary.js';
 import { createDraw } from './draw.js';
 import { createMorning } from './morning.js';
+import { createDaily } from './daily/index.js';
 import { createLifeStage } from './life-stage.js';
 import { createStoryStart } from './life-story-start.js';
 import { createLifeCard } from './life-card.js';
@@ -73,11 +74,11 @@ import { createUsage } from './usage.js';
 import { createRoundsApi } from './api-rounds.js';
 import { createPrivacyLock } from './privacy-lock.js';
 
-export const EVENTS = ['ready', 'feats:did', 'feats:changed', 'feats:news', 'brain:changed', 'brain:knowledge', 'enabled:changed', 'chat:switched', 'message:queued', 'message:added', 'message:updated', 'message:typing', 'call:changed', 'call:incoming', 'draw:changed', 'arrival:landed', 'mail:changed', 'stay:changed', 'diary:changed', 'morning:changed',
+export const EVENTS = ['ready', 'feats:did', 'feats:changed', 'feats:news', 'brain:changed', 'brain:knowledge', 'enabled:changed', 'chat:switched', 'message:queued', 'message:added', 'message:updated', 'message:typing', 'call:changed', 'call:incoming', 'draw:changed', 'arrival:landed', 'mail:changed', 'stay:changed', 'diary:changed', 'morning:changed', 'daily:changed',
     'turn:debouncing', 'turn:status', 'agreement:changed', 'chronicle:changed', 'contact:changed', 'meet:requesting', 'meet:started', 'meet:ended', 'meet:failed', 'transport:progress', 'storage:error', 'storage:saved', 'theme:changed', 'pack:changed', 'story:guard',
     'realtime:tick', 'world:changed', 'weather:changed', 'prompt:changed', 'summary:created', 'draft:changed', 'stickers:changed', 'story-import:changed', 'archive:created', 'profile-deck:changed', 'peek:changed', 'privacy-lock:changed', 'floor:changed', 'context:changed', 'lives:changed', 'save:notice', 'lifeMeet:started', 'lifeMeet:text', 'lifeMeet:committed', 'lifeMeet:stopped', 'lifeMeet:failed', 'lifeMeet:recovered', 'lifeStory:clean'];
 
-export function createLive({ host, version = '', clock = createRealClock(), logger: baseLogger = console, maxTokens, budgetTokens = null, fetchImpl = null, offsetMinutes, peekRandom, drawOptions, updates = null, crypto = host?.window?.crypto ?? globalThis.crypto } = {}) {
+export function createLive({ host, version = '', clock = createRealClock(), logger: baseLogger = console, maxTokens, budgetTokens = null, fetchImpl = null, offsetMinutes, peekRandom, dailyRandom, drawOptions, updates = null, crypto = host?.window?.crypto ?? globalThis.crypto } = {}) {
     const { rows: errors, logger } = rememberErrors(baseLogger, () => clock.now());
     const kernel = createKernel({ clock, logger });
     const bus = kernel.bus;
@@ -204,6 +205,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     const feats = ctx.feats = createFeats(ctx);
     ctx.brain = createBrain(ctx);
     const morning = ctx.morning = createMorning(ctx);
+    const daily = ctx.daily = createDaily({ ...ctx, isStoryChat }, { random: dailyRandom });
     bus.on('brain:changed', ({ restored }) => { if (restored) ctx.brain.arm(); });
     const cadence = createCadenceModule(ctx);
     ctx.cadence = cadence;
@@ -236,6 +238,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     kernel.registerModule(cadence);
     kernel.registerModule(ctx.brain.module);
     kernel.registerModule(morning.module);
+    kernel.registerModule(daily.module);
     kernel.registerModule(retractions.module);
     kernel.registerModule(storyGuard);
     kernel.registerModule(scheduler);
@@ -456,6 +459,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         diary: diary.api,
         draw: draw.api,
         morning: morning.api,
+        daily: daily.api,
         chatEdit: createChatEdit(ctx).api,
         groups: createLifeGroups(ctx).api,
         usage: usage.api,

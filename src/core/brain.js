@@ -180,7 +180,7 @@ export function createBrain(ctx) {
         }
         return { supported, ready: wallMemo.value.floors > 0, ...wallMemo.value, storyUser: supported ? realName(host.getUserName?.()) : '' };
     }
-    /** 主脑是谁：认人、你们的关系、人格。聊天和早晨一页共用。 */
+    /** 主脑是谁：认人、你们的关系、人格。聊天、早晨一页和每日一读共用。 */
     function self() {
         const profile = get(), thread = scope.getPhoneState().threads[BRAIN], account = ctx.account.get(), content = knownText(thread);
         const storyUser = ctx.host.capabilities?.floor === false ? '' : realName(ctx.host.getUserName?.());
@@ -194,6 +194,12 @@ export function createBrain(ctx) {
             brain_custom: tpl => (profile.personality || profile.voice) && tpl('brain_custom', { personality: profile.personality, voice: profile.voice }),
         };
     }
+    /** 各段人生的近况，一段一行；没打开「看各段人生的近况」就是空的。 */
+    const archives = () => !get().archives ? [] : Object.values(getSettings().lives ?? {}).sort((a, b) => b.createdAt - a.createdAt).slice(0, 6).map(life => {
+        const names = Object.values(life.phone.contacts).map(c => c.name).join('、');
+        const latest = Object.values(life.phone.threads).flatMap(t => t.softSummaries ?? []).sort((a, b) => b.createdAt - a.createdAt)[0];
+        return [life.name, names, latest?.diaryText].filter(Boolean).join('｜').slice(0, 120);
+    });
     async function request(turn) {
         const settings = getSettings(), phone = scope.getPhoneState(), profile = get();
         const contact = phone.contacts[BRAIN], thread = phone.threads[BRAIN];
@@ -209,31 +215,27 @@ export function createBrain(ctx) {
         const query = signal.filter(msg => msg.from === 'me').map(msg => msg.text).filter(Boolean).join('\n');
         const hits = knowledge.search(query);
         const notes = rankNotes(thread.notebook, recentQuery(thread, turn.userMsgIds), undefined, { now, options: settings.notebook });
-        const archives = profile.archives ? Object.values(settings.lives ?? {}).sort((a, b) => b.createdAt - a.createdAt).slice(0, 6)
-            .map(life => {
-                const names = Object.values(life.phone.contacts).map(c => c.name).join('、');
-                const latest = Object.values(life.phone.threads).flatMap(t => t.softSummaries ?? []).sort((a, b) => b.createdAt - a.createdAt)[0];
-                return [life.name, names, latest?.diaryText].filter(Boolean).join('｜').slice(0, 120);
-            }) : [];
+        const lives = archives();
         const diary = thread.softSummaries?.slice(-5).map(sum => sum.diaryText).filter(Boolean).join('\n');
         const recent = hot.filter(msg => !ids.has(msg.id)).slice(-(settings.rules.phoneHistoryLimit ?? 50));
         const known = stickers.sample(contact).join('、');
         const gap = recent.length ? `距上次聊天约 ${Math.max(0, Math.floor((now - (recent.at(-1)?.createdAt ?? now)) / 60000))} 分钟` : '';
         // 故事里的 {{user}} / {{char}} 是角色，先换好，免得被当成手机这头的本人和主脑。
         const inStory = text => fillNames(text, { charName: wall.title, userName: storyUser });
-        const told = ctx.morning?.told(), won = profile.feats ? ctx.feats.untold() : [];
+        const told = ctx.morning?.told(), posted = ctx.daily?.told(), won = profile.feats ? ctx.feats.untold() : [];
         turn.featIds = won.map(feat => feat.id);
         const built = assembleRequest(settings, BRAIN, {
             ...self(),
             identity: tpl => tpl('brain_identity'),
             soft_summaries: () => labeled(settings, 'softSummaries', diary, '\n'),
             notebook_recall: tpl => notes.length && tpl('notebook_recall', { content: noteLines(notes) }),
-            brain_archives: tpl => archives.length && tpl('brain_archives', { lives: archives.join('\n') }),
+            brain_archives: tpl => lives.length && tpl('brain_archives', { lives: lives.join('\n') }),
             brain_story: tpl => wall?.ready && tpl('brain_story', { storyName: wall.title || '未命名', floors: wall.floors, storyUser: storyUser || '用户',
                 storyPersona: inStory(ctx.host.getUserPersona?.()).trim() || '（没写）', storyCard: inStory(wall.card) || '（没写）',
                 storyText: inStory([wall.summary && `前情总结：\n${wall.summary}`, wall.text].filter(Boolean).join('\n\n')) }),
             brain_feats: tpl => won.length && tpl('brain_feats', { items: won.map(feat => `「${feat.name}」：${feat.how}`).join('\n') }),
             morning_told: tpl => told && tpl('morning_told', { content: told }),
+            daily_told: tpl => posted && tpl('daily_told', { content: posted }),
             brain_knowledge: tpl => hits.length && tpl('brain_knowledge', { version: knowledge.status().version,
                 items: hits.map(entry => `${entry.title}\n${entry.text}`).join('\n\n') }),
             now: tpl => tpl('brain_now', { ...zone, weather: '', gap }),
@@ -300,7 +302,7 @@ export function createBrain(ctx) {
         });
         arm();
     }
-    return { api, request, accept, agreement, arm, self,
+    return { api, request, accept, agreement, arm, self, archives,
         ensure: async () => { if (!scope.getPhoneState()) await store.mutateSettings(ensure); await ctx.account.ensure(); },
         parse(raw, options, turn) {
             const { now, zone } = turn.brainClock;

@@ -84,11 +84,20 @@ export const APPEARANCE_DEFAULTS = Object.freeze({
 });
 export const APPEARANCE_OPTIONS = Object.freeze({
     mode: ['follow', 'day', 'night'], theme: ['blueprint', 'fern', 'plum', 'custom'], blueprint: ['empty', 'tide'],
-    bubble: ['soft', 'line', 'solid'], font: ['A', 'B', 'C', 'D', 'E'], text: ['s', 'm', 'l', 'xl'], dynamicSky: [true, false], onlineAssets: [true, false], icons: ['tile', 'line'],
+    bubble: ['soft', 'line', 'solid'], font: ['A', 'B', 'C', 'D'], text: ['s', 'm', 'l', 'xl'], dynamicSky: [true, false], onlineAssets: [true, false], icons: ['tile', 'line'],
 });
 
 /** 用户自己导入的字体，只认存进本机用户文件夹的那种。 */
 export const FONT_FILE = /^\/user\/files\/bp-live-font-[a-z0-9-]+\.(?:ttf|otf|woff2?)$/;
+
+/** 用户自己填的网络字体：只收不带账号的 https。 */
+function cleanFontLink(raw) {
+    try {
+        const url = new URL(raw.url);
+        if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 1000) return null;
+        return { url: url.href, name: String(raw.name || '网络字体').slice(0, 60) };
+    } catch { return null; }
+}
 
 /** 外观偏好校验：未知值回默认；自定义色只收 #rrggbb。 */
 export function validAppearance(raw) {
@@ -97,7 +106,11 @@ export function validAppearance(raw) {
     for (const [k, allowed] of Object.entries(APPEARANCE_OPTIONS)) if (allowed.includes(raw?.[k])) v[k] = raw[k];
     const own = raw?.fontFile;
     v.fontFile = FONT_FILE.test(own?.path) ? { path: own.path, name: String(own.name ?? '').slice(0, 60) } : null;
-    if (v.font === 'E' && !v.fontFile) v.font = 'A';
+    v.fontLink = cleanFontLink(raw?.fontLink);
+    // D 是自定义字体，来源三选一。0.3.27 以前 E 是导入的文件、D 是系统黑体，照原样接过来。
+    if (raw?.font === 'E') v.font = v.fontFile ? 'D' : 'A';
+    const from = raw?.font === 'E' ? 'file' : raw?.fontFrom;
+    v.fontFrom = from === 'file' && v.fontFile || from === 'link' && v.fontLink ? from : 'system';
     for (const m of ['day', 'night']) v.colors[m] = cleanSeeds(raw?.colors?.[m]);
     return v;
 }

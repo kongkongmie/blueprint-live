@@ -1,11 +1,11 @@
 import { diceUrl } from '../../src/apps/kit.js';
+import { webFont } from './web-font.js';
 export const RAW = 'https://raw.githubusercontent.com/kongkongmie/theme-assets/main/blueprint/live/';
 export const fonts = [
     { id: 'A', name: '思源宋体 ExtraLight', dir: 'folio-el', family: 'LiveFolioEL' },
     { id: 'B', name: '思源宋体 Light', dir: 'folio-light', family: 'LiveFolioLight' },
     { id: 'C', name: '朱雀仿宋', dir: 'folio-fang', family: 'LiveFolioFang' },
-    { id: 'D', name: '系统自带黑体' },
-    { id: 'E', name: '导入的字体' },
+    { id: 'D', name: '自定义字体' },
 ];
 const prints = ['ridge', 'cat', 'sprig', 'book', 'lute', 'crane', 'lamp', 'fish'];
 const scenes = ['ferry', 'cape', 'islet', 'sails'];
@@ -21,11 +21,12 @@ export function materialUrl(key, online) {
     const folder = prints.includes(key) ? 'portraits' : scenes.includes(key) ? 'landscapes' : '';
     return folder ? `${RAW}${folder}/${key}.webp` : '';
 }
-// D：装了 vivo Sans 就用它，没有就用这台设备自带的黑体，不下载，所以关了在线素材也能用。
+// D：上传的文件、网络字体或系统黑体。系统黑体里装了 vivo Sans 就先用它。只有网络字体要联网。
 export function fontPlan(prefs, enabled, local = false) {
     const online = enabled && prefs.onlineAssets !== false;
     const id = prefs.font;
-    if (id === 'E' && prefs.fontFile) return { online, family: 'LiveOwn', own: prefs.fontFile.path };
+    if (id === 'D' && prefs.fontFrom === 'file' && prefs.fontFile) return { online, family: 'LiveOwn', own: prefs.fontFile.path };
+    if (id === 'D' && prefs.fontFrom === 'link' && prefs.fontLink) return online ? { online, family: 'LiveOwn', link: prefs.fontLink.url } : { online, family: 'sans' };
     if (id === 'D') return { online, family: local ? 'LiveVivoLocal' : 'sans' };
     if (!online) return { online, family: 'system' };
     const face = fonts.find(f => f.dir && f.id === id) || fonts[0];
@@ -50,7 +51,7 @@ async function loadFont(root, state, prefs, enabled) {
     let plan = fontPlan(prefs, enabled);
     const doc = root.ownerDocument;
     const current = () => sessions.get(root) === state && doc === root.ownerDocument;
-    if (prefs.font === 'D') {
+    if (prefs.font === 'D' && !plan.own && !plan.link) {
         let local = false;
         try { await new doc.defaultView.FontFace('LiveVivoLocal', vivo).load(); local = true; } catch { /* 未安装或浏览器不开放本机字体 */ }
         if (!current()) return;
@@ -58,10 +59,15 @@ async function loadFont(root, state, prefs, enabled) {
     }
     root.dataset.typeface = plan.family;
     if (plan.family === 'LiveVivoLocal') state.style.textContent = `@font-face{font-family:LiveVivoLocal;src:${vivo};font-display:swap}`;
-    if (plan.own) {
-        state.style.textContent = `@font-face{font-family:LiveOwn;src:url("${plan.own}");font-weight:100 900;font-display:swap}`;
+    if (plan.own || plan.link) {
         let ok = false;
-        try { ok = (await doc.fonts.load('16px LiveOwn', '字')).length > 0; } catch { /* 文件没了或坏了 */ }
+        try {
+            const css = plan.own ? `@font-face{font-family:LiveOwn;src:url("${plan.own}");font-weight:100 900;font-display:swap}`
+                : (await webFont(plan.link, { signal: state.abort.signal })).css;
+            if (!current()) return;
+            state.style.textContent = css;
+            ok = (await doc.fonts.load('16px LiveOwn', '字a')).length > 0;
+        } catch { /* 文件没了、坏了或网址连不上 */ }
         if (!ok && current()) root.dataset.typeface = 'sans';
         return;
     }
@@ -90,7 +96,7 @@ export function applyAppearance(root, prefs, enabled, api) {
     const doc = root.ownerDocument;
     if (!doc?.defaultView) return;
     const online = enabled && prefs.onlineAssets !== false && doc.defaultView.navigator.onLine !== false;
-    const key = `${online}:${prefs.font}:${prefs.fontFile?.path ?? ''}`;
+    const key = [online, prefs.font, prefs.fontFrom, prefs.fontFile?.path, prefs.fontLink?.url].join('|');
     const old = sessions.get(root);
     if (old?.key === key && old.doc === doc) return;
     releaseMaterials(root);

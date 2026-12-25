@@ -39,10 +39,14 @@ export default {
     pastLetters: '【两人往来的信】',
     pastTrips: '【TA 去过的地方】',
     pastDiary: '【本子的前几页】',
+    pastHeart: '【前几次心里想过的（换一件事）】',
     beforeStay: '【开始之前，手机上最近聊的】',
     staying: '两人正隔着手机连线待在一起，各做各的（{{what}}）',
     signalOpen: '<最新信号>',
     signalClose: '</最新信号>',
+    // 下面两条跟着正文走，发给写正文的模型
+    storyPhone: '【同层手机原文】（与楼层 phone 简记重叠时，是同一件事。消息的知情范围以会话为准。）',
+    storyNews: '【手机近况】',
     coWorld: '和<user>在同一个时间里',
     parallel: '和<user>隔着次元，只有手机相通',
     // 篇幅三档：填进任务第一段的 {{amount}}。设置里选哪档就用哪句，默认「多」。

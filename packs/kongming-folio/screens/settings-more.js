@@ -23,7 +23,8 @@ export function moreSettings(env) {
         || '<p class="lv-note">还没有纪念日。</p>';
     return {
         pages: {
-            me: { title: '我和这部手机', note: '名字、锁屏密码、编号和成就', html: () => identityRow(data.getIdentity()) + accountRow(data) + featRow(data) + privacyCard(data.privacyLock, local) + (ui.displaySettings?.() ?? '') },
+            lock: { title: '锁屏密码', html: () => privacyCard(data.privacyLock, local) },
+            me: { title: '我和这部手机', note: '名字、编号和成就', html: () => identityRow(data.getIdentity()) + accountRow(data) + featRow(data) + (ui.displaySettings?.() ?? '') },
             time: { title: '时间、地点和纪念日', note: 'TA 过哪种时间，你住在哪', html: () => `<label class="lv-field">时间怎么走<select name="worldMode" data-setting>${modes.some(([key]) => key === v.worldMode) ? '' : `<option value="" selected disabled>${v.worldMode === 'mixed' ? '每个人不一样' : '请选择'}</option>`}${modes.map(([key, [name]]) => `<option value="${key}" ${v.worldMode === key ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
                 <p class="lv-note">${v.worldMode === 'mixed' ? '这里一改，这段人生里的每个人都会跟着变。单独改一位，去 TA 的资料。' : MODES[v.worldMode]?.[1] ?? ''}</p>`
                 + (local || v.life ? '' : go('wizard', '再走一遍开机向导', 'lv-link'))

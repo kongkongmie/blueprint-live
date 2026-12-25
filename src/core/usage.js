@@ -7,7 +7,7 @@ export const USAGE_GROUPS = { chat: '聊天回信', meet: '见面和通话', soc
 const GROUP = {
     'live-chat': 'chat', 'life-stage': 'meet', 'life-novel': 'meet', 'life-call': 'meet', 'life-stay': 'meet',
     feed: 'social', peek: 'social', 'life-mail': 'social', 'life-diary': 'social', 'life-card': 'social',
-    'live-bg': 'background', 'live-morning': 'background', 'live-clean': 'setup', 'live-draw': 'setup',
+    'live-bg': 'background', 'live-morning': 'background', 'live-daily': 'background', 'live-clean': 'setup', 'live-draw': 'setup',
     vision: 'vision', 'vision-test': 'other', 'line-test': 'other', 'chat-vision-test': 'other',
 };
 const number = value => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0);

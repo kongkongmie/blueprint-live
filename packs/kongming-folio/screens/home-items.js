@@ -3,6 +3,7 @@ import { feedUnread } from '../../../src/apps/feed-view.js';
 import { weatherSourceLabel } from '../../../src/apps/weather-view.js';
 import { btn, esc, go, icon, portrait } from '../parts.js';
 import { SHORTCUTS } from '../home-pages.js';
+import { dailyCard } from './daily.js';
 
 const DAY = 86400000;
 const face = (data, id) => { const c = data.getContact(id); return c ? portrait(c, '', data.getContactAvatar?.(id) ?? '') : ''; };
@@ -50,6 +51,8 @@ const PAINT = {
     now({ data, first, status }) {
         return first && { html: go(`chat/${first.id}`, `${face(data, first.id)}<span><b>${esc(first.remark || first.name)}</b><small>${esc(first.doing || '去聊两句吧')}</small></span><em><i class="lv-dot"></i>${esc(status)}</em>`, 'lv-todayrow lv-todaylead', `和${first.name}聊天`) };
     },
+    read: env => dailyCard(env, 'read'),
+    heart: env => dailyCard(env, 'heart'),
     weather({ wx }, item) { const html = weatherBody(wx, item.size === '2x2'); return html && { html }; },
     calendar({ day }) { return day && { html: calendar(day) }; },
     days({ day, anniversary }, item) {

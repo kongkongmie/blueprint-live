@@ -448,7 +448,10 @@
 #bp-live-root .lv-recommend > b {display:block;margin-top:2px;font:500 calc(17px*var(--lv-fs))/1.5 var(--lv-font-title);}
 #bp-live-root .lv-recommend > p {margin:4px 0 12px;color:var(--lv-ink-muted);font-size:calc(13.5px*var(--lv-fs));line-height:1.7;text-wrap:pretty;}
 #bp-live-root .lv-recommend.lv-done {border-color:var(--lv-border-soft);background:var(--lv-clear);}
-#bp-live-root .lv-fontfile {grid-column:1/-1;}
+#bp-live-root .lv-sheet:has(.lv-ownfonts) h3 {margin:18px 0 8px;}
+#bp-live-root .lv-ownfonts {display:grid;gap:7px;margin:10px 0 4px;}
+#bp-live-root .lv-ownfonts button {display:flex;justify-content:space-between;gap:12px;min-height:42px;font-size:calc(13px*var(--lv-fs));text-align:left;}
+#bp-live-root .lv-ownfonts small {flex:none;color:var(--lv-ink-muted);}
 #bp-live-root .lv-fontfile input {display:none;}
 /* 点开红包、转账 */
 #bp-live-root .lv-payslip {padding:10px 0 18px;text-align:center;}

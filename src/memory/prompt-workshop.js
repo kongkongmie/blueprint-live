@@ -115,6 +115,8 @@ function fixture(view, contactId) {
 function sceneOf(id) {
     if (id.startsWith('brain_')) return 'brain';
     if (id.startsWith('morning_')) return id === 'morning_told' ? 'brain' : 'morning';
+    if (id.startsWith('daily_')) return id === 'daily_told' ? 'brain' : 'daily';
+    if (id.startsWith('heart_')) return 'heart';
     if (id.startsWith('life_call_')) return 'call';
     if (id.startsWith('life_stay_')) return 'stay';
     if (id.startsWith('mail_trip_')) return 'trip';
@@ -189,7 +191,7 @@ function sceneRequest(scene, f, settings, id) {
         story_alt_known: { handle: '晚安勿扰', real: contact.name }, story_alt_hidden: { handle: '晚安勿扰', real: contact.name } }[id];
     if (alone) return { messages: [{ role: 'system', content: fillNames(renderTemplate(resolvePrompt(id, settings).text, alone), names) }] };
     switch (scene) {
-    case 'brain': case 'morning': {
+    case 'brain': case 'morning': case 'daily': {
         const sample = key => tpl => tpl(key, { ...Object.fromEntries(resolvePrompt(key).variables.map(name => [name, variableLabels[name]])),
             amount: promptAmount(settings, 'chat'), knownStickers: '已知表情：探出头', clock: clockInfo.clock, date: clockInfo.displayDate,
             weekday: clockInfo.weekday, period: clockInfo.period, festival: '', weather: '', gap: '距上次聊天约 40 分钟', categories: '喜好、忌讳、日程',
@@ -205,9 +207,15 @@ function sceneRequest(scene, f, settings, id) {
             task: tpl => tpl('morning_task', { amount: promptAmount(settings, 'morning') }),
             input: tpl => tpl('morning_page', { clock: '07:40', content: '日子：2026-12-23 周三，冬至第二天\n天气：临江，小雨，5° 到 9°\n今天：和沈既白说好：车站见，19:00' }),
         }, { charName: '主脑', userName: userLabel });
+        if (scene === 'daily') return assembleRequest(settings, scene, {
+            ...self, identity: sample('daily_identity'), notebook_recall: tpl => tpl('notebook_recall', { content: '- 爱找旧书店' }), brain_archives: sample('brain_archives'),
+            past: tpl => tpl('daily_past', { content: '- 猫为什么踩奶' }), transcript: () => '【最近的聊天】\n主脑：今天归档到一本菜谱。', task: tpl => tpl('daily_task'),
+            input: tpl => tpl('daily_page', { date: '2026-12-23 周三', content: 'F1｜城南日报｜车站旁的旧书集市开了｜每周六上午，摊主多是退休教师。' }),
+        }, { charName: '主脑', userName: userLabel });
         return assembleRequest(settings, scene, {
             ...self, brain_story: sample('brain_story'), brain_feats: sample('brain_feats'), brain_wall: sample('brain_wall'),
             morning_told: tpl => tpl('morning_told', { content: '今天降温，围巾在柜子左边。' }),
+            daily_told: tpl => tpl('daily_told', { content: '猫为什么踩奶\n小时候吃奶留下的动作。' }),
             identity: sample('brain_identity'), now: sample('brain_now'), task: sample('brain_task'),
             brain_archives: sample('brain_archives'), brain_knowledge: sample('brain_knowledge'),
             transcript: () => '【最近的聊天】\n主脑：今天归档到一本菜谱。', inner_voice_rules: sample('chat_inner_voice_rules'),
@@ -215,13 +223,14 @@ function sceneRequest(scene, f, settings, id) {
             input: tpl => id === 'brain_opener' ? tpl('brain_opener') : `<最新信号>\n${userLabel}：${input}\n</最新信号>`,
         }, { charName: '主脑', userName: userLabel });
     }
-    case 'stage': case 'novel': case 'call': case 'stay': case 'letter': case 'trip': case 'diary':
+    case 'stage': case 'novel': case 'call': case 'stay': case 'letter': case 'trip': case 'diary': case 'heart':
         if (id.endsWith('_voice')) state.contacts[f.id].chatVoice ||= '句子短，熟了才开玩笑。';
         return buildStageMessages({ mode: scene, settings, chatState: state, contactId: f.id, input, userLabel, now, clockInfo, ...{
             call: { input: 'say', rounds: [{ who: 'ta', text: '喂？' }, { who: 'env', text: '翻书声停了' }, { who: 'me', text: input }] },
             stay: { input: '第三章', stay: { what: id === 'life_stay_sleep' ? 'sleep' : 'study', goal: '第三章', minutes: 25 } },
             letter: { input: letterSignal({ userLabel, text: input }) },
             trip: { input: tripSignal({ userLabel, wish: '海边', items: ['旧相机', '一包糖'], span: 'day' }), mail: { past: ['- 山里的小站'], vars: { cards: 3, hours: 24 } } },
+            heart: { story: { megaTail: '此前约在旧书店。', recent: [{ fm: { time: '傍晚', plot: '外面下起雨。' } }] }, mail: { past: ['- 那本地图 TA 应该会喜欢。'] } },
             diary: { input: diarySignal({ userLabel, mood: '有点累', weather: '小雨', text: input }) },
         }[scene] });
     case 'card': return buildLifeCardRequest(settings, { material: archive, ...names });

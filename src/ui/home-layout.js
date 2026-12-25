@@ -4,12 +4,15 @@ import { safeImageSrc } from '../media/sanitize.js';
 
 export const MAX_PAGES = 9;
 export const MAX_ITEMS = 48; // 每页
+const ROOMY = 12; // 第一页占到这么多格以内，才塞得下新来的卡
 const text = (value, max) => String(value ?? '').replace(/\r/g, '').slice(0, max);
 const day = value => (/^(?:\d{4}-)?\d{2}-\d{2}$/.test(value ?? '') ? value : '');
 
 /** 小组件与装饰。sizes 是能选的「宽x高」（格），第一个是默认；only 表示一部手机里只放一个。 */
 export const ITEM_KINDS = Object.freeze({
     today: { sizes: ['4x2'], only: true },
+    read: { sizes: ['2x2', '4x1', '4x2'], only: true },
+    heart: { sizes: ['2x2', '4x1', '4x2'], only: true },
     now: { sizes: ['4x1'], only: true },
     weather: { sizes: ['4x1', '2x2'], only: true },
     calendar: { sizes: ['2x2'], only: true },
@@ -38,8 +41,9 @@ export function cleanItem(raw) {
     return { id, kind: raw.kind, size: sizes.includes(raw.size) ? raw.size : sizes[0], ...clean?.(raw) };
 }
 
-/** 收拾一份存下来的布局：认不得的丢掉，重复的只留第一个；没放过的 App 补到最后一页，用户拿下来的（off）不补。 */
-export function cleanLayout(raw, { fallback, apps = [] } = {}) {
+/** 收拾一份存下来的布局：认不得的丢掉，重复的只留第一个；没放过的 App 补到最后一页，用户拿下来的（off）不补。
+ *  newcomers：后来才有的小组件，没给过的（offered）补一次：第一页空就放「今天」后面，摆满了就放第二页最前，不挤开用户的图标。 */
+export function cleanLayout(raw, { fallback, apps = [], newcomers = [] } = {}) {
     const from = Array.isArray(raw?.pages) && raw.pages.length ? raw : fallback;
     const seen = new Set(), ids = new Set();
     const pages = from.pages.slice(0, MAX_PAGES).map(page => (Array.isArray(page) ? page : []).slice(0, MAX_ITEMS).map(cleanItem).filter(item => {
@@ -51,7 +55,16 @@ export function cleanLayout(raw, { fallback, apps = [] } = {}) {
     }));
     const off = [...new Set((Array.isArray(from.off) ? from.off : []).filter(id => typeof id === 'string' && !seen.has('app:' + id)))].slice(0, 100);
     for (const ref of apps) if (!seen.has('app:' + ref) && !off.includes(ref)) pages.at(-1).push({ id: 'app-' + ref.replace(/[^\w-]/g, '_').slice(0, 30), kind: 'app', ref });
-    return { pages, off };
+    const given = new Set(Array.isArray(from.offered) ? from.offered : []);
+    const late = newcomers.filter(item => !given.has(item.kind) && !seen.has(item.kind) && !ids.has(item.id));
+    const cells = pages[0].reduce((n, item) => { const [w, h] = (item.size ?? '1x1').split('x'); return n + w * h; }, 0);
+    if (late.length) {
+        const roomy = cells <= ROOMY || pages.length >= MAX_PAGES;
+        if (!roomy && !pages[1]) pages.push([]);
+        const page = pages[roomy ? 0 : 1];
+        page.splice(roomy ? page.findIndex(item => item.kind === 'today') + 1 : 0, 0, ...late.map(cleanItem));
+    }
+    return { pages, off, ...(newcomers.length && { offered: newcomers.map(item => item.kind) }) };
 }
 
 const find = (layout, id) => {

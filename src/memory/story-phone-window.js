@@ -2,11 +2,11 @@ import { replayFloors } from '../storage/floor-replay.js';
 import { describeTranscript } from './message-format.js';
 import { richSentence } from './rich-sentence.js';
 import { estimateTokens } from './prompt-builder.js';
+import { promptLabel } from './prompts.js';
 
 export const STORY_PHONE_BUDGET = 2000;
 export const MAX_STORY_PHONE_BUDGET = 20000;
 export const STORY_PHONE_PROMPT = 'blueprint-live-floor-d4';
-const header = '【同层手机原文】（与楼层 phone 简记重叠时，是同一件事。消息的知情范围以会话为准。）';
 
 export function normalizeStoryPhoneBudget(value) {
     const n = value == null || value === '' ? NaN : Number(value);
@@ -16,7 +16,8 @@ export function normalizeStoryPhoneBudget(value) {
 const safeLine = value => String(value ?? '').replace(/\s+/gu, ' ').replaceAll('{{', '｛｛').replaceAll('}}', '｝｝')
     .replaceAll('<', '＜').replaceAll('>', '＞');
 
-export function buildStoryPhoneWindow(rows, { type, budget, userName, visible = () => true } = {}) {
+export function buildStoryPhoneWindow(rows, { type, budget, userName, settings = null, visible = () => true } = {}) {
+    const header = promptLabel(settings, 'storyPhone');
     const limit = normalizeStoryPhoneBudget(budget);
     const last = rows.at(-1);
     const replaceLast = (type === 'regenerate' || type === 'swipe') && last && !last.is_user;
@@ -58,5 +59,5 @@ export function buildStoryPhoneWindow(rows, { type, budget, userName, visible = 
         tokens = size;
         count += lines.length;
     }
-    return { text: body ? header + body : '', count, tokens, omitted: seen.size - count, budget: limit };
+    return { text: body ? (header + body).trim() : '', count, tokens, omitted: seen.size - count, budget: limit };
 }

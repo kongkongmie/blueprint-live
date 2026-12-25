@@ -2,8 +2,8 @@
 // 改了带出的条数或条件，要同时改这里；测试会核对聊天类场景和词条表是否对得上。
 import { SCENES } from './prompt-layout.js';
 
-// 和一位联系人的专门场景：对戏、长文、打电话、一起待着、回信、出门、交换日记，共用一套资料。
-const PAIR = ['stage', 'novel', 'call', 'stay', 'letter', 'trip', 'diary'];
+// 和一位联系人的专门场景：对戏、长文、打电话、一起待着、回信、出门、交换日记、心声卡片，共用一套资料。
+const PAIR = ['stage', 'novel', 'call', 'stay', 'letter', 'trip', 'diary', 'heart'];
 const pair = (rule, scenes = PAIR) => Object.fromEntries(scenes.map(id => [id, rule]));
 const card = { dm: '打开的卡片全带', group: '打开的卡片全带', ...pair('打开的卡片全带'), feed: '打开的卡片全带', peek: '打开的卡片全带', card: '打开的卡片全带' };
 const cardPlus = { ...card, schedule: '只带前 200 字' };
@@ -19,15 +19,15 @@ export const MEMORY_MAP = Object.freeze([
     { id: 'user_persona', group: '我和 TA', title: '我的人设', from: '联系人里单独写的 → 我的身份 → 酒馆人设，取第一个有的', scenes: {
         dm: '没关就带', group: '没关就带，不带单独写给某人的', ...pair('没关就带'), clean: '没关就带' } },
     { id: 'relation_now', group: '我和 TA', title: '目前的关系', from: '联系人 → 目前关系；小结时会核对', scenes: {
-        dm: '写了就带', brain: '写了就带', morning: '写了就带', ...pair('写了就带'), card: '写了就带', summary: '拿来核对变没变' } },
+        dm: '写了就带', brain: '写了就带', morning: '写了就带', daily: '写了就带', ...pair('写了就带'), card: '写了就带', summary: '拿来核对变没变' } },
     { id: 'c_knows_u', group: '我和 TA', title: 'TA 知道的我', from: '联系人 → TA 知道的我', scenes: {
-        dm: '写了就带', brain: '写了就带', morning: '写了就带', ...pair('写了就带') } },
+        dm: '写了就带', brain: '写了就带', morning: '写了就带', daily: '写了就带', ...pair('写了就带') } },
 
     { id: 'story_opening', group: '正文', title: '剧情停点', from: '从剧情开局的人生', scenes: { dm: '只在第一次聊天前带', stage: '有就带', novel: '有就带' } },
     { id: 'mega_summary', group: '正文', title: '更早的剧情（大总结）', from: '酒馆正文的大总结', scenes: {
-        dm: '在 TA 的主场聊天里带；正文里的手机不带', group: '同私聊', feed: '在主场聊天里带；正文里的手机不带', peek: '在主场聊天里带' } },
+        dm: '在 TA 的主场聊天里带；正文里的手机不带', group: '同私聊', feed: '在主场聊天里带；正文里的手机不带', peek: '在主场聊天里带', heart: '只在正文里的手机带' } },
     { id: 'story_recent', group: '正文', title: '最近的正文摘要', from: '酒馆正文每层的摘要', scenes: {
-        dm: '最近 6 条', group: '最近 6 条', feed: '最近 1 条', peek: '最近 1 条', schedule: '最近 1 条', weather: '最近 1 条' } },
+        dm: '最近 6 条', group: '最近 6 条', heart: '最近 6 条，只在正文里的手机带', feed: '最近 1 条', peek: '最近 1 条', schedule: '最近 1 条', weather: '最近 1 条' } },
     { id: 'story_history', group: '正文', title: '正文原文节选', from: '酒馆正文原文', scenes: {
         dm: '按设置里的楼层数和字数', group: '按设置里的楼层数和字数', feed: '按设置里的楼层数和字数', peek: '按设置里的楼层数和字数',
         clean: '勾选了才带', weather: '最近 4 段' } },
@@ -39,21 +39,22 @@ export const MEMORY_MAP = Object.freeze([
     { id: 'agreements', group: '手机', title: '有效约定', from: '双方确认过、还没过去的约定', scenes: {
         dm: '全带', group: '全带，公开的和本群的', ...pair('最近 6 条'), peek: '全带', schedule: '全带' } },
     { id: 'notebook_recall', group: '手机', title: '小本本', from: 'TA 替你记着的事。默认整本都带，也可以改成只挑和话题沾边的', scenes: {
-        dm: '整本', brain: '整本', ...pair('整本') } },
+        dm: '整本', brain: '整本', daily: '整本', ...pair('整本') } },
     { id: 'feed_context', group: '手机', title: '最近动态', from: '朋友圈与微博', scenes: {
         dm: '轮到顺便刷动态的那一轮才带，最近 8 帖', group: '只有正文里的群会带，轮到顺便刷动态的那一轮，最近 8 帖', feed: '最近 8 帖', peek: 'TA 最近 12 帖', summary: 'TA 参与过的' } },
     { id: 'peek_notice', group: '手机', title: '发现手机被翻过', from: '你刚翻过 TA 的手机', scenes: { dm: '只带一次' } },
-    { id: 'recent_phone', group: '手机', title: '在这之前的手机聊天', from: '手机聊天原文', scenes: { stage: '最近 8 条', novel: '最近 8 条', call: '最近 16 条', stay: '最近 16 条', letter: '最近 24 条，加最近 3 次见面的摘要', trip: '最近 24 条，加最近 3 次见面的摘要', diary: '最近 24 条，加最近 3 次见面的摘要' } },
+    { id: 'recent_phone', group: '手机', title: '在这之前的手机聊天', from: '手机聊天原文', scenes: { stage: '最近 8 条', novel: '最近 8 条', call: '最近 16 条', stay: '最近 16 条', letter: '最近 24 条，加最近 3 次见面的摘要', trip: '最近 24 条，加最近 3 次见面的摘要', diary: '最近 24 条，加最近 3 次见面的摘要', heart: '最近 24 条，加最近 3 次见面的摘要' } },
     { id: 'group_recent', group: '手机', title: '群里最近聊的', from: 'TA 也在的群', scenes: { dm: '三天内，最多 2 个群各 12 条', ...pair('三天内，最多 2 个群各 12 条') } },
-    { id: 'past', group: '手机', title: '以前写过的', from: '信箱、去过的地方、日记本、早晨页', scenes: { letter: '两人最近往来的信', trip: '去过的地方，最近 8 处', diary: '本子前 3 页', morning: '前 3 天写的' } },
-    { id: 'brain_archives', group: '手机', title: '各段人生的近况', from: '主脑资料页打开后，各段人生的最新小结', scenes: { brain: '最多 6 段' } },
+    { id: 'past', group: '手机', title: '以前写过的', from: '信箱、去过的地方、日记本、早晨页、主屏卡片', scenes: { letter: '两人最近往来的信', trip: '去过的地方，最近 8 处', diary: '本子前 3 页', morning: '前 3 天写的', daily: '最近 7 天的标题', heart: 'TA 前 3 次的心声' } },
+    { id: 'brain_archives', group: '手机', title: '各段人生的近况', from: '主脑资料页打开后，各段人生的最新小结', scenes: { brain: '最多 6 段', daily: '最多 6 段' } },
     { id: 'brain_story', group: '正文', title: '正在玩的故事', from: '酒馆里开着的聊天，开了破墙模式才读', scenes: { brain: '角色卡、人设、前情和全部正文' } },
-    { id: 'brain_names', group: '我和 TA', title: '认人', from: '主脑资料里的本名、故事里的角色名、编号', scenes: { brain: '每次都带', morning: '每次都带' } },
+    { id: 'brain_names', group: '我和 TA', title: '认人', from: '主脑资料里的本名、故事里的角色名、编号', scenes: { brain: '每次都带', morning: '每次都带', daily: '每次都带' } },
     { id: 'brain_feats', group: '手机', title: '刚拿到的成就', from: '手机成就', scenes: { brain: '新拿到的，说过就不再带' } },
     { id: 'morning_told', group: '手机', title: '今天那页写过什么', from: '早晨一页', scenes: { brain: '当天写过才带' } },
+    { id: 'daily_told', group: '手机', title: '今天放在主屏上的', from: '主屏卡片「每日一读」', scenes: { brain: '当天写过才带' } },
     { id: 'brain_knowledge', group: '手机', title: '翻资料（知识库）', from: '蓝图使用手册', scenes: { brain: '问到用法才带，最多 3 条' } },
     { id: 'transcript', group: '手机', title: '聊天记录', from: '手机聊天原文；见面时是这次见面的经过', scenes: {
-        dm: '最近 50 条（设置可到 300）', group: '最近 50 条（设置可到 300）', brain: '最近 50 条（设置可到 300）', morning: '最近 12 条',
+        dm: '最近 50 条（设置可到 300）', group: '最近 50 条（设置可到 300）', brain: '最近 50 条（设置可到 300）', morning: '最近 12 条', daily: '最近 12 条',
         call: '这通电话最近 120 句', stay: '只带以前见面的一句摘要', stage: '最近 8 段原文（长文段落只带摘要），更早的只留一句摘要', novel: '这次见面全部原文', feed: '最近 8 条；正文里的手机不带', peek: '最近 20 条',
         schedule: '最近 6 条', summary: '上次小结之后的全部', card: '最近 24 条' } },
 ]);

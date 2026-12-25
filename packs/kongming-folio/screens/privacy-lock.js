@@ -16,10 +16,10 @@ function failureText(privacy, code) {
 export function privacyCard(privacy, local = false) {
     if (!privacy) return '';
     const { hasPasscode, hasRecovery, idleMinutes, showNotificationContent } = privacy.status();
-    return `<section class="lv-privacy-card"><header>${icon('lock', 17)}<h3>隐私与锁屏</h3></header>
+    return `<section class="lv-privacy-card"><header>${icon('lock', 17)}<h3>${hasPasscode ? '现在打开要输密码' : '现在打开不用密码'}</h3></header>
         <p>锁屏防的是别人顺手翻看；聊天数据仍以明文存在${local ? '本机浏览器' : '酒馆存档'}里。</p>
         <div class="lv-options">${hasPasscode
-            ? btn('privacy-pin:change', '更改密码', 'lv-paperbtn') + btn('privacy-pin:clear', '关闭密码', 'lv-paperbtn') + btn('privacy-recovery', hasRecovery ? '更换恢复码' : '生成恢复码', 'lv-paperbtn')
+            ? btn('privacy-pin:change', '更改密码', 'lv-paperbtn') + btn('privacy-pin:clear', '取消锁屏', 'lv-paperbtn') + btn('privacy-recovery', hasRecovery ? '更换恢复码' : '生成恢复码', 'lv-paperbtn')
             : btn('privacy-pin:set', '设置密码', 'lv-primary') + btn('lock', '现在锁屏', 'lv-paperbtn')}</div>
         <label class="lv-field">自动上锁<select data-privacy-idle>${idleOptions.map(([n, name]) =>
             `<option value="${n}" ${n === idleMinutes ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
@@ -54,13 +54,13 @@ export function privacyActions(ctx) {
             });
         },
         'privacy-pin': mode => {
-            const title = { set: '设置密码', change: '更改密码', clear: '关闭密码' }[mode];
+            const title = { set: '设置密码', change: '更改密码', clear: '取消锁屏' }[mode];
             if (!title) return;
             const field = (name, text, autocomplete) => `<label class="lv-field">${text}<input type="password" name="${name}" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="${autocomplete}" required></label>`;
             ui.sheet(`<h2>${title}</h2><form class="lv-formstack" data-form="privacy-pin">
                 ${mode === 'set' ? '' : field('oldPin', '原密码', 'current-password')}
                 ${mode === 'clear' ? '' : field('pin', '新密码（4–6 位数字）', 'new-password') + field('repeatPin', '再输一次新密码', 'new-password')}
-                <p class="lv-pin-feedback" role="status"></p><div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}<button class="lv-primary">${mode === 'clear' ? '确认关闭' : '保存密码'}</button></div></form>`, {
+                <p class="lv-pin-feedback" role="status"></p><div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}<button class="lv-primary">${mode === 'clear' ? '确认取消' : '保存密码'}</button></div></form>`, {
                 ariaLabel: title,
                 wire: sheet => wire(sheet, {}, {
                     submit: async event => {
@@ -87,7 +87,7 @@ export function privacyActions(ctx) {
                             if (!sheet.isConnected) return;
                             ui.closeSheet();
                             ui.refresh();
-                            ui.toast(mode === 'clear' ? '已关闭密码' : '密码已保存');
+                            ui.toast(mode === 'clear' ? '以后打开不用密码了' : '密码已保存');
                         } catch (error) {
                             feedback.textContent = error.message;
                         } finally {

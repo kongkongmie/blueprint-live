@@ -8,6 +8,7 @@ import { btn, esc, go, icon, modeButton } from '../parts.js';
 import { SHORTCUTS } from '../home-pages.js';
 import { editHome, editing, fillItem, startEdit } from './home-edit.js';
 import { badge, calendarDay, drawItem, pageDots, weatherBody } from './home-items.js';
+import { openDaily, startDaily, watchDaily } from './daily.js';
 import { morningRow } from './morning.js';
 import { openPeek } from './peek.js';
 import { askRoutine, lineNote } from './line-check.js';
@@ -76,13 +77,14 @@ export function home(el, ctx) {
         anniversary: anniversaries[0],
         day: calendarDay(t.date),
     };
-    const layout = edit?.layout ?? ui.homeLayout.get();
+    const layout = env.layout = edit?.layout ?? ui.homeLayout.get();
+    if (!edit) startDaily(ctx, layout);
     const cell = item => {
         const drawn = drawItem(env, item);
         return drawn ? `<div class="lv-cell" data-kind="${item.kind}" data-item="${item.id}" ${drawn.bare ? 'data-bare' : ''} style="--w:${drawn.w};--h:${drawn.h}">${drawn.html}</div>` : '';
     };
     const dateLine = [t.date !== t.clock && t.date, t.weekday].filter(Boolean).join(' ');
-    const header = `<header class="lv-home-date"><h1>${t.clock ? `<b class="lv-homeclock">${esc(t.clock)}</b>` : ''}<time>${esc(dateLine || '手札')}${t.festival ? ` · ${esc(t.festival)}` : ''}</time></h1>${ctx.isEnabled() ? btn('edit-home', icon('apps'), 'lv-iconbtn', '整理主屏') : ''}${modeButton(ctx.theme.mode)}</header>${statusBar}${morningRow(ctx)}${other}${notes}`;
+    const header = `<header class="lv-home-date"><h1>${t.clock ? `<b class="lv-homeclock">${esc(t.clock)}</b>` : ''}<time>${esc(dateLine || '手札')}${t.festival ? ` · ${esc(t.festival)}` : ''}</time></h1>${ctx.isEnabled() ? btn('edit-home', icon('apps'), 'lv-iconbtn', '整理主屏') : ''}${modeButton(ctx.theme.mode)}</header><div class="lv-homeline">${statusBar}${other}</div>${morningRow(ctx)}${notes}`;
 
     if (edit) editHome(el, ctx, { env, memory, backdrop: homeBackdrop(ctx) });
     else {
@@ -94,6 +96,7 @@ export function home(el, ctx) {
     const pager = el.querySelector('.lv-homepages');
     const flip = wirePager(el, pager, memory, edit ? null : () => { if (ctx.isEnabled()) { startEdit(ctx); ui.refresh(); } });
     if (edit) return;
+    watchDaily(el, ctx, env);
     if (ctx.isEnabled()) data.updates?.check().then(() => {
         const next = data.updates.tell();
         if (next) ui.toast(`蓝图 Live 有新版 ${next}，去「设置」里更新`);
@@ -138,6 +141,7 @@ export function home(el, ctx) {
         page: i => flip(Number(i)),
         'edit-home': () => { startEdit(ctx); ui.refresh(); },
         do: ref => shortcuts[ref]?.(),
+        daily: kind => openDaily(ctx, kind),
         fill: id => fillItem(ctx, id),
         pick: (id, button) => {
             const { options } = layout.pages.flat().find(item => item.id === id);

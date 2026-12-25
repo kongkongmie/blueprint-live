@@ -13,7 +13,7 @@ export function createBridge({ kernel, host, store, getState, getSettings, isSto
     function previewStoryPhone(type = 'normal') {
         const rows = isStoryChat() && kernel.isEnabled() && host.getChatId() != null && !host.getHomeChatRef?.()?.isGroup
             && ['normal', 'continue', 'regenerate', 'swipe'].includes(type) ? host.getChat?.() ?? [] : [];
-        return buildStoryPhoneWindow(rows, { type, budget: getSettings?.().rules?.storyPhoneTokenBudget, userName: host.getUserName?.() });
+        return buildStoryPhoneWindow(rows, { type, budget: getSettings?.().rules?.storyPhoneTokenBudget, settings: getSettings?.(), userName: host.getUserName?.() });
     }
     function clearStoryPhone() {
         if (!installed) return;
@@ -26,7 +26,7 @@ export function createBridge({ kernel, host, store, getState, getSettings, isSto
         if (chatId == null || !isStoryChat()) return '';
         try {
             const raw = getState ? getState(chatId) : store.getChatState(chatId);
-            const recent = buildLiveRecent(effectiveState(raw, host.getChat?.() ?? [], { keepMeeting, currentChatId: chatId }), { currentChatId: chatId });
+            const recent = buildLiveRecent(effectiveState(raw, host.getChat?.() ?? [], { keepMeeting, currentChatId: chatId }), { currentChatId: chatId, settings: getSettings?.() });
             return [recent, getNamePrompt({ type })].filter(Boolean).join('\n\n');
         } catch (e) { kernel.logger.warn?.('[蓝图Live] 近况生成失败，本轮不注入', e); return ''; }
     }

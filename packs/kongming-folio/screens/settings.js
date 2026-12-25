@@ -51,8 +51,9 @@ export function settings(el, ctx, route) {
                 ${sw('toggle-queue', '攒几句一起发', v.rules.sendMode === 'queue' ? '回车先攒着，点发送才一起发出去' : '现在按回车就发出去', v.rules.sendMode === 'queue')}</section>
             <section class="lv-setblock"><h3>动态</h3>${sw('toggle-feed', 'TA 会发朋友圈和微博', '跟着聊天一起更新', data.getSettings().feed.enabled)}${go('settings/feed', '频率、小号和路人', 'lv-link')}</section>
             <section class="lv-setblock"><h3>外观</h3>${go('diy', `<span><b>配色、字体、壁纸</b><small>主屏上长按空白处，可以自己摆图标</small></span>${icon('right', 16)}`, 'lv-setlink')}</section>
+            ${data.privacyLock ? `<section class="lv-setblock"><h3>锁屏</h3>${go('settings/lock', `<span><b>锁屏密码</b><small>${data.privacyLock.status().hasPasscode ? '开着 · 点进去可以取消' : '没有设，打开就能用'}</small></span>${icon('right', 16)}`, 'lv-setlink')}</section>` : ''}
             <section class="lv-setblock"><h3>接模型</h3>${lineRow(ctx, 'settings/model')}</section>
-            ${go('settings/advanced', `<span><b>高级</b><small>备份、用量、锁屏、记忆、提示词、排障</small></span>${icon('right', 16)}`, 'lv-setlink')}
+            ${go('settings/advanced', `<span><b>高级</b><small>备份、用量、记忆、提示词、排障</small></span>${icon('right', 16)}`, 'lv-setlink')}
             ${v.pendingSave ? '<p class="lv-warning">有一次保存没成功，改动还在内存里。请重试或重新打开聊天。</p>' : ''}`;
     }
     const advanced = () => ADVANCED.filter(key => pages[key]).map(key => go('settings/' + key, `<span><b>${pages[key].title}</b><small>${pages[key].note}</small></span>${icon('right', 16)}`, 'lv-setlink')).join('');
