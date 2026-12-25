@@ -1,0 +1,123 @@
+// 对戏内核：见面里的短 RP。请求走副 API，双楼写入、回滚、停止与恢复都交给 life-meet 的同一套轮次。
+import { buildStageMessages } from '../memory/stage-prompt.js';
+import { STAGE_KEY, readStage, scrubStage, serializeBeats, splitStageReply, stageText } from '../memory/stage-format.js';
+import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
+import { resolvePhoneClock } from '../realtime/clocks.js';
+import { cleanMeetText, lifeMeetError } from './life-meet.js';
+import { composeState } from './state-view.js';
+
+const CODES = { cancelled: 'STOPPED', timeout: 'TIMEOUT', unknown_outcome: 'UNKNOWN_OUTCOME', unconfigured: 'SUBAPI_UNCONFIGURED' };
+
+export function createLifeStage({ me, host, kernel, store, subApi, getSettings, offsetMinutes, budgetTokens = null }, lifeMeet) {
+    const rows = () => lifeMeet.rows?.() ?? host.getChat();
+
+    // 副 API 没配好就在写任何东西之前拒绝。manual:false 让路由器不可能落到主 API。
+    function requireSubApi() {
+        kernel.guard();
+        if (!subApi.status({ manual: false }).configured) throw lifeMeetError('SUBAPI_UNCONFIGURED', '对戏要先接好模型，去设置里接一下');
+    }
+
+    function roundsBefore(index, start) {
+        return lifeMeet.replyFloors().filter(floor => floor > start && floor < index).map(floor => {
+            const row = rows()[floor], user = rows()[floor - 1];
+            const stage = readStage(row);
+            return stage
+                ? { kind: 'stage', user: readStage(user)?.mes ?? user?.mes ?? '', reply: stage.mes, capsule: row.extra.blueprintLiveMeetCapsule ?? '' }
+                : { kind: 'novel', user: cleanMeetText(user?.mes), reply: cleanMeetText(row.mes), capsule: lifeMeet.capsuleOf(row) };
+        });
+    }
+
+    function request({ input, index, mode }) {
+        const session = lifeMeet.current();
+        const scope = store.scoped(session.lifeId);
+        const chatState = composeState({ phone: scope.getPhoneState(), chat: scope.getChatState() });
+        const settings = getSettings();
+        const contact = chatState.contacts[session.contactId];
+        if (!contact) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
+        const who = me(session.lifeId), userLabel = who.name || '用户';
+        const { messages } = buildStageMessages({
+            storyOpening: lifeMeet.openingContext?.(), place: session.place, sky: session.weather || session.sky, length: session.length, mode,
+            settings, chatState, contactId: session.contactId, input, userLabel, offsetMinutes, budget: budgetTokens, now: session.at,
+            rounds: roundsBefore(index, session.start),
+            tavernPersona: who.tavernPersona,
+            clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now: session.at,
+                timezone: settings.location?.timezone || 'Asia/Shanghai', offsetMinutes }),
+        });
+        return { messages, contact, userLabel };
+    }
+
+    async function produce({ input, index, signal }) {
+        const { messages, contact, userLabel } = request({ input, index });
+        let result;
+        try {
+            result = await subApi.request({ messages, signal, purpose: 'life-stage', priority: 'interactive', manual: false });
+        } catch (error) {
+            throw lifeMeetError(CODES[error.kind] ?? 'UPSTREAM_ERROR', error.message);
+        }
+        if (/^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '')) throw lifeMeetError('UPSTREAM_ERROR', '回复没写完就被截断，未保存');
+        const reply = splitStageReply(result.text, { speaker: contact.name, selfNames: [userLabel], fallbackSummary: false });
+        if (!reply.mes) throw lifeMeetError('EMPTY_REPLY', '没有收到可用的对戏内容');
+        return { mes: reply.mes, extra: { blueprintLiveMeetCapsule: reply.capsule, [STAGE_KEY]: { v: 1, raw: reply.raw, mes: reply.mes } } };
+    }
+
+    async function sendStage({ sessionId, beats, text }) {
+        requireSubApi();
+        const original = beats ? serializeBeats(beats) : String(text ?? '');
+        const name = me(lifeMeet.current()?.lifeId).name || '你';
+        const input = stageText(original, { self: true, names: [name] });
+        if (!input.mes) throw lifeMeetError('EMPTY_TEXT', '心声 TA 听不见，再写一句台词或动作');
+        return lifeMeet.appendPair({
+            sessionId, text: original,
+            user: { name, mes: input.mes, extra: { [STAGE_KEY]: { v: 1, ...input } } },
+            produce: (signal, index) => produce({ input: input.mes, index, signal }),
+        });
+    }
+
+    async function changeStage({ sessionId, action }) {
+        if (action !== 'add') return lifeMeet.api.change({ sessionId, action });
+        requireSubApi();
+        const index = rows().length - 1;
+        if (!readStage(rows()[index])) throw lifeMeetError('STALE_REPLY', '最后一段不是对戏');
+        return lifeMeet.api.change({ sessionId, action, produce: signal => {
+            const user = rows()[index - 1];
+            const input = readStage(user)?.mes;
+            if (!input) throw lifeMeetError('STALE_REPLY', '找不到这一段对应的用户原文');
+            return produce({ input, index: index - 1, signal });
+        } });
+    }
+
+    let off = null;
+    return {
+        novel: {
+            requireRoute: requireSubApi,
+            async produce({ text, index, signal, onText }) {
+                const { messages } = request({ input: text, index, mode: 'novel' });
+                let result;
+                const stream = raw => {
+                    const body = raw.match(/<live>([\s\S]*?)(?:<\/live>|$)/i)?.[1];
+                    if (body === undefined) return;
+                    const display = body.split(/(?:^|\n)[ \t]*摘要[：:]|(?:^|\n)[ \t]*摘(?:要)?$|<[^>]*$|\[(?:L(?:O(?:A(?:D(?::?)?)?)?)?)?$/i)[0]
+                        .replace(/\[LOAD:\]/gi, '');
+                    onText?.(cleanMeetText(display));
+                };
+                try { result = await subApi.request({ messages, signal, onText: stream, purpose: 'life-novel', manual: false, priority: 'interactive' }); }
+                catch (error) { throw lifeMeetError(CODES[error.kind] ?? 'UPSTREAM_ERROR', error.message); }
+                if (/^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '')) {
+                    throw lifeMeetError('UPSTREAM_ERROR', '回复未写完，请调高最大回复长度');
+                }
+                const source = result.text.match(/<live>([\s\S]*?)(?:<\/live>|$)/i)?.[1] ?? result.text;
+                const summary = source.match(/(?:^|\n)摘要[：:]([^\n]*)/);
+                const mes = cleanMeetText(summary ? source.slice(0, summary.index) : source);
+                if (!mes) throw lifeMeetError('EMPTY_REPLY', '没有收到可用正文');
+                return { mes, extra: { blueprintLiveMeetCapsule: summary?.[1].trim() ?? '' } };
+            },
+        },
+        api: { sendStage, changeStage },
+        module: {
+            id: 'life-stage',
+            // 酒馆在存盘前等这个事件，手改时新写进去的心声来得及剥掉。
+            activate() { off = host.on(host.eventTypes.MESSAGE_EDITED, index => { scrubStage(rows()?.[index]); }); },
+            deactivate() { off?.(); off = null; },
+        },
+    };
+}

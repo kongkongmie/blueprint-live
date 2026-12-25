@@ -1,0 +1,37 @@
+/* 成就：一张清单。级别只用几道短线区分，拿到的墨色重，没拿到的淡。 */
+#bp-live-root .lv-feats {padding-top:18px;padding-bottom:40px;}
+#bp-live-root .lv-featpeople {padding:18px 18px 8px;border:1px solid var(--lv-border);border-radius:var(--lv-r-m);background:var(--lv-sheet);}
+#bp-live-root .lv-featpeople h2 {margin:0 0 4px;font:600 calc(19px*var(--lv-fs))/1.5 var(--lv-font-title);letter-spacing:.04em;}
+#bp-live-root .lv-featpeople > p {margin:4px 0 12px;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root :is(.lv-featpeople ul,.lv-featlist) {margin:0;padding:0;list-style:none;}
+#bp-live-root .lv-featpeople li {display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:13px;min-height:64px;}
+#bp-live-root .lv-featpeople li + li {border-top:1px solid var(--lv-border-soft);}
+#bp-live-root .lv-featpeople .lv-portrait {width:40px;height:40px;border-radius:50%;}
+#bp-live-root .lv-featpeople :is(small,b) {display:block;}
+#bp-live-root .lv-featpeople small {color:var(--lv-ink-muted);font:400 calc(12px*var(--lv-fs))/1.6 var(--lv-font-sans);}
+#bp-live-root .lv-featpeople b {overflow:hidden;font:500 calc(16px*var(--lv-fs))/1.45 var(--lv-font-title);text-overflow:ellipsis;white-space:nowrap;}
+#bp-live-root .lv-featpeople em {color:var(--lv-ink-2);font:400 calc(13px*var(--lv-fs))/1.5 var(--lv-font-sans);font-variant-numeric:tabular-nums;white-space:nowrap;}
+#bp-live-root .lv-feattotal {display:flex;align-items:baseline;gap:9px;margin:26px 2px 0;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-feattotal b {color:var(--lv-ink);font:500 32px/1.1 var(--lv-font-title);font-variant-numeric:tabular-nums;}
+#bp-live-root .lv-feats .lv-rule small {color:var(--lv-ink-muted);font:400 calc(12px*var(--lv-fs))/1.5 var(--lv-font-sans);font-variant-numeric:tabular-nums;}
+#bp-live-root .lv-featlist li {border-bottom:1px solid var(--lv-border-soft);}
+#bp-live-root .lv-featlist li:last-child {border-bottom:0;}
+#bp-live-root .lv-featlist li > :is(div,.lv-btn) {display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:11px;width:100%;min-height:60px;padding:9px 2px;border:0;border-radius:0;background:var(--lv-clear);color:var(--lv-ink-muted);text-align:left;}
+#bp-live-root .lv-featlist :is(b,small) {display:block;}
+#bp-live-root .lv-featlist b {color:var(--lv-ink-muted);font:500 calc(16px*var(--lv-fs))/1.5 var(--lv-font-title);}
+#bp-live-root .lv-featlist [data-got] b {color:var(--lv-ink);}
+#bp-live-root .lv-featlist b em {margin-left:8px;color:var(--lv-accent-ink);font:400 calc(11px*var(--lv-fs))/1.5 var(--lv-font-sans);}
+#bp-live-root .lv-featlist small {color:var(--lv-ink-muted);font:400 calc(12.5px*var(--lv-fs))/1.55 var(--lv-font-sans);text-wrap:pretty;}
+#bp-live-root .lv-featlist time {color:var(--lv-ink-muted);font:400 calc(12px*var(--lv-fs))/1.5 var(--lv-font-sans);font-variant-numeric:tabular-nums;white-space:nowrap;}
+#bp-live-root .lv-featmark {display:flex;gap:3px;height:15px;opacity:.38;}
+#bp-live-root .lv-featmark u {width:1.5px;height:100%;background:var(--lv-ink-muted);}
+#bp-live-root :is([data-got],.lv-featcard) .lv-featmark {opacity:1;}
+#bp-live-root :is([data-got],.lv-featcard) .lv-featmark u {background:var(--lv-gold);}
+#bp-live-root .lv-feathidden {display:flex;flex-wrap:wrap;gap:10px;margin:12px 2px 0;}
+#bp-live-root .lv-feathidden i {display:grid;place-items:center;width:32px;height:32px;border:1px dashed var(--lv-border);border-radius:50%;color:var(--lv-ink-muted);font:400 calc(14px*var(--lv-fs))/1 var(--lv-font-title);}
+#bp-live-root .lv-featcard {display:grid;gap:5px;padding:6px 2px 12px;}
+#bp-live-root .lv-featcard h2 {margin:8px 0 0;font:600 calc(23px*var(--lv-fs))/1.4 var(--lv-font-title);}
+#bp-live-root .lv-featcard p {margin:0;color:var(--lv-ink-2);}
+#bp-live-root .lv-featcard small {color:var(--lv-ink-muted);font-size:calc(12.5px*var(--lv-fs));}
+#bp-live-root .lv-idrow i.lv-idtitle {background:var(--lv-clear);color:var(--lv-accent-ink);box-shadow:inset 0 0 0 1px var(--lv-border);}
+#bp-live-root .lv-featpeople .lv-portrait.lv-portrait.lv-portrait::after {content:none;}

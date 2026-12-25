@@ -1,0 +1,51 @@
+/* 一起待着：一页安静的纸。只有时间是重的，别的都轻 */
+#bp-live-root .lv-staypage {flex:1;min-height:0;display:flex;flex-direction:column;padding:8px 20px 26px;background:var(--lv-surface);color:var(--lv-ink);}
+#bp-live-root .lv-staypage > header {display:flex;align-items:center;min-height:40px;}
+#bp-live-root .lv-staypage > header span {flex:1;}
+#bp-live-root .lv-staypage > header .lv-iconbtn {border:0;background:var(--lv-clear);}
+#bp-live-root .lv-staypage > main {flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;}
+#bp-live-root .lv-stayask {max-width:min(100%,360px);margin:0;overflow:hidden;color:var(--lv-ink-muted);font:400 calc(14px*var(--lv-fs))/1.6 var(--lv-font-sans);text-overflow:ellipsis;white-space:nowrap;}
+#bp-live-root .lv-stayclock {margin:2px 0 34px;font:300 82px/1.15 var(--lv-font-title);font-variant-numeric:tabular-nums lining-nums;letter-spacing:.01em;transition:opacity .6s;}
+#bp-live-root .lv-stayface {position:relative;display:grid;place-items:center;width:132px;height:132px;padding:0;border:0;border-radius:50%;background:var(--lv-clear);transition:scale .25s;}
+#bp-live-root .lv-stayface:active {scale:.97;}
+#bp-live-root .lv-stayface:disabled {opacity:1;}
+#bp-live-root .lv-stayface > svg {position:absolute;inset:0;width:100%;height:100%;rotate:-90deg;fill:none;stroke:var(--lv-border-soft);stroke-width:1;}
+#bp-live-root .lv-stayface > svg .lv-staygone {stroke:var(--lv-gold);stroke-width:1.6;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .6s linear;}
+#bp-live-root .lv-stayface .lv-stayportrait {color:var(--lv-accent-ink);width:104px;height:104px;border-radius:50%;overflow:hidden;transition:opacity .6s;}
+#bp-live-root .lv-stayface .lv-stayportrait img {width:100%;height:100%;object-fit:cover;border-radius:50%;}
+#bp-live-root .lv-stayface .lv-stayportrait::after {content:none;}
+#bp-live-root .lv-staydoing {max-width:320px;min-height:22px;margin:18px 0 0;color:var(--lv-ink-muted);font:400 calc(13.5px*var(--lv-fs))/1.65 var(--lv-font-sans);text-wrap:balance;}
+#bp-live-root .lv-staysay {display:flex;align-items:flex-start;justify-content:center;width:100%;max-width:420px;height:132px;padding-top:20px;overflow-y:auto;}
+#bp-live-root .lv-staysay p {margin:0;font:400 calc(19px*var(--lv-fs))/1.75 var(--lv-font-title);overflow-wrap:anywhere;text-wrap:balance;animation:lv-staysay 1.6s ease-out both;transition:opacity 2.6s ease-in;}
+#bp-live-root .lv-staysay p[data-stir] {color:var(--lv-ink-muted);font:400 calc(13.5px*var(--lv-fs))/1.75 var(--lv-font-sans);}
+#bp-live-root .lv-staysay p[data-fading] {opacity:0;animation:none;}
+@keyframes lv-staysay {from {translate:0 7px;filter:opacity(0) blur(2px);}}
+#bp-live-root .lv-staypage > footer {flex:none;display:flex;justify-content:center;gap:14px;}
+#bp-live-root .lv-stayact {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:116px;min-height:46px;padding:0 20px;border:1px solid var(--lv-border);border-radius:99px;background:var(--lv-sheet);color:var(--lv-ink-2);font-size:calc(14px*var(--lv-fs));}
+#bp-live-root .lv-staypage:is([data-phase=paused],[data-phase=waiting],[data-phase=error]) :is(.lv-stayclock,.lv-stayportrait) {opacity:.45;}
+#bp-live-root .lv-staypage[data-phase=error] .lv-staydoing {color:var(--lv-danger);}
+/* 睡前：整页再暗一层，字也收着 */
+#bp-live-root .lv-staypage[data-sleep] .lv-stayclock {font-size:56px;color:var(--lv-ink-muted);}
+#bp-live-root .lv-staypage[data-sleep] .lv-stayportrait {opacity:.72;}
+#bp-live-root .lv-staypage[data-sleep] .lv-staysay p:not([data-stir]) {font-size:calc(17px*var(--lv-fs));color:var(--lv-ink-2);}
+#bp-live-root .lv-staypick {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 0;padding:0;border:0;}
+#bp-live-root .lv-staypick[data-four] {grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px;}
+#bp-live-root .lv-staypick legend {margin-bottom:6px;padding:0;color:var(--lv-ink-muted);font-size:calc(12px*var(--lv-fs));}
+#bp-live-root .lv-staypick label {position:relative;display:block;}
+#bp-live-root .lv-staypick input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;}
+#bp-live-root .lv-staypick span {display:grid;place-items:center;min-height:44px;border:1px solid var(--lv-border);border-radius:var(--lv-r-m);color:var(--lv-ink-2);font-size:calc(14px*var(--lv-fs));}
+#bp-live-root .lv-staypick input:checked + span {border-color:var(--lv-accent);background:var(--lv-accent-soft);color:var(--lv-accent-ink);font-weight:600;}
+#bp-live-root .lv-staypick input:focus-visible + span {outline:2px solid var(--lv-accent);outline-offset:2px;}
+#bp-live-root .lv-stayerror {margin:10px 0 0;color:var(--lv-danger);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-stayerror[hidden] {display:none;}
+#bp-live-root .lv-staycard {display:flex;justify-content:center;margin:20px 0;}
+#bp-live-root .lv-staynote {display:grid;justify-items:center;gap:3px;width:min(100%,300px);padding:14px 20px 15px;border:1px solid var(--lv-border-soft);border-radius:var(--lv-r-m);background:var(--lv-sheet);color:var(--lv-ink);text-align:center;}
+#bp-live-root .lv-staynote small {display:inline-flex;align-items:center;gap:6px;color:var(--lv-gold-ink);font:400 calc(12px*var(--lv-fs))/1.6 var(--lv-font-sans);}
+#bp-live-root .lv-staynote b {font:500 calc(16px*var(--lv-fs))/1.55 var(--lv-font-title);overflow-wrap:anywhere;text-wrap:balance;}
+#bp-live-root .lv-staynote q {quotes:none;color:var(--lv-ink-2);font:400 calc(14px*var(--lv-fs))/1.7 var(--lv-font-title);overflow-wrap:anywhere;text-wrap:balance;}
+#bp-live-root .lv-staylines {display:grid;gap:9px;max-height:44vh;margin:14px 0 16px;padding:0;overflow:auto;list-style:none;}
+#bp-live-root .lv-staylines li {display:grid;grid-template-columns:44px minmax(0,1fr);align-items:baseline;gap:8px;}
+#bp-live-root .lv-staylines time {color:var(--lv-ink-muted);font:400 calc(12px*var(--lv-fs))/1.6 var(--lv-font-sans);font-variant-numeric:tabular-nums;}
+#bp-live-root .lv-staylines p {margin:0;font:400 calc(15px*var(--lv-fs))/1.7 var(--lv-font-title);overflow-wrap:anywhere;}
+@media (max-height:700px) {#bp-live-root .lv-stayclock {margin-bottom:18px;font-size:64px;} #bp-live-root .lv-stayface {width:104px;height:104px;} #bp-live-root .lv-stayface .lv-stayportrait {width:82px;height:82px;} #bp-live-root .lv-staysay {height:100px;padding-top:12px;}}
+@media (prefers-reduced-motion:reduce) {#bp-live-root .lv-staysay p {animation:none;transition:none;}}

@@ -1,0 +1,143 @@
+import { FEED_KEYWORDS, PRIVATE_KEYWORDS, normalizeEnvelope, stripThinking, tokenize } from './output-protocol.js';
+import { takeLetter } from './mail-format.js';
+import { parseNote } from './notebook.js';
+import { feedFromToken } from '../social/feed-protocol.js';
+import { richPayload } from './rich-message.js';
+import { buildFictionShare } from './share-protocol.js';
+
+const LOAD = /^(?:\s*\[LOAD:\])+/i;
+export const THINKING_ONLY_MESSAGE = '模型只写了思考没写消息';
+export { stripThinking } from './output-protocol.js';
+
+export function isThinkingOnly(raw) {
+    const text = normalizeEnvelope(raw);
+    return (LOAD.test(text) || /<\/?(?:preprint|thinking|think)>/.test(text)) && !stripThinking(text);
+}
+
+function agreement(body) {
+    const [text, ...fields] = body.split(/[｜|]/).map(field => field.trim());
+    if (!text) return null;
+    const candidate = { text, whenText: '', whereText: '', reschedule: false };
+    for (const field of fields) {
+        const match = /^(时间|地点|改自)\s*[:：]\s*(.*)$/.exec(field);
+        if (match?.[1] === '时间') candidate.whenText = match[2];
+        if (match?.[1] === '地点') candidate.whereText = match[2];
+        if (match?.[1] === '改自') candidate.changedFrom = match[2];
+        if (field === '改期' || match?.[1] === '改自') candidate.reschedule = true;
+    }
+    return candidate;
+}
+
+function parseRich({ keyword, args, body }) {
+    switch (keyword) {
+        case '收款':
+        case '退还':
+        case '领取': return { kind: 'receipt', action: keyword };
+        case '拍一拍': return { kind: 'poke' };
+        case '未接来电': return { kind: 'call', missed: true };
+        case '通话': return args ? { kind: 'call', duration: args } : null;
+        case '图片': return richPayload({ kind: 'image', desc: body });
+        case '语音': return richPayload({ kind: 'voice', seconds: args.replace(/\s*[秒″"]$/, ''), text: body });
+        case '转账':
+        case '红包': return richPayload({ kind: keyword === '转账' ? 'transfer' : 'redpacket', amount: args, note: body });
+        case '位置':
+        case '链接': {
+            const fields = body.split(/[｜|]/).map(field => field.trim());
+            const [title, desc, url] = fields;
+            return keyword === '位置'
+                ? fields.length <= 2 && richPayload({ kind: 'location', place: title, desc })
+                : fields.length <= 3 && richPayload({ kind: 'link', title, desc, url });
+        }
+        default: return null;
+    }
+}
+
+export function parseReply(raw, { stickers = [], innerVoice = false, speaker } = {}) {
+    const known = stickers instanceof Set ? stickers : new Set(stickers);
+    const bubbles = [], candidates = [], notes = [], feed = [], voices = [], visible = [];
+    let hasRetraction = false;
+    let share;
+    const pushSticker = value => {
+        const name = value.trim().replace(/\.(gif|png|jpe?g|webp)$/i, '');
+        if (known.has(name)) bubbles.push({ kind: 'sticker', sticker: name });
+        else if (name) bubbles.push({ kind: 'text', text: '[' + name + ']' });
+    };
+    // 同层时主预设的「果实」表情写成 <emoji>名.gif</emoji>，夹在话里也认。
+    const pushText = text => String(text ?? '').split(/(<emoji>[^<]+<\/emoji>)/i).forEach(piece => {
+        const emoji = /^<emoji>([^<]+)</i.exec(piece);
+        if (emoji) pushSticker(emoji[1]);
+        else if (piece.trim()) bubbles.push({ kind: 'text', text: piece.trim() });
+    });
+    const closeShare = () => {
+        if (share) bubbles.push({ kind: 'share', share: buildFictionShare(share.args, share.body, share.lines) });
+        share = null;
+    };
+    const { tokens, letter } = takeLetter(tokenize(stripThinking(raw), 'chat', { speaker }));
+    for (const token of tokens) {
+        const { keyword, args, body } = token;
+        if (share && !keyword && body.startsWith('>')) {
+            share.lines.push(body.replace(/^>\s?/, ''));
+            continue;
+        }
+        closeShare();
+        if (PRIVATE_KEYWORDS.has(keyword)) {
+            if (keyword === '心声' && innerVoice) voices.push(token);
+            if (keyword === '记下') {
+                const note = parseNote(body);
+                if (note) notes.push(note);
+            }
+            continue;
+        }
+        if (FEED_KEYWORDS.has(keyword)) {
+            const item = feedFromToken(token);
+            if (item) feed.push(item);
+            continue;
+        }
+        if (keyword === '##') continue;
+        if (body) visible.push(body);
+        switch (keyword) {
+            case '':
+            case '消息': pushText(body); break;
+            case '表情': pushSticker(body); break;
+            case '撤回':
+                if (!body) break;
+                if (hasRetraction) pushText(body);
+                else bubbles.push({ kind: 'retract', text: body });
+                hasRetraction = true;
+                break;
+            case '引用':
+                if (body && /^「[^」]+」$/.test(args)) bubbles.push({ kind: 'text', text: body, quoteKeyword: args.slice(1, -1) });
+                else pushText(body);
+                break;
+            case '约定': {
+                const candidate = agreement(body);
+                if (candidate) candidates.push(candidate);
+                break;
+            }
+            case '分享':
+                if (args && body) share = { args, body, lines: [] };
+                break;
+            case '转发':
+                if (/^F\d{1,2}$/i.test(args)) {
+                    bubbles.push({ kind: 'forward', ref: args.toUpperCase() });
+                    pushText(body);
+                }
+                break;
+            default: {
+                let rich = null;
+                try { rich = parseRich(token); } catch { /* 金额、秒数、网址不合规的，照原话显示。 */ }
+                if (rich) bubbles.push(rich);
+                else if (body) pushText([keyword, args].filter(Boolean).join(' ') + '：' + body);
+            }
+        }
+    }
+    closeShare();
+    const last = bubbles.findLastIndex(bubble => !['forward', 'receipt'].includes(bubble.kind));
+    for (const { args, body } of voices) {
+        if (!/^[^\[\]<>｜|]+$/.test(body) || Array.from(body).length > 120) continue;
+        const bubble = bubbles[args ? Number(args) - 1 : last];
+        if (bubble && !bubble.innerVoice) bubble.innerVoice = body;
+    }
+    const text = visible.join('\n');
+    return { bubbles, candidates, text, ...(notes.length && { notes }), ...(feed.length && { feed }), ...(letter && { letter }), ...(!text && !bubbles.length && isThinkingOnly(raw) ? { kind: 'empty', message: THINKING_ONLY_MESSAGE } : {}) };
+}

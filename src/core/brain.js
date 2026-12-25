@@ -1,0 +1,320 @@
+import brainTemplates from '../../prompts/modules/brain.js';
+import { createContact, createDefaultPhoneState, createThread, makeId } from '../storage/schema.js';
+import { parseReply, stripThinking } from '../memory/line-protocol.js';
+import { messageLine } from '../memory/message-format.js';
+import { categories, knownText, rankNotes, recentQuery } from '../memory/notebook.js';
+import { labeled, promptAmount, promptLabel, resolvePrompt } from '../memory/prompts.js';
+import { assembleRequest } from '../memory/request.js';
+import { fillNames } from '../memory/macros.js';
+import { resolvePhoneClock } from '../realtime/clocks.js';
+import { LiveError } from './errors.js';
+import { createBrainKnowledge } from './brain-knowledge.js';
+import { safeImageSrc } from '../media/sanitize.js';
+import { realName } from './identity.js';
+import { readFullStory } from '../memory/context-reader.js';
+import { estimateTokens } from '../memory/card-cleaner.js';
+
+export const BRAIN = 'brain';
+export function brainUserSpoke(phone) {
+    delete phone.later;
+    phone.userRevision = (phone.userRevision ?? 0) + 1;
+}
+const DAY = 86400000;
+const personas = Object.entries(brainTemplates.templates)
+    .filter(([id]) => id.startsWith('brain_persona_'))
+    .map(([id, template]) => ({ id, name: template.persona, credit: template.credit }));
+const defaults = { persona: 'brain_persona_yuansheng', later: true, feats: true, archives: false, morning: false, personality: '', voice: '', amount: 'more' };
+function realTime(now, settings, offsetMinutes) {
+    const z = resolvePhoneClock({ worldMode: 'parallel', now, timezone: settings.location?.timezone, offsetMinutes });
+    return { ...z, date: z.dateStr, offset: z.offsetMinutes };
+}
+
+export function brainReply(raw, options, now, zone) {
+    let later;
+    const clean = stripThinking(raw).replace(/^[\t ]*消息[\t ]+([^｜|\r\n]+)[｜|]([^\r\n]*)$/gm, (_, time, text) => {
+        const match = /^(\d{1,2})[:：](\d{2})$/.exec(time.trim());
+        if (!later && match && +match[1] < 24 && +match[2] < 60 && text.trim()) {
+            const local = new Date(now + zone.offset * 60000);
+            local.setUTCHours(+match[1], +match[2], 0, 0);
+            let at = local.getTime() - zone.offset * 60000;
+            if (at <= now) at += DAY;
+            later = { at, text: text.trim() };
+        }
+        return '';
+    });
+    return { ...parseReply(clean, options), later };
+}
+
+export function createBrain(ctx) {
+    const { store, kernel, clock, bus, getSettings, offsetMinutes, stickers, maxTokens } = ctx;
+    const scope = store.scoped(BRAIN);
+    const knowledge = createBrainKnowledge(ctx, () => ctx.onlineAssets?.() !== false);
+    let timer, previous, back = 'list';
+    const get = () => {
+        const phone = scope.getPhoneState();
+        return { ...defaults, ...phone?.profile, id: BRAIN, name: phone?.contacts[BRAIN]?.name ?? '主脑',
+            avatar: phone?.contacts[BRAIN]?.avatar ?? '', unread: phone?.threads[BRAIN]?.unreadCount ?? 0,
+            relation: phone?.threads[BRAIN]?.relationNow?.text ?? '', knows: phone?.threads[BRAIN]?.knowsUser?.text ?? '',
+            callMe: realName(phone?.user?.displayName),
+            lockedEdited: ['head_core', 'brain_identity'].some(id => resolvePrompt(id, getSettings()).text !== resolvePrompt(id).text) };
+    };
+    function ensure(settings) {
+        const phone = settings.brain ??= createDefaultPhoneState();
+        phone.contacts[BRAIN] ??= createContact({ id: BRAIN, name: '主脑', isBrain: true, pinned: true, source: BRAIN, personaSource: 'phone', worldMode: 'parallel' });
+        phone.threads[BRAIN] ??= createThread(BRAIN);
+        return phone;
+    }
+    const changed = () => bus.emit('brain:changed', get());
+    function arm() {
+        kernel.timers.clearTimeout(timer);
+        timer = null;
+        if (!kernel.isEnabled()) return;
+        const phone = scope.getPhoneState();
+        const times = [phone?.later?.at, ...(phone?.reminders ?? []).map(item => item.at)].filter(Number.isFinite);
+        if (times.length) timer = kernel.timers.setTimeout(() => {
+            void deliver().catch(error => ctx.logger.warn?.('[蓝图Live] 主脑提醒保存失败', error));
+        }, Math.max(0, Math.min(2147483647, Math.min(...times) - clock.now())));
+    }
+    async function deliver() {
+        if (!kernel.isEnabled() || !scope.getPhoneState()) return;
+        const now = clock.now();
+        const phone = scope.getPhoneState();
+        if (!(phone.later?.at <= now || phone.reminders?.some(item => item.at <= now))) { arm(); return; }
+        const added = await scope.mutatePhone(p => {
+            if (!kernel.isEnabled()) return [];
+            const thread = p.threads[BRAIN];
+            const due = (p.reminders ?? []).filter(item => item.at <= now);
+            p.reminders = (p.reminders ?? []).filter(item => item.at > now);
+            if (p.later?.at <= now) { due.push(p.later); delete p.later; }
+            return due.sort((a, b) => a.at - b.at).map(item => {
+                const msg = { id: makeId('msg', item.at), from: BRAIN, kind: 'text', text: item.text,
+                    createdAt: item.at, displayTime: realTime(item.at, getSettings(), offsetMinutes).clock,
+                    deliveryState: 'sent', visibility: 'private', origin: 'live' };
+                thread.hotMessages.push(msg);
+                thread.unreadCount++;
+                return msg.id;
+            });
+        });
+        for (const msgId of added ?? []) bus.emit('message:added', { threadId: BRAIN, msgId });
+        arm();
+    }
+    const api = {
+        get,
+        personas: () => personas.map(item => ({ ...item })),
+        async update(patch = {}) {
+            kernel.guard();
+            await store.mutateSettings(settings => {
+                const phone = ensure(settings), contact = phone.contacts[BRAIN], thread = phone.threads[BRAIN];
+                const profile = phone.profile ??= {};
+                for (const key of ['personality', 'voice']) if (typeof patch[key] === 'string') profile[key] = patch[key];
+                for (const key of ['archives', 'later', 'feats', 'morning']) if (typeof patch[key] === 'boolean') profile[key] = patch[key];
+                if (!profile.later && profile.later !== undefined) delete phone.later;
+                if (personas.some(item => item.id === patch.persona)) profile.persona = patch.persona;
+                if (['less', 'normal', 'more'].includes(patch.amount)) profile.amount = patch.amount;
+                if (typeof patch.name === 'string' && patch.name.trim()) contact.name = patch.name.trim();
+                if (typeof patch.avatar === 'string') contact.avatar = safeImageSrc(patch.avatar);
+                if (typeof patch.perspective === 'boolean') contact.perspective = patch.perspective;
+                if (typeof patch.callMe === 'string') phone.user.displayName = realName(patch.callMe).slice(0, 40) || '我';
+                if (typeof patch.relation === 'string') thread.relationNow = { text: patch.relation };
+                if (typeof patch.knows === 'string') thread.knowsUser = { ...thread.knowsUser, text: patch.knows };
+            });
+            arm(); changed();
+            return get();
+        },
+        async open({ from = 'list', online = () => true } = {}) {
+            kernel.guard();
+            if (!scope.getPhoneState()) await store.mutateSettings(ensure);
+            await ctx.account.ensure();
+            if (store.getLifeId() !== BRAIN) {
+                previous = store.getLifeId();
+                back = from;
+                store.selectLife(BRAIN);
+                ctx.scheduler?.syncHeartbeat();
+            }
+            ctx.onlineAssets = online;
+            void knowledge.update(false).catch(error => ctx.logger.warn?.('[蓝图Live] 主脑资料保存失败', error));
+            await deliver();
+            return BRAIN;
+        },
+        close() {
+            if (store.getLifeId() === BRAIN) {
+                store.selectLife(previous ?? null);
+                ctx.scheduler?.syncHeartbeat();
+            }
+            return back;
+        },
+        /** 破墙：把酒馆里开着的整段故事给主脑看。supported=false 说明这里没有酒馆。 */
+        wall() {
+            const { text, card, persona, summary, ...info } = readWall();
+            return { ...info, on: scope.getPhoneState()?.wall === true };
+        },
+        async setWall(on) {
+            kernel.guard();
+            const now = readWall();
+            if (on && !now.ready) throw new LiveError('rejected', now.supported ? '先在酒馆里打开一段故事，再来破墙' : '独立版没有酒馆正文，破不了墙');
+            await scope.mutatePhone(phone => { phone.wall = on === true; });
+            if (on) bus.emit('feats:did', { act: 'wall' });
+            changed();
+            return api.wall();
+        },
+        sayFirst() {
+            kernel.guard();
+            if (store.getLifeId() !== BRAIN) throw Error('请先打开主脑聊天');
+            return ctx.cadence.submitBatch(BRAIN, [], { poke: true });
+        },
+        knowledge: { status: knowledge.status, update: knowledge.update, search: knowledge.search },
+    };
+    let wallMemo = {};
+    function readWall() {
+        const { host } = ctx;
+        const supported = host.capabilities?.floor !== false;
+        const chatId = supported ? host.getChatId?.() : null;
+        const rows = chatId == null ? [] : host.getChat?.() ?? [];
+        const last = rows.at(-1);
+        const key = JSON.stringify([chatId, rows.length, last?.swipe_id, last?.mes?.length, host.getUserName?.()]);
+        if (wallMemo.key !== key) {
+            const raw = rows.length ? host.getCardRawSources?.() : null;
+            const story = readFullStory(rows, { chatId, metadata: chatId == null ? null : host.getChatMetadata?.(chatId) });
+            const card = (raw?.fields ?? []).filter(f => ['char_desc', 'char_personality', 'char_scenario'].includes(f.id)).map(f => `${f.label}：${f.content}`).join('\n');
+            wallMemo = { key, value: { ...story, card, title: raw?.charName || host.getHomeChatRef?.()?.charName || '', tokens: estimateTokens(story.summary + story.text + card) } };
+        }
+        return { supported, ready: wallMemo.value.floors > 0, ...wallMemo.value, storyUser: supported ? realName(host.getUserName?.()) : '' };
+    }
+    /** 主脑是谁：认人、你们的关系、人格。聊天和早晨一页共用。 */
+    function self() {
+        const profile = get(), thread = scope.getPhoneState().threads[BRAIN], account = ctx.account.get(), content = knownText(thread);
+        const storyUser = ctx.host.capabilities?.floor === false ? '' : realName(ctx.host.getUserName?.());
+        return {
+            brain_names: tpl => tpl('brain_names', { realName: profile.callMe ? `「${profile.callMe}」` : '还没告诉主脑，想知道就自然地问一次',
+                storyUser: storyUser ? `「${storyUser}」` : '（没开着故事）', userId: account.id }),
+            brain_owner: tpl => account.owner && tpl('brain_owner'),
+            relation_now: tpl => thread.relationNow?.text && tpl('relation_now', { content: thread.relationNow.text }),
+            c_knows_u: tpl => content && tpl('c_knows_u', { content }),
+            brain_persona: tpl => tpl(personas.some(item => item.id === profile.persona) ? profile.persona : defaults.persona),
+            brain_custom: tpl => (profile.personality || profile.voice) && tpl('brain_custom', { personality: profile.personality, voice: profile.voice }),
+        };
+    }
+    async function request(turn) {
+        const settings = getSettings(), phone = scope.getPhoneState(), profile = get();
+        const contact = phone.contacts[BRAIN], thread = phone.threads[BRAIN];
+        const wall = phone.wall === true ? readWall() : null;
+        const storyUser = ctx.host.capabilities?.floor === false ? '' : realName(ctx.host.getUserName?.());
+        const userLabel = profile.callMe || '对方'; // 酒馆里的名字是角色的，不拿来当本名
+        const now = clock.now(), zone = realTime(now, settings, offsetMinutes);
+        turn.brainClock = { now, zone };
+        const ids = new Set(turn.userMsgIds), hot = thread.hotMessages;
+        const signal = hot.filter(msg => ids.has(msg.id) && msg.kind !== 'retracted');
+        const lookup = new Map(hot.map(msg => [msg.id, msg]));
+        const line = msg => messageLine(msg, contact.name, userLabel, { lookup, reply: true });
+        const query = signal.filter(msg => msg.from === 'me').map(msg => msg.text).filter(Boolean).join('\n');
+        const hits = knowledge.search(query);
+        const notes = rankNotes(thread.notebook, recentQuery(thread, turn.userMsgIds), undefined, { now, options: settings.notebook });
+        const archives = profile.archives ? Object.values(settings.lives ?? {}).sort((a, b) => b.createdAt - a.createdAt).slice(0, 6)
+            .map(life => {
+                const names = Object.values(life.phone.contacts).map(c => c.name).join('、');
+                const latest = Object.values(life.phone.threads).flatMap(t => t.softSummaries ?? []).sort((a, b) => b.createdAt - a.createdAt)[0];
+                return [life.name, names, latest?.diaryText].filter(Boolean).join('｜').slice(0, 120);
+            }) : [];
+        const diary = thread.softSummaries?.slice(-5).map(sum => sum.diaryText).filter(Boolean).join('\n');
+        const recent = hot.filter(msg => !ids.has(msg.id)).slice(-(settings.rules.phoneHistoryLimit ?? 50));
+        const known = stickers.sample(contact).join('、');
+        const gap = recent.length ? `距上次聊天约 ${Math.max(0, Math.floor((now - (recent.at(-1)?.createdAt ?? now)) / 60000))} 分钟` : '';
+        // 故事里的 {{user}} / {{char}} 是角色，先换好，免得被当成手机这头的本人和主脑。
+        const inStory = text => fillNames(text, { charName: wall.title, userName: storyUser });
+        const told = ctx.morning?.told(), won = profile.feats ? ctx.feats.untold() : [];
+        turn.featIds = won.map(feat => feat.id);
+        const built = assembleRequest(settings, BRAIN, {
+            ...self(),
+            identity: tpl => tpl('brain_identity'),
+            soft_summaries: () => labeled(settings, 'softSummaries', diary, '\n'),
+            notebook_recall: tpl => notes.length && tpl('notebook_recall', { content: notes.map(note => `- ${note.category}｜${note.text}`).join('\n') }),
+            brain_archives: tpl => archives.length && tpl('brain_archives', { lives: archives.join('\n') }),
+            brain_story: tpl => wall?.ready && tpl('brain_story', { storyName: wall.title || '未命名', floors: wall.floors, storyUser: storyUser || '用户',
+                storyPersona: inStory(ctx.host.getUserPersona?.()).trim() || '（没写）', storyCard: inStory(wall.card) || '（没写）',
+                storyText: inStory([wall.summary && `前情总结：\n${wall.summary}`, wall.text].filter(Boolean).join('\n\n')) }),
+            brain_feats: tpl => won.length && tpl('brain_feats', { items: won.map(feat => `「${feat.name}」：${feat.how}`).join('\n') }),
+            morning_told: tpl => told && tpl('morning_told', { content: told }),
+            brain_knowledge: tpl => hits.length && tpl('brain_knowledge', { version: knowledge.status().version,
+                items: hits.map(entry => `${entry.title}\n${entry.text}`).join('\n\n') }),
+            now: tpl => tpl('brain_now', { ...zone, weather: '', gap }),
+            transcript: () => labeled(settings, 'transcript', recent.map(line).join('\n'), '\n'),
+            task: tpl => tpl('brain_task', { amount: promptAmount({ ...settings, rules: { promptProfile: { amount: profile.amount } } }, 'chat'),
+                knownStickers: known ? `已知表情：${known}` : '当前没有可用表情' }),
+            brain_wall: tpl => wall?.ready && tpl('brain_wall', { storyUser: storyUser || '用户' }),
+            inner_voice_rules: tpl => contact.perspective && tpl('chat_inner_voice_rules'),
+            notebook_rules: tpl => thread.autoNotes && tpl('notebook_rules', { categories: categories.join('、') }),
+            brain_later: tpl => profile.later && tpl('brain_later', zone),
+            input: tpl => signal.length ? [promptLabel(settings, 'signalOpen'), signal.map(line).join('\n'), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n')
+                : turn.poked ? tpl('brain_opener') : '（请继续）',
+        }, { charName: contact.name, userName: userLabel });
+        const { messages, blocks, tokens, bodyTokens, headTailTokens } = built;
+        const block = id => blocks.find(item => item.id === id);
+        turn.promptMeta = { blocks, tokens, bodyTokens, headTailTokens, innerVoiceRuleTokens: block('inner_voice_rules').tokens,
+            recallIds: block('notebook_recall').empty ? [] : notes.map(note => note.id) };
+        turn.recallTrace = { layer: 'local', hits: turn.promptMeta.recallIds };
+        turn.storyTime = '';
+        const latestUser = hot.findLast(msg => msg.from === 'me');
+        turn.brainRevision = turn.poked && !ids.size || ids.has(latestUser?.id) ? (phone.userRevision ?? 0) : null;
+        turn.controller?.signal.throwIfAborted();
+        await scope.mutatePhone(p => {
+            turn.controller?.signal.throwIfAborted();
+            const included = new Set([...recent, ...signal].map(msg => msg.id));
+            for (const msg of p.threads[BRAIN].hotMessages) if (msg.from === 'me' && msg.kind !== 'retracted' && included.has(msg.id)) msg.seenByPeer = true;
+        });
+        return { messages, maxTokens, forceSubApi: true };
+    }
+    async function accept(turn) {
+        await ctx.feats.markTold(turn.featIds);
+        if (!turn.reply?.later || turn.brainRevision == null) return;
+        await scope.mutatePhone(phone => {
+            if (!kernel.isEnabled() || phone.profile?.later === false || (phone.userRevision ?? 0) !== turn.brainRevision) return;
+            phone.later = turn.reply.later;
+        });
+        arm();
+    }
+    async function agreement(record) {
+        if (!kernel.isEnabled()) return;
+        const now = clock.now();
+        await scope.mutatePhone(p => {
+            p.reminders = (p.reminders ?? []).filter(item => item.id !== record.id);
+            if (record.state !== 'active') return;
+            const time = /(?:^|\D)(\d{1,2})[:：](\d{2})(?!\d)/.exec(record.whenText);
+            if (!time) return;
+            const zone = realTime(now, getSettings(), offsetMinutes);
+            const date = /(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})(?=\s*[日号]|\s|$)/.exec(record.whenText);
+            const local = new Date(now + zone.offset * 60000);
+            if (date) {
+                local.setUTCFullYear(date[1] ? +date[1] : local.getUTCFullYear(), +date[2] - 1, +date[3]);
+                if (local.getUTCMonth() !== +date[2] - 1 || local.getUTCDate() !== +date[3]) return;
+            }
+            else if (/明天/.test(record.whenText)) local.setUTCDate(local.getUTCDate() + 1);
+            else if (/后天/.test(record.whenText)) local.setUTCDate(local.getUTCDate() + 2);
+            let hour = +time[1];
+            if (hour < 12 && /(?:下午|傍晚|晚上|夜里)\s*\d{1,2}[:：]/.test(record.whenText)) hour += 12;
+            if (hour > 23 || +time[2] > 59) return;
+            local.setUTCHours(hour, +time[2], 0, 0);
+            let at = local.getTime() - zone.offset * 60000;
+            if (at <= now && !date && !/今天/.test(record.whenText)) at += DAY;
+            if (at <= now) return;
+            p.reminders.push({ id: record.id, at, text: `约定提醒：${record.text}` });
+        });
+        arm();
+    }
+    return { api, request, accept, agreement, arm, self,
+        ensure: async () => { if (!scope.getPhoneState()) await store.mutateSettings(ensure); await ctx.account.ensure(); },
+        parse(raw, options, turn) {
+            const { now, zone } = turn.brainClock;
+            return brainReply(raw, options, now, zone);
+        },
+        module: { id: BRAIN,
+            async activate() {
+                if (scope.getPhoneState()?.threads[BRAIN]?.hotMessages.some(msg => msg.from === 'me' && msg.deliveryState === 'pending')) {
+                    await scope.mutatePhone(phone => {
+                        for (const msg of phone.threads[BRAIN].hotMessages) if (msg.from === 'me' && msg.deliveryState === 'pending') msg.deliveryState = 'failed';
+                    });
+                }
+                await deliver();
+            },
+            deactivate() { kernel.timers.clearTimeout(timer); timer = null; knowledge.stop(); },
+        } };
+}

@@ -1,0 +1,149 @@
+#bp-live-root .lv-statuslock:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  color: var(--lv-ink-2);
+}
+#bp-live-root[data-locked="yes"] .lv-status .lv-clock {
+  display: none;
+}
+#bp-live-root .lv-privacy-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: var(--lv-sheet);
+  border: 1px solid var(--lv-border);
+  border-radius: var(--lv-r-m);
+}
+#bp-live-root .lv-privacy-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--lv-accent);
+}
+#bp-live-root .lv-privacy-card h3 {
+  font: 600 calc(18px*var(--lv-fs)) var(--lv-font-title);
+}
+#bp-live-root .lv-privacy-card p {
+  font-size: calc(13px*var(--lv-fs));
+  line-height: 1.65;
+  color: var(--lv-ink-muted);
+  text-wrap: pretty;
+}
+#bp-live-root .lv-privacy-card .lv-field {
+  margin: 0;
+}
+#bp-live-root .lv-private-lock {
+  gap: 10px;
+}
+#bp-live-root .lv-private-lock .lv-notices:empty {
+  display: none;
+}
+#bp-live-root .lv-private-time {
+  position: relative;
+  flex: 0 0 160px;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--lv-r-m);
+  background: var(--lv-folio-plate);
+}
+#bp-live-root .lv-private-clock {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 14px;
+  background: linear-gradient(var(--lv-clear), var(--lv-folio-plate) 66%);
+  color: var(--lv-folio-leaf);
+}
+#bp-live-root .lv-private-clock .lv-time {
+  font-size: 65px;
+}
+#bp-live-root .lv-private-clock .lv-time span {
+  color: inherit;
+}
+#bp-live-root .lv-pin-form {
+  display: grid;
+  gap: 8px;
+  padding: 13px;
+  background: var(--lv-sheet);
+  border: 1px solid var(--lv-border);
+  border-radius: var(--lv-r-m);
+}
+#bp-live-root .lv-pin-form:focus-visible {
+  outline-offset: 1px;
+}
+#bp-live-root .lv-pin-form header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+#bp-live-root .lv-pin-form h2 {
+  font: 600 calc(19px*var(--lv-fs)) var(--lv-font-title);
+}
+#bp-live-root .lv-pin-form header span {
+  color: var(--lv-ink-muted);
+  font-size: calc(12px*var(--lv-fs));
+}
+#bp-live-root .lv-pin-dots {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  padding: 4px;
+}
+#bp-live-root .lv-pin-dots i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--lv-accent);
+  border-radius: var(--lv-r-pill);
+}
+#bp-live-root .lv-pin-dots i.lv-filled {
+  background: var(--lv-accent);
+}
+#bp-live-root .lv-pin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+#bp-live-root .lv-pin-form .lv-pin-key {
+  min-height: 44px;
+  padding: 2px 6px;
+  border: 1px solid var(--lv-border);
+  border-radius: var(--lv-r-s);
+  background: var(--lv-surface);
+  font: calc(24px*var(--lv-fs))/1 var(--lv-font-num);
+}
+#bp-live-root .lv-pin-form [data-act="pin-key:delete"],
+#bp-live-root .lv-pin-form .lv-pin-enter {
+  font: 600 calc(13px*var(--lv-fs)) var(--lv-font-sans);
+}
+#bp-live-root .lv-pin-form .lv-pin-enter {
+  background: var(--lv-accent-soft);
+  color: var(--lv-accent);
+}
+#bp-live-root .lv-pin-feedback {
+  color: var(--lv-danger);
+  font-size: calc(12px*var(--lv-fs));
+  line-height: 1.5;
+}
+#bp-live-root .lv-pin-feedback:empty {
+  display: none;
+}
+#bp-live-root .lv-forgot-pin {
+  font-size: calc(13px*var(--lv-fs));
+  color: var(--lv-ink-muted);
+  line-height: 1.65;
+}
+#bp-live-root .lv-forgot-pin summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--lv-accent);
+}
+
+#bp-live-root .lv-recovery-code {display:block;padding:12px;border:1px solid var(--lv-border);border-radius:8px;color:var(--lv-accent-ink);font-family:var(--lv-font-num);overflow-wrap:anywhere;user-select:all;}
+#bp-live-root .lv-recovery-form {margin-block-start:6px;}
+#bp-live-root .lv-recovery-check {display:flex;align-items:center;gap:8px;}

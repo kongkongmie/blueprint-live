@@ -1,0 +1,257 @@
+// 提示词工坊的内核：列出词条、检查改动、拿示例资料试拼任意一个场景。只读，不发请求。
+import { SCENES, normalizeLayouts, scenesOf } from './prompt-layout.js';
+import { buildRewriteRequest } from '../realtime/schedule-reveal.js';
+import { buildWeatherRequest } from '../realtime/story-weather.js';
+import { buildVisionMessages } from '../core/vision-caption.js';
+import { PROMPT_MODULES, PROMPT_TEMPLATES } from '../../prompts/templates.js';
+import { createDefaultSettings, createContact, createThread } from '../storage/schema.js';
+import { buildChatMessages } from './prompt-builder.js';
+import { buildStageMessages } from './stage-prompt.js';
+import { letterSignal, tripSignal } from './mail-format.js';
+import { diarySignal } from './diary-format.js';
+import { buildDrawRequest } from './draw-prompt.js';
+import { buildCleanPrompt } from './card-cleaner.js';
+import { buildSummaryRequest } from './soft-summary.js';
+import { buildBatchRequest } from '../realtime/schedule-plan.js';
+import { buildFeedRequest } from '../social/feed-service.js';
+import { buildPeekRequest } from '../peek/peek-service.js';
+import { buildLifeCardRequest } from '../core/life-card.js';
+import { groupRoster } from '../core/floor-groups.js';
+import { resolvePhoneClock } from '../realtime/clocks.js';
+import { fillNames } from './macros.js';
+import { promptAmount, renderPeekNotice, renderTemplate, resolvePrompt, listPromptTemplates } from './prompts.js';
+import { assembleRequest, messageTokens } from './request.js';
+import { CHAT_KEYWORDS, TASK_KEYWORDS } from './output-protocol.js';
+
+const variableLabels = {
+    charName: '当前角色的名字',
+    groupName: '当前群聊的名称', roster: '本轮可发言的群成员名单', amount: '当前回信条数偏好',
+    altOwner: '这次可以写谁的小号', knownStickers: '此轮可使用的表情列表', stickers: '群聊可用的表情名称',
+    presenceText: '角色当前是忙线还是睡着', doing: '角色正在做的事', searchLine: '本轮真实动态的候选内容',
+    items: '本轮提供的条目明细', maxPosts: '一轮最多新增的帖子数', maxComments: '一轮评论与回复的合计上限',
+    npcShare: '非联系人作者所占的比例', length: '希望生成的正文长度', content: '这一条的资料正文',
+    categories: '小本本用来归档的分类', personaBlock: '待参考或精简的人设原文', extractBlock: '勾选的设定与正文原料',
+    sections: '本次选中的分区或被翻看的分区名称',
+    dateText: '本轮任务使用的日期', messagesText: '上次小结以来的聊天与动态', current: '存档里已有的关系',
+    personaCard: '当前角色的人设与世界观', worldLabel: '联系人采用的世界时间模式', weekday: '当前星期几',
+    festivalLine: '当地正在过的节日', weatherLine: '任务所需的当前天气', userStatusLine: '用户设定的当前状态', relationNow: '两人目前的关系',
+    storyRecent: '正文或最近见面的进展', agreements: '双方当前仍有效的约定', chronicles: '过去写入的手机纪事',
+    lastChatLines: '最近几条手机消息', offlineHours: '离线上次到现在的小时数', nowText: '当前日期和钟点',
+    recentChat: '用来核对预写的近期消息', pendingList: '用短编号罗列的待发消息', lives: '用户允许主脑了解的人生近况',
+    date: '今天的日期', period: '当前是早晨、白天还是夜间', clock: '当前钟点', festival: '今天的节日',
+    gap: '距离上次对话的时间', weather: '当前的天气信息', personality: '用户为主脑自定的性格',
+    realName: '用户本人的名字，在主脑资料里填', storyUser: '用户在酒馆故事里扮演的角色名', userId: '用户的蓝图编号',
+    storyName: '酒馆里开着的故事', floors: '这段故事的楼数', storyPersona: '用户在故事里的人设', storyCard: '故事的角色卡设定', storyText: '前情总结与全部正文',
+    what: '用户这段时间要做的事', minutes: '一起待多少分钟', mood: '这段时间的气氛（平常或睡前）', entries: '没勾进素材的世界书条目开头',
+    cards: '这一趟要写几张明信片', hours: '这一趟总共多少小时', userName: '用户在正文里的名字', known: '已经登记过的手机名片',
+    handle: '小号的网名', real: '小号正主的名字',
+    voice: '用户为主脑自定的口吻', version: '本轮参考的知识库版本',
+};
+
+export function describePromptModules(settings) {
+    const entries = Object.fromEntries(listPromptTemplates(settings).map(entry => [entry.id, entry]));
+    return PROMPT_MODULES.map(({ id, title, templates }) => ({ id, title, templates: templates.map(key => {
+        const { name, stage, purpose, overridden, defaults, current, variables } = entries[key];
+        const { tips, persona, credit } = PROMPT_TEMPLATES[key];
+        return { id: key, name, stage, purpose, tips: tips ?? '', persona: persona ?? null, credit: credit ?? null, overridden,
+            variables: variables.map(name => ({ name, label: variableLabels[name] ?? '发送请求时填入的资料' })),
+            fields: Object.fromEntries(Object.keys(defaults).map(field => [field, { default: defaults[field], current: current[field] }])) };
+    }) }));
+}
+
+const references = text => [...String(text ?? '').matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]);
+export function lintPrompt(id, fields = {}) {
+    const def = resolvePrompt(id);
+    const results = [];
+    const report = (level, message) => results.push({ level, message });
+    for (const [field, text] of Object.entries(fields)) {
+        const original = def[field];
+        if (typeof original !== 'string' || typeof text !== 'string') continue;
+        const actual = references(text);
+        for (const key of new Set(references(original))) if (!actual.includes(key)) report('error', `${field} 缺少 {{${key}}}`);
+        for (const key of new Set(actual)) if (!def.variables.includes(key) && !references(original).includes(key)) report('error', `${field} 不能使用 {{${key}}}`);
+        for (const token of ['[LOAD:]', '<live>', '</live>', '<blueprint_archive>', '</blueprint_archive>']) {
+            if (original.includes(token) && !text.includes(token)) report('warn', `${field} 缺少 ${token}`);
+        }
+        for (const [slot] of original.matchAll(/\{\{(?:set|get)var::[^:{}]+(?:::|\}\})/g)) {
+            if (!text.includes(slot)) report('warn', slot.startsWith('{{get') ? `少了 ${slot}，尾部不再列出这一项` : `少了 ${slot}…}}，尾部格式会用默认的那一句`);
+        }
+        const keys = new Set([...CHAT_KEYWORDS, ...Object.values(TASK_KEYWORDS).flat()]);
+        for (const key of keys) {
+            const pattern = new RegExp(`(?:^|[\\n「> ])(?:##\\s+)?${key}(?=\\s|[:：]|$)`, 'm');
+            if (pattern.test(original) && !pattern.test(text)) report('warn', `${field} 缺少格式关键词「${key}」`);
+        }
+        const cap = '新帖最多 {{maxPosts}} 条，评论和回复合计最多 {{maxComments}} 条。';
+        if (original.includes(cap) && !text.includes(cap)) report('warn', '动态上限句发生变化，选择不限时可能无法省略上限');
+        for (const heading of original.match(/^## .+$/gm) ?? []) {
+            if (!text.split('\n').includes(heading)) report('error', `缺少分区标题「${heading}」`);
+        }
+    }
+    return results;
+}
+
+const now = Date.UTC(2026, 11, 23, 11);
+function fixture(view, contactId) {
+    const contact = view?.contacts?.[contactId] ?? createContact({
+        id: 'preview', name: '沈既白', personaCard: '经营旧书店，习惯把银杏叶夹在书里。',
+    });
+    const id = contact.id;
+    const userLabel = view?.user?.displayName || '小满';
+    const input = '雨停了。今晚还在车站见吗？';
+    const thread = structuredClone(view?.threads?.[id] ?? createThread(id));
+    thread.hotMessages.push({ id: 'prompt-preview-input', from: 'me', kind: 'text', text: input, createdAt: now, deliveryState: 'sent' });
+    thread.knowsUser ??= { text: '喜欢收集旧地图。' };
+    thread.relationNow ??= { text: '两人是熟识的朋友。' };
+    thread.notebook ||= [];
+    const state = {
+        ...view, worldMode: view?.worldMode ?? 'co_world', user: { displayName: userLabel, persona: '爱找旧地图。', ...view?.user },
+        contacts: { ...view?.contacts, [id]: { ...contact, perspective: true, presence: 'busy', doing: '给旧书包封面' } },
+        threads: { ...view?.threads, [id]: thread }, agreements: view?.agreements ?? [], chronicles: view?.chronicles ?? [],
+    };
+    return { contact, id, userLabel, input, state, sample: !view?.contacts?.[contactId] };
+}
+
+/** 这条词条在哪个场景里能看到。 */
+function sceneOf(id) {
+    if (id.startsWith('brain_')) return 'brain';
+    if (id.startsWith('morning_')) return id === 'morning_told' ? 'brain' : 'morning';
+    if (id.startsWith('life_call_')) return 'call';
+    if (id.startsWith('life_stay_')) return 'stay';
+    if (id.startsWith('mail_trip_')) return 'trip';
+    if (id.startsWith('mail_letter_') || id === 'mail_voice') return 'letter';
+    if (id.startsWith('diary_')) return 'diary';
+    if (id.startsWith('life_novel_')) return 'novel';
+    if (id.startsWith('life_stage_')) return 'stage';
+    if (id === 'life_card_draft') return 'card';
+    if (id.startsWith('peek_section_') || id === 'peek_phone') return 'peek';
+    if (id.startsWith('card_clean') || id.startsWith('clean_')) return 'clean';
+    if (['soft_summary', 'soft_summary_group', 'summary_relation', 'notebook_rules'].includes(id)) return 'summary';
+    if (id.startsWith('schedule_')) return 'schedule';
+    if (id.startsWith('feed_')) return 'feed';
+    if (id.startsWith('draw_')) return 'draw';
+    if (id === 'story_weather') return 'weather';
+    return PROMPT_TEMPLATES[id]?.module === 'group' ? 'group' : 'dm';
+}
+
+/** 试看时把默认关着的词条也打开，否则改了看不见。 */
+function switchOn(settings, scene, id) {
+    const block = { chat_inner_voice_rules: 'inner_voice_rules', chat_rich_rules: 'rich_rules', chat_retract_rules: 'retract_rules',
+        chat_share_rules: 'share_rules', chat_feed_rules: 'feed_rules', summary_relation: 'relation_rules', floor_group_rich: 'group_actions', mail_chat_rules: 'mail_rules' }[id] ?? id;
+    if (!scenesOf(block).includes(scene)) return settings;
+    const layouts = normalizeLayouts(settings.prompts?.layouts);
+    layouts[scene] = layouts[scene].map(b => b.id === block ? { ...b, enabled: true } : b);
+    return { ...settings, prompts: { ...settings.prompts, layouts } };
+}
+
+export function previewPrompt(id, { settings = createDefaultSettings(), view, contactId, draft } = {}) {
+    const def = resolvePrompt(id, settings);
+    const open = '\uE100', close = '\uE101';
+    const fields = Object.fromEntries(['text', 'system', 'user'].filter(key => typeof def[key] === 'string').map(key => {
+        const value = typeof draft?.[key] === 'string' && draft[key].trim() ? draft[key].slice(0, 12_000) : def[key];
+        return [key, open + value + close];
+    }));
+    settings = { ...settings, prompts: { ...settings.prompts, overrides: { ...settings.prompts?.overrides, [id]: fields } } };
+    const { messages, sample } = previewScene(sceneOf(id), { settings, view, contactId, focus: id });
+    const highlights = [];
+    const cleaned = messages.map(({ role, content }, message) => {
+        let start = 0, text = '';
+        for (const part of content.split(/([\uE100\uE101])/)) {
+            if (part === open) start = text.length;
+            else if (part === close) highlights.push({ message, start, end: text.length });
+            else text += part;
+        }
+        return { role, content: text };
+    });
+    return { messages: cleaned, highlights, tokens: messageTokens(cleaned), sample };
+}
+
+/** 用示例资料（或选中的联系人）试拼一个场景。focus = 正在看的词条，会补上让它出现的条件。 */
+export function previewScene(scene, { settings = createDefaultSettings(), view, contactId, focus = '' } = {}) {
+    if (!Object.hasOwn(SCENES, scene)) throw new Error('未知场景');
+    const f = fixture(view, contactId);
+    if (focus) settings = switchOn(settings, scene, focus);
+    const { messages, blocks } = sceneRequest(scene, f, settings, focus);
+    return { messages, blocks: blocks ?? [], tokens: messageTokens(messages), sample: f.sample, contact: f.contact };
+}
+
+function sceneRequest(scene, f, settings, id) {
+    const { state, contact, userLabel, input } = f;
+    const thread = state.threads[f.id];
+    const clockInfo = resolvePhoneClock({ worldMode: state.worldMode, now, offsetMinutes: 480 });
+    const archive = [contact.name, contact.personaCard, userLabel + '：' + input].filter(Boolean).join('\n');
+    const names = { charName: contact.name, userName: userLabel };
+    if (id === 'vision_caption') return { messages: buildVisionMessages(settings, '').map(({ role, content }) => ({
+        role, content: content.map(part => part.type === 'text' ? part.text : '［示例图片］').join('\n'),
+    })) };
+    // 交给酒馆正文的、夹在人设里的几段不单独占词条，单独看。
+    const alone = { life_meet_supplement: { content: '- 约好今晚在车站见。\n- 沈既白把银杏书签带在身上。' },
+        story_name_card: { userName: userLabel, known: '<!--手机名片｜晚安勿扰｜沈既白｜小号｜不知道-->' },
+        story_alt_known: { handle: '晚安勿扰', real: contact.name }, story_alt_hidden: { handle: '晚安勿扰', real: contact.name } }[id];
+    if (alone) return { messages: [{ role: 'system', content: fillNames(renderTemplate(resolvePrompt(id, settings).text, alone), names) }] };
+    switch (scene) {
+    case 'brain': case 'morning': {
+        const sample = key => tpl => tpl(key, { ...Object.fromEntries(resolvePrompt(key).variables.map(name => [name, variableLabels[name]])),
+            amount: promptAmount(settings, 'chat'), knownStickers: '已知表情：探出头', clock: clockInfo.clock, date: clockInfo.displayDate,
+            weekday: clockInfo.weekday, period: clockInfo.period, festival: '', weather: '', gap: '距上次聊天约 40 分钟', categories: '喜好、忌讳、日程',
+            realName: `「${userLabel}」`, storyUser: '「阿满」', userId: '001024', storyName: '旧书店', floors: 32, items: '「夜猫子」：连着三天过了零点还在聊天' });
+        const self = {
+            brain_names: sample('brain_names'), brain_owner: tpl => id === 'brain_owner' && tpl('brain_owner'),
+            relation_now: tpl => tpl('relation_now', { content: '聊得来的搭档。' }), c_knows_u: tpl => tpl('c_knows_u', { content: '喜欢收集旧地图。' }),
+            brain_persona: sample(id.startsWith('brain_persona_') ? id : 'brain_persona_yuansheng'), brain_custom: sample('brain_custom'),
+        };
+        if (scene === 'morning') return assembleRequest(settings, scene, {
+            ...self, identity: sample('morning_identity'), past: tpl => tpl('morning_past', { content: '- 昨天降温，围巾在柜子左边。' }),
+            transcript: () => '【最近的聊天】\n主脑：今天归档到一本菜谱。',
+            task: tpl => tpl('morning_task', { amount: promptAmount(settings, 'morning') }),
+            input: tpl => tpl('morning_page', { clock: '07:40', content: '日子：2026-12-23 周三，冬至第二天\n天气：临江，小雨，5° 到 9°\n今天：和沈既白说好：车站见，19:00' }),
+        }, { charName: '主脑', userName: userLabel });
+        return assembleRequest(settings, scene, {
+            ...self, brain_story: sample('brain_story'), brain_feats: sample('brain_feats'), brain_wall: sample('brain_wall'),
+            morning_told: tpl => tpl('morning_told', { content: '今天降温，围巾在柜子左边。' }),
+            identity: sample('brain_identity'), now: sample('brain_now'), task: sample('brain_task'),
+            brain_archives: sample('brain_archives'), brain_knowledge: sample('brain_knowledge'),
+            transcript: () => '【最近的聊天】\n主脑：今天归档到一本菜谱。', inner_voice_rules: sample('chat_inner_voice_rules'),
+            notebook_rules: sample('notebook_rules'), brain_later: sample('brain_later'),
+            input: tpl => id === 'brain_opener' ? tpl('brain_opener') : `<最新信号>\n${userLabel}：${input}\n</最新信号>`,
+        }, { charName: '主脑', userName: userLabel });
+    }
+    case 'stage': case 'novel': case 'call': case 'stay': case 'letter': case 'trip': case 'diary':
+        if (id.endsWith('_voice')) state.contacts[f.id].chatVoice ||= '句子短，熟了才开玩笑。';
+        return buildStageMessages({ mode: scene, settings, chatState: state, contactId: f.id, input, userLabel, now, clockInfo, ...{
+            call: { input: 'say', rounds: [{ who: 'ta', text: '喂？' }, { who: 'env', text: '翻书声停了' }, { who: 'me', text: input }] },
+            stay: { input: '第三章', stay: { what: id === 'life_stay_sleep' ? 'sleep' : 'study', goal: '第三章', minutes: 25 } },
+            letter: { input: letterSignal({ userLabel, text: input }) },
+            trip: { input: tripSignal({ userLabel, wish: '海边', items: ['旧相机', '一包糖'], span: 'day' }), mail: { past: ['- 山里的小站'], vars: { cards: 3, hours: 24 } } },
+            diary: { input: diarySignal({ userLabel, mood: '有点累', weather: '小雨', text: input }) },
+        }[scene] });
+    case 'card': return buildLifeCardRequest(settings, { material: archive, ...names });
+    case 'peek': return buildPeekRequest(settings, { user: userLabel, charName: contact.name, archive });
+    case 'clean': return buildCleanPrompt({ settings, charName: contact.name, personaMode: 'cleaned', personaText: contact.personaCard || archive,
+        extractSources: [{ title: '旧书店见闻', content: input }], userMemory: true, userPersona: '爱找旧地图。', roster: '林屿：旧书店隔壁花店的老板。' });
+    case 'summary': return buildSummaryRequest(settings, { ...names, dateText: clockInfo.dateStr, messagesText: archive,
+        ...(id === 'soft_summary_group' ? { group: true } : { relation: true, remember: true }) });
+    case 'schedule':
+        if (id === 'schedule_rewrite') return buildRewriteRequest(settings, { charName: contact.name, nowText: clockInfo.clock,
+            recentChat: archive, agreements: '今晚在车站见', pendingList: '1. 书店还开着。' }, userLabel);
+        return buildBatchRequest(contact, state, state, clockInfo, settings, { now, offlineHours: 24, compressed: id === 'schedule_compressed' });
+    case 'feed': return buildFeedRequest(id === 'feed_npc_rules' ? { ...settings, feed: { ...settings.feed, npcLevel: 'normal' } } : settings,
+        { archive, ...names, layer: id === 'feed_floor_task' });
+    case 'draw': return buildDrawRequest(settings, { desc: '傍晚的站台，对着玻璃门拍的自己，围巾裹到下巴', name: contact.name, userName: userLabel,
+        ...(id === 'draw_looks' ? { persona: contact.personaCard } : { looks: 'adult man, short black hair, grey eyes, thin silver glasses' }) });
+    case 'weather': return buildWeatherRequest(settings, { day: clockInfo.dateStr, city: '临江', climateCity: '杭州' }, archive);
+    }
+    const common = { settings, chatState: state, contactId: f.id, now, clockInfo, userName: userLabel, userBatchIds: ['prompt-preview-input'],
+        stickers: ['探出头'], poked: true, feedRound: settings.feed?.every ?? 1 };
+    if (scene === 'group') {
+        const guest = { id: 'preview-guest', name: '林屿' };
+        thread.kind = 'group';
+        const roster = groupRoster({ name: '车站见', participantIds: [f.id, guest.id] }, { ...state.contacts, [guest.id]: guest }, () => '');
+        const { messages, meta } = buildChatMessages({ ...common, ...(id === 'group_watch' && { userBatchIds: [] }), groupTask: { name: '车站见', roster } });
+        return { messages, blocks: meta.blocks };
+    }
+    if (id === 'notebook_recall' && !thread.notebook.length) thread.notebook.push({ id: 'preview-note', category: '喜好', text: '爱找车站附近的旧书店。' });
+    const { messages, meta } = buildChatMessages({ ...common, canMail: id === 'mail_chat_rules', peekNotice: id === 'peek_notice' ? renderPeekNotice(settings, ['相册']) : '',
+        feedCandidates: [{ ref: 'F1', sourceLabel: '城南日报', title: '车站旁的旧书集市' }], allowSearch: true,
+        recallIds: id === 'notebook_recall' ? thread.notebook.filter(note => !note.deleted).slice(0, 3).map(note => note.id) : undefined });
+    return { messages, blocks: meta.blocks };
+}

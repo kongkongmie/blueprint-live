@@ -1,0 +1,43 @@
+/* 字号四档：全部字号都写成 calc(Npx*var(--lv-fs))，由 scripts/font-scale.mjs 统一换 */
+#bp-live-root {--lv-fs:1;}
+#bp-live-root[data-text="s"] {--lv-fs:.92;}
+#bp-live-root[data-text="l"] {--lv-fs:1.13;}
+#bp-live-root[data-text="xl"] {--lv-fs:1.27;}
+/* 地方固定的几处不跟着长 */
+#bp-live-root :is(.lv-status, .lv-capsule, .lv-home-date) {--lv-fs:1;}
+#bp-live-root[data-text="xl"] :is(.lv-dock, .lv-homeapps) {--lv-fs:1.13;}
+#bp-live-root .lv-sizes {display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--lv-border);border-radius:var(--lv-r-m);overflow:hidden;}
+#bp-live-root .lv-sizes button {display:grid;grid-template-rows:34px auto;justify-items:center;align-items:end;gap:3px;min-height:72px;padding:8px 0 10px;border:0;border-radius:0;background:var(--lv-clear);color:var(--lv-ink-2);}
+#bp-live-root .lv-sizes button + button {border-inline-start:1px solid var(--lv-border-soft);}
+#bp-live-root .lv-sizes .lv-selected {background:var(--lv-accent-soft);color:var(--lv-accent-ink);}
+#bp-live-root .lv-sizes b {--lv-fs:1;font:400 calc(20px*var(--lv-fs))/1.2 var(--lv-font-title);}
+#bp-live-root .lv-sizes [data-size="s"] {font-size:calc(16px*var(--lv-fs));}
+#bp-live-root .lv-sizes [data-size="l"] {font-size:calc(24px*var(--lv-fs));}
+#bp-live-root .lv-sizes [data-size="xl"] {font-size:28px;}
+#bp-live-root .lv-sizes small {--lv-fs:1;font-size:calc(12px*var(--lv-fs));}
+
+/* 引用：贴在气泡里的一小条，谁说的一行，说了什么最多两行；点一下回到那条 */
+#bp-live-root .lv-messagequote {display:block;position:relative;box-sizing:border-box;width:auto;max-width:100%;min-height:0;margin:1px 0 7px;padding:0 0 0 11px;border:0;border-radius:0;background:var(--lv-clear);color:var(--lv-ink-muted);font:400 calc(13px*var(--lv-fs))/1.5 var(--lv-font-sans);text-align:start;white-space:normal;}
+#bp-live-root .lv-messagequote::before {content:"";position:absolute;inset:3px auto 3px 0;width:2px;border-radius:2px;background:var(--lv-gold);}
+#bp-live-root .lv-messagequote b {display:block;color:var(--lv-gold-ink);font-size:calc(12px*var(--lv-fs));font-weight:400;}
+#bp-live-root .lv-messagequote span {display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;}
+#bp-live-root .lv-msgbody > .lv-messagequote {margin:2px 4px 6px;}
+#bp-live-root[data-bubble="solid"] .lv-theirs .lv-bubble .lv-messagequote, #bp-live-root[data-bubble="solid"] .lv-theirs .lv-bubble .lv-messagequote b {color:inherit;}
+#bp-live-root .lv-composequote {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 8px 5px 16px;}
+#bp-live-root .lv-composequote .lv-messagequote {flex:1;min-width:0;margin:0;}
+#bp-live-root .lv-composequote .lv-messagequote span {-webkit-line-clamp:1;}
+#bp-live-root .lv-composequote .lv-iconbtn {flex:none;}
+@keyframes lv-found {from {background:var(--lv-gold-soft);}}
+#bp-live-root .lv-found {border-radius:var(--lv-r-m);animation:lv-found 1.6s ease-out;}
+
+/* 心声：气泡下面的边注，小眼睛起头，默认收着，点开才看见 */
+#bp-live-root .lv-inner-voice {max-width:21em;margin:6px 0 8px 3px;color:var(--lv-gold-ink);font:400 calc(14px*var(--lv-fs))/1.7 var(--lv-font-serif);text-align:start;}
+#bp-live-root .lv-inner-voice > summary {display:flex;align-items:center;gap:6px;width:max-content;min-height:24px;color:var(--lv-ink-muted);font-size:calc(12px*var(--lv-fs));list-style:none;cursor:pointer;position:relative;}
+#bp-live-root .lv-inner-voice > summary::-webkit-details-marker {display:none;}
+#bp-live-root .lv-inner-voice > summary svg {flex:none;color:var(--lv-gold);}
+#bp-live-root .lv-inner-voice > summary::after {content:'';position:absolute;inset:-8px -10px;}
+#bp-live-root .lv-inner-voice > p {margin:0 0 0 22px;overflow-wrap:anywhere;text-wrap:pretty;}
+#bp-live-root :is(.lv-event, .lv-retraction) .lv-inner-voice {width:fit-content;margin-inline:auto;}
+#bp-live-root .lv-retraction .lv-inner-voice {margin-block:0;}
+#bp-live-root .lv-page[data-background] .lv-inner-voice {width:fit-content;padding:3px 10px;border-radius:var(--lv-r-s);background:var(--lv-surface);}
+#bp-live-root .lv-page[data-background] .lv-msgbody > .lv-messagequote {padding-block:3px;padding-inline-end:8px;background:var(--lv-surface);}

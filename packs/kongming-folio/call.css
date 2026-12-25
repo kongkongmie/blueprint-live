@@ -1,0 +1,54 @@
+/* 打电话：星环居中，字幕靠近的亮、远的淡 */
+#bp-live-root .lv-callpage {flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:8px 20px 22px;background:var(--lv-surface);color:var(--lv-ink);}
+#bp-live-root .lv-callpage > header {align-self:stretch;display:flex;align-items:center;gap:8px;min-height:40px;position:relative;z-index:1;}
+#bp-live-root .lv-callpage > header span {flex:1;}
+#bp-live-root .lv-callpage > header .lv-iconbtn {border:0;background:var(--lv-clear);}
+#bp-live-root .lv-callvoice {display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:99px;color:var(--lv-ink-muted);font-size:calc(12px*var(--lv-fs));}
+#bp-live-root .lv-callvoice[aria-pressed=true] {color:var(--lv-accent-ink);background:var(--lv-accent-soft);}
+#bp-live-root .lv-callface {position:relative;flex:none;width:min(100%,280px);height:190px;margin-top:-14px;display:grid;place-items:center;}
+#bp-live-root .lv-callorbit {position:absolute;inset:-34px -30px;-webkit-mask-image:radial-gradient(closest-side,var(--lv-ink) 62%,transparent);mask-image:radial-gradient(closest-side,var(--lv-ink) 62%,transparent);transition:opacity .6s;}
+#bp-live-root .lv-callorbit canvas {width:100%;height:100%;display:block;}
+#bp-live-root .lv-callpage[data-phase=ended] .lv-callorbit {opacity:.35;}
+#bp-live-root .lv-callface .lv-callportrait {position:relative;width:84px;height:84px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 5px var(--lv-surface);}
+#bp-live-root .lv-callface .lv-callportrait img {width:100%;height:100%;object-fit:cover;border-radius:50%;}
+#bp-live-root .lv-callpage > h1 {margin:4px 0 2px;font:600 calc(21px*var(--lv-fs))/1.4 var(--lv-font-title);text-align:center;}
+#bp-live-root .lv-callstate {margin:0;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));font-variant-numeric:tabular-nums;text-align:center;text-wrap:balance;}
+#bp-live-root .lv-callstate[data-error] {color:var(--lv-danger);}
+#bp-live-root .lv-calllines {flex:1;min-height:0;width:100%;max-width:440px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:22px 4px 14px;-webkit-mask-image:linear-gradient(transparent,var(--lv-ink) 34px);mask-image:linear-gradient(transparent,var(--lv-ink) 34px);}
+#bp-live-root .lv-calllines::before {content:"";margin-top:auto;}
+#bp-live-root .lv-callline {margin:0;font:400 calc(17px*var(--lv-fs))/1.7 var(--lv-font-title);overflow-wrap:anywhere;text-wrap:pretty;}
+#bp-live-root .lv-callline[data-who=env] {color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-callline[data-who=me] {align-self:flex-end;max-width:82%;color:var(--lv-accent-ink);font:400 calc(14px*var(--lv-fs))/1.65 var(--lv-font-sans);text-align:right;}
+#bp-live-root .lv-calllines .lv-callline {animation:lv-callline .5s both;}
+#bp-live-root .lv-calllines .lv-callline:nth-last-child(n+5) {opacity:.55;}
+@keyframes lv-callline {from {translate:0 8px;filter:opacity(0);}}
+#bp-live-root .lv-callsay {width:100%;max-width:440px;display:flex;align-items:center;gap:8px;margin-bottom:16px;padding:4px 4px 4px 16px;border:1px solid var(--lv-border);border-radius:99px;background:var(--lv-sheet);}
+#bp-live-root .lv-callsay[hidden] {display:none;}
+#bp-live-root .lv-callsay input {flex:1;min-width:0;min-height:40px;border:0;background:var(--lv-clear);color:var(--lv-ink);font-size:calc(16px*var(--lv-fs));outline:0;}
+#bp-live-root .lv-callsay:focus-within {border-color:var(--lv-accent);}
+#bp-live-root .lv-callpage > footer {flex:none;display:flex;justify-content:center;gap:44px;}
+#bp-live-root .lv-callact {display:grid;justify-items:center;gap:7px;color:var(--lv-ink-2);font-size:calc(12px*var(--lv-fs));}
+#bp-live-root .lv-callact i {display:grid;place-items:center;width:58px;height:58px;border:1px solid var(--lv-border);border-radius:50%;background:var(--lv-sheet);}
+#bp-live-root .lv-callact:disabled {opacity:.45;}
+#bp-live-root .lv-callend i {border-color:var(--lv-clear);background:var(--lv-danger);background:hsl(from var(--lv-danger) h 58% 44%);color:var(--lv-photo-ink);}
+#bp-live-root .lv-calltake i {border-color:var(--lv-clear);background:var(--lv-ok);background:hsl(from var(--lv-ok) h 34% 38%);color:var(--lv-photo-ink);}
+#bp-live-root .lv-callsay .lv-send {flex:none;width:40px;height:40px;border-radius:50%;}
+#bp-live-root .lv-ring {display:grid;justify-items:center;padding:14px 0 6px;}
+#bp-live-root .lv-ring .lv-callportrait {width:84px;height:84px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 26px var(--lv-clear);animation:lv-ring 2.4s ease-out infinite;}
+#bp-live-root .lv-ring h2 {margin:16px 0 2px;}
+#bp-live-root .lv-ring p {margin:0 0 26px;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-ring > div {display:flex;gap:72px;}
+@keyframes lv-ring {from {box-shadow:0 0 0 0 var(--lv-accent-soft);}}
+#bp-live-root .lv-callend i svg {rotate:135deg;}
+#bp-live-root .lv-voicelist {display:grid;gap:2px;max-height:44vh;overflow:auto;margin:10px 0 14px;}
+#bp-live-root .lv-voicelist button {display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:var(--lv-r-m);color:var(--lv-ink);text-align:left;}
+#bp-live-root .lv-voicelist button span {flex:1;}
+#bp-live-root .lv-voicelist button small {color:var(--lv-ink-muted);}
+#bp-live-root .lv-voicelist button[aria-checked=true] {background:var(--lv-accent-soft);color:var(--lv-accent-ink);font-weight:600;}
+#bp-live-root .lv-callrecord {display:flex;flex-direction:column;gap:9px;max-height:46vh;overflow:auto;margin:12px 0 16px;}
+#bp-live-root .lv-callrecord .lv-callline {font-size:calc(15px*var(--lv-fs));}
+#bp-live-root .lv-callrecord .lv-callline[data-who=env] {font-size:calc(12px*var(--lv-fs));}
+#bp-live-root .lv-top:has(.lv-peek-more) .lv-topact svg {display:none;}
+#bp-live-root button.lv-call {min-height:24px;padding:0;color:inherit;font:inherit;}
+@media (prefers-reduced-motion:reduce) {#bp-live-root .lv-calllines .lv-callline,#bp-live-root .lv-ring .lv-callportrait {animation:none;}}
+@media (max-height:640px) {#bp-live-root .lv-callface {height:120px;} #bp-live-root .lv-callface .lv-callportrait {width:60px;height:60px;}}

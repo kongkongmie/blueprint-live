@@ -1,0 +1,46 @@
+/* 透视键、破墙开关、聊天分支、清空确认、蓝图编号 */
+#bp-live-root .lv-top .lv-eye[aria-pressed=true] {background:color-mix(in srgb,var(--lv-accent) 34%,var(--lv-clear));color:var(--lv-accent-ink);border-radius:50%;}
+#bp-live-root .lv-morelist {display:grid;gap:8px;margin:12px 0 10px;}
+#bp-live-root .lv-bp .lv-bp-card + .lv-bp-danger {margin-top:12px;}
+
+#bp-live-root .lv-wall {display:flex;align-items:center;gap:10px;padding:0 12px 9px;background:var(--lv-surface);}
+#bp-live-root .lv-wall .lv-wallkey {flex:none;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 13px;border:1px solid var(--lv-border);border-radius:var(--lv-r-pill);background:var(--lv-clear);color:var(--lv-ink-2);font-size:calc(13px*var(--lv-fs));white-space:nowrap;}
+#bp-live-root .lv-wall .lv-wallkey[aria-pressed=true] {border-color:var(--lv-accent);background:var(--lv-accent);color:var(--lv-on-accent);font-weight:700;}
+#bp-live-root .lv-wall .lv-wallkey:disabled {opacity:.5;}
+#bp-live-root .lv-wall small {flex:1;min-width:0;overflow:hidden;color:var(--lv-ink-muted);font-size:calc(12px*var(--lv-fs));line-height:1.5;text-overflow:ellipsis;white-space:nowrap;}
+#bp-live-root .lv-wall[data-on=true] small {color:var(--lv-accent-ink);}
+
+#bp-live-root .lv-check {display:flex;align-items:flex-start;gap:12px;padding:13px 0;border-top:1px solid var(--lv-border-soft);cursor:pointer;}
+#bp-live-root .lv-check input {flex:none;width:19px;height:19px;margin:2px 0 0;accent-color:var(--lv-accent);}
+#bp-live-root .lv-check b {display:block;font-size:calc(14.5px*var(--lv-fs));font-weight:600;line-height:1.55;}
+#bp-live-root .lv-check small {display:block;color:var(--lv-ink-muted);font-size:calc(12.5px*var(--lv-fs));line-height:1.55;}
+
+#bp-live-root .lv-branch {padding:14px 0;border-top:1px solid var(--lv-border-soft);}
+#bp-live-root .lv-branch[data-now] {margin:12px 0 8px;padding:13px 15px;border:1px solid var(--lv-accent);border-radius:14px;background:color-mix(in srgb,var(--lv-accent) 12%,var(--lv-clear));}
+#bp-live-root .lv-branch > small {color:var(--lv-ink-muted);font-size:calc(12px*var(--lv-fs));}
+#bp-live-root .lv-branch > b {display:block;margin-top:2px;font-size:calc(15.5px*var(--lv-fs));font-weight:650;line-height:1.5;overflow-wrap:anywhere;}
+#bp-live-root .lv-branch > p {margin:3px 0 0;overflow:hidden;color:var(--lv-ink-2);font-size:calc(13px*var(--lv-fs));text-overflow:ellipsis;white-space:nowrap;}
+#bp-live-root .lv-branch > div {display:flex;align-items:center;gap:12px;margin-top:8px;}
+
+#bp-live-root .lv-idrow {display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:0 2px;border:0;border-radius:0;background:var(--lv-clear);color:var(--lv-ink-2);font-size:calc(14px*var(--lv-fs));text-align:left;}
+#bp-live-root .lv-idrow b {margin-left:auto;color:var(--lv-ink);font-size:calc(15.5px*var(--lv-fs));font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.06em;}
+#bp-live-root .lv-idrow i {padding:1px 8px;border-radius:var(--lv-r-pill);background:var(--lv-accent);color:var(--lv-on-accent);font-size:calc(11px*var(--lv-fs));font-style:normal;}
+#bp-live-root .lv-idcard {display:grid;justify-items:center;gap:4px;margin:12px 0 14px;padding:26px 12px 22px;border:1px solid var(--lv-border);border-radius:18px;background:linear-gradient(125deg,color-mix(in srgb,var(--lv-accent) 24%,var(--lv-sheet)),var(--lv-sheet) 75%);}
+#bp-live-root .lv-idcard small {color:var(--lv-ink-muted);font-size:calc(11px*var(--lv-fs));letter-spacing:.16em;}
+#bp-live-root .lv-idcard b {color:var(--lv-ink);font:600 34px/1.3 Georgia,"Times New Roman",serif;font-variant-numeric:lining-nums tabular-nums;letter-spacing:.08em;user-select:text;}
+#bp-live-root .lv-idkey {margin:4px 0 16px;}
+#bp-live-root .lv-idkey summary {padding:8px 0;color:var(--lv-accent-ink);font-size:calc(13.5px*var(--lv-fs));cursor:pointer;}
+#bp-live-root .lv-bp .lv-bp-hint {margin:-8px 0 15px;color:var(--lv-ink-muted);font-size:calc(12.5px*var(--lv-fs));line-height:1.55;}
+
+/* 还没加上的人 */
+#bp-live-root .lv-ghosts .lv-entry .lv-portrait, #bp-live-root .lv-ghosthead .lv-portrait {filter:grayscale(1);opacity:.5;}
+#bp-live-root .lv-ghosts .lv-entry b {color:var(--lv-ink-muted);font-weight:500;}
+#bp-live-root .lv-ghosts .lv-entry em {flex:none;color:var(--lv-accent-ink);font-size:calc(13px*var(--lv-fs));font-style:normal;}
+#bp-live-root .lv-ghosthead {display:flex;align-items:center;gap:14px;margin-bottom:12px;}
+#bp-live-root .lv-ghosthead .lv-portrait {width:54px;height:54px;}
+#bp-live-root .lv-ghosthead h2 {margin:0;}
+#bp-live-root .lv-ghosthead p {margin:2px 0 0;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-ghosttext {max-height:260px;margin-bottom:10px;padding:13px 15px;overflow:auto;border:1px solid var(--lv-border-soft);border-radius:14px;background:var(--lv-sheet);font-size:calc(13.5px*var(--lv-fs));line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty;}
+#bp-live-root .lv-ghosthead ~ .lv-note {text-wrap:pretty;}
+#bp-live-root .lv-draftbar .lv-link {flex:none;white-space:nowrap;}
+#bp-live-root .lv-draftbar span {text-wrap:balance;}

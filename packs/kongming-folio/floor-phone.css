@@ -1,0 +1,74 @@
+#bp-live-root.lv-floor {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 0 6px;
+    font: 13px/1.5 system-ui, sans-serif;
+    text-shadow: none;
+    text-indent: 0;
+    font-style: normal;
+    white-space: normal;
+    letter-spacing: normal;
+}
+#bp-live-root.lv-floor::before, #bp-live-root.lv-floor::after {
+    content: "";
+    flex: 0 1 54px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--lv-gold));
+}
+#bp-live-root.lv-floor::after { transform: scaleX(-1); }
+#bp-live-root * { box-sizing: border-box; }
+#bp-live-root .lv-entry {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px 14px;
+    min-height: 38px;
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    color: var(--lv-accent-ink);
+    background: var(--lv-surface);
+    border: 1px solid var(--lv-border);
+    border-radius: 24px;
+    box-shadow: var(--lv-shadow-1);
+}
+#bp-live-root .lv-open { font-weight: 600; letter-spacing: .04em; }
+#bp-live-root .lv-number {
+    padding-left: 9px;
+    border-left: 1px solid var(--lv-border);
+    color: var(--lv-ink-muted);
+    font-size: 12px;
+}
+#bp-live-root .lv-device {
+    position: relative;
+    width: 12px;
+    height: 18px;
+    border: 1.5px solid currentColor;
+    border-radius: 3px;
+}
+#bp-live-root .lv-device::before {
+    content: "";
+    position: absolute;
+    inset: auto 25% 2px;
+    height: 1px;
+    background: currentColor;
+}
+#bp-live-root .lv-has-phone .lv-device::after {
+    content: "";
+    position: absolute;
+    right: -5px;
+    top: -4px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--lv-gold);
+    box-shadow: 0 0 0 2px var(--lv-surface);
+}
+#bp-live-root .lv-entry:hover, #bp-live-root .lv-entry:active {
+    background: var(--lv-accent-soft);
+    border-color: var(--lv-accent);
+}
+#bp-live-root .lv-entry:focus-visible { outline: 2px solid var(--lv-accent); outline-offset: 3px; }

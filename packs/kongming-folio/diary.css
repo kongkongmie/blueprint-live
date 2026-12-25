@@ -1,0 +1,32 @@
+/* 交换日记：两页摊开是一本，窄屏一页一屏；批注浮在纸边，从那一句的行首往下写 */
+#bp-live-root .lv-diarydot {flex:none;width:8px;height:8px;margin-right:4px;border-radius:50%;background:var(--lv-gold-ink);}
+#bp-live-root .lv-diary {flex:1;min-height:0;display:flex;flex-direction:column;container-type:inline-size;}
+#bp-live-root .lv-spread {flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;}
+#bp-live-root .lv-spread::-webkit-scrollbar {display:none;}
+#bp-live-root .lv-leaf {flex:none;width:100%;height:100%;padding:18px 20px 32px 22px;overflow-x:hidden;overflow-y:auto;scroll-snap-align:start;scroll-snap-stop:always;background:var(--lv-surface);}
+#bp-live-root .lv-leaf > header {display:flex;align-items:baseline;gap:12px;margin:0 0 12px;}
+#bp-live-root .lv-leaf > header b {font:600 calc(17px*var(--lv-fs))/1.5 var(--lv-font-title);}
+#bp-live-root .lv-leaf > header span {flex:1;min-width:0;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-leaf > header i {flex:none;max-width:7em;overflow:hidden;color:var(--lv-ink-muted);font:400 calc(13.5px*var(--lv-fs))/1.5 var(--lv-font-title);text-overflow:ellipsis;white-space:nowrap;}
+#bp-live-root .lv-leaf .lv-lines {display:flow-root;}
+#bp-live-root .lv-noted .lv-lines {margin-right:106px;}
+#bp-live-root .lv-noted .lv-lines u {text-decoration:underline;text-decoration-color:var(--lv-gold);text-decoration-thickness:1.5px;text-underline-offset:5px;}
+#bp-live-root .lv-marginnote {float:right;clear:right;width:94px;margin:8px -106px 10px 0;color:var(--lv-accent-ink);font:400 calc(13.5px*var(--lv-fs))/20px var(--lv-font-title);text-indent:0;text-align:left;text-wrap:pretty;overflow-wrap:anywhere;}
+#bp-live-root .lv-tailnotes {display:grid;gap:10px;margin:22px 0 0;padding:0;list-style:none;color:var(--lv-accent-ink);font:400 calc(14.5px*var(--lv-fs))/1.7 var(--lv-font-title);}
+#bp-live-root .lv-tailnotes small {display:block;color:var(--lv-ink-muted);font:400 calc(12.5px*var(--lv-fs))/1.6 var(--lv-font-sans);}
+#bp-live-root .lv-quiet {display:grid;place-items:center;}
+#bp-live-root .lv-quiet > div {display:grid;justify-items:center;gap:10px;padding-bottom:40px;text-align:center;}
+#bp-live-root .lv-quiet h2 {margin:0;font:600 calc(20px*var(--lv-fs))/1.5 var(--lv-font-title);}
+#bp-live-root .lv-quiet p {color:var(--lv-ink-muted);font-size:calc(14px*var(--lv-fs));text-wrap:balance;}
+#bp-live-root .lv-quiet .lv-primary {min-width:140px;min-height:44px;margin-top:12px;font-size:calc(15px*var(--lv-fs));}
+#bp-live-root .lv-blankleaf {display:none;}
+#bp-live-root .lv-diarynav {flex:none;display:flex;align-items:center;justify-content:space-between;min-height:50px;padding:0 10px;border-top:1px solid var(--lv-border-soft);background:var(--lv-surface);}
+#bp-live-root .lv-diarynav p {color:var(--lv-ink-2);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-top [data-act=remove][hidden] {display:none;}
+#bp-live-root .lv-diarynav button:disabled {opacity:.25;}
+#bp-live-root .lv-diaryhead {flex:none;display:flex;gap:22px;padding:0 2px 10px;}
+#bp-live-root .lv-diaryhead label {flex:1;min-width:0;display:flex;align-items:baseline;gap:9px;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));white-space:nowrap;}
+#bp-live-root .lv-diaryhead input {flex:1;min-width:0;width:100%;padding:3px 2px;border:0;border-bottom:1px solid var(--lv-border);border-radius:0;outline:0;background:var(--lv-clear);color:var(--lv-ink);font:400 calc(16px*var(--lv-fs))/1.5 var(--lv-font-title);}
+#bp-live-root .lv-diaryhead input:focus {border-color:var(--lv-accent);}
+#bp-live-root .lv-diaryhead input:read-only {opacity:.6;}
+@container (min-width:640px) {#bp-live-root .lv-leaf {width:50%;padding-inline:30px;} #bp-live-root .lv-blankleaf {display:block;} #bp-live-root .lv-leaf:nth-child(even) {scroll-snap-align:none;border-left:1px solid var(--lv-border-soft);}}

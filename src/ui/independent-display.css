@@ -1,0 +1,143 @@
+#bp-live-root[data-display="fullscreen"],
+#bp-live-root[data-display="pip"] {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--lv-surface);
+    pointer-events: auto;
+}
+#bp-live-root[data-display="fullscreen"] {
+    --lv-safe-top: env(safe-area-inset-top, 0px);
+    --lv-safe-right: env(safe-area-inset-right, 0px);
+    --lv-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --lv-safe-left: env(safe-area-inset-left, 0px);
+}
+#bp-live-root[data-display] .lv-capsule,
+#bp-live-root[data-display] .lv-toast:empty,
+#bp-live-root[data-display="fullscreen"] .lv-status [data-act="collapse"] {
+    display: none;
+}
+#bp-live-root .lv-pop-status {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    min-height: 24px;
+    font: 600 17px var(--lv-font-sans);
+    color: var(--lv-accent-ink);
+    border-radius: var(--lv-r-s);
+}
+#bp-live-root .lv-capsule-menu,
+#bp-live-root .lv-pip-placeholder {
+    position: fixed;
+    z-index: 3;
+    border: 1px solid var(--lv-border);
+    border-radius: var(--lv-r-m);
+    background: var(--lv-sheet);
+    box-shadow: var(--lv-shadow-2);
+    pointer-events: auto;
+}
+#bp-live-root .lv-capsule-menu {
+    display: grid;
+    min-width: 180px;
+    padding: 5px;
+}
+#bp-live-root .lv-capsule-menu button {
+    min-height: 36px;
+    color: var(--lv-accent-ink);
+}
+#bp-live-root .lv-pip-placeholder {
+    inset: auto 20px 20px auto;
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+}
+#bp-live-root .lv-display-settings {
+    padding: 14px;
+    border: 1px solid var(--lv-border-soft);
+    background: var(--lv-sheet);
+    border-radius: var(--lv-r-m);
+}
+#bp-live-root .lv-display-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+#bp-live-root .lv-display-action {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 5px 10px;
+    border: 1px solid var(--lv-border);
+    border-radius: var(--lv-r-s);
+    background: var(--lv-surface);
+    color: var(--lv-accent-ink);
+    white-space: nowrap;
+    text-decoration: none;
+}
+#bp-live-root .lv-display-help {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 18px 22px;
+    text-wrap: pretty;
+}
+#bp-live-root .lv-display-help h1 {
+    margin: 18px 0 8px;
+    font-size: 26px;
+}
+#bp-live-root .lv-display-help ol {
+    display: grid;
+    gap: 12px;
+    padding-inline-start: 22px;
+    margin: 16px 0;
+}
+#bp-live-root .lv-display-help li {
+    padding: 8px;
+}
+#bp-live-root .lv-display-help h2 {
+    margin-bottom: 5px;
+    font-size: 16px;
+}
+#bp-live-root .lv-display-help li span {
+    white-space: nowrap;
+}
+#bp-live-root .lv-display-help > p + a {
+    margin-top: 12px;
+}
+/* 主页占位：与悬浮图标同风格的磨砂半透明小胶囊 */
+#bp-live-root .lv-pip-placeholder {
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    border-color: color-mix(in srgb, var(--lv-accent-ink) 34%, transparent);
+    background: color-mix(in srgb, var(--lv-sheet) 58%, transparent);
+    box-shadow: 0 4px 14px -3px color-mix(in srgb, var(--lv-ink) 30%, transparent);
+    -webkit-backdrop-filter: blur(7px);
+    backdrop-filter: blur(7px);
+    opacity: 0.88;
+    transition: opacity 0.16s;
+}
+#bp-live-root .lv-pip-placeholder:hover,
+#bp-live-root .lv-pip-placeholder:focus-within {
+    opacity: 1;
+}
+#bp-live-root .lv-pip-placeholder .lv-display-action {
+    min-height: 30px;
+    padding: 4px 12px;
+    border-color: transparent;
+    border-radius: 999px;
+    background: transparent;
+    font-size: 12px;
+}
+#bp-live-root .lv-pip-placeholder .lv-display-action:last-child {
+    background: color-mix(in srgb, var(--lv-accent) 16%, transparent);
+}
+#bp-live-root[data-display="pip"] {
+    background: radial-gradient(ellipse at center, var(--lv-surface), var(--lv-sheet));
+}
+#bp-live-root[data-display="pip"][data-device="desktop"] .lv-handset {
+    inset: 50% auto auto 50% !important;
+    transform: translate(-50%, -50%) !important;
+}

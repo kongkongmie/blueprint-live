@@ -1,0 +1,29 @@
+// 生成 {{getvar::Live近况}} 的文本。过 selectVisibleContext('story')：公共 + 在场联系人的私密层；
+// 见面中的联系人只放用户确认过的 injectedLines（用户把闸）；平行陪伴只放逐条勾选的纪事。
+import { selectVisibleContext } from '../core/visibility.js';
+
+export const LIVE_VAR = 'Live近况';
+
+export function buildLiveRecent(chatState, { maxAgreements = 6, maxChronicles = 4, presentContactIds, currentChatId } = {}) {
+    if (!chatState) return '';
+    const vis = selectVisibleContext(chatState, { kind: 'story', mode: chatState.worldMode, presentContactIds, currentChatId });
+    const meeting = Object.values(vis.contacts).filter(c => c.meetingSession?.active);
+    const meetingIds = new Set(meeting.map(c => c.id));
+    const lines = [];
+    for (const c of meeting) {
+        const injected = (c.meetingSession.injectedLines ?? []).filter(Boolean);
+        if (injected.length) {
+            lines.push(`- 与${c.remark || c.name}见面中：`, ...injected.map(l => `  · ${l}`));
+            if (chatState.worldMode === 'co_world' && c.meetingSession.timeAnchorLine) {
+                lines.push(`  · 时间锚：${c.meetingSession.timeAnchorLine}`);
+            }
+        }
+    }
+    // 同层约定已写在楼层 phone 摘要里，这里不再重复注入。
+    const agreements = vis.agreements.filter(a => a.state === 'active' && !a.floor && !meetingIds.has(a.withContactId)).slice(-maxAgreements);
+    for (const a of agreements) lines.push(`- 约定：${a.text}${a.history?.some(h => h.reason === 'rescheduled') ? '（已改期，以此为准）' : ''}`);
+    // 已「记入剧情」（正文里有那条旁白楼）或已被喵喵大总结收录的纪事不再重复注入
+    const inStory = c => c.summarizedInMega?.done || (c.storyRecord && (currentChatId == null || c.storyRecord.chatId === currentChatId));
+    for (const c of vis.chronicles.filter(c => !inStory(c) && !(c.visibility !== 'public' && (c.knowerIds ?? []).some(k => meetingIds.has(k)))).slice(-maxChronicles)) lines.push(`- 手机纪事：${c.text}`);
+    return lines.length ? ['【手机近况】', ...lines].join('\n') : '';
+}

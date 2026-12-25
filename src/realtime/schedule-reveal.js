@@ -1,0 +1,147 @@
+import { labeled } from '../memory/prompts.js';
+// 实时引擎·冲突与揭晓：到点的预写消息若与最新聊天冲突（水印变了），按联系人合批请求一次改写，改不了就作废；通过后揭晓进未读。
+// 水印只因「用户发信 / 确认约定」递进（markConversationDirty），后台生成不会自我作废。
+import { selectVisibleContext } from '../core/visibility.js';
+import { renderTemplate, resolvePrompt } from '../memory/prompts.js';
+import { messageLine } from '../memory/message-format.js';
+import { buildTask } from '../memory/request.js';
+import { clockText } from '../memory/relative-time.js';
+import { makeId } from '../storage/basics.js';
+import { reserveBudget } from './budget.js';
+import { contactWorldInfo, watermarkOf } from './schedule-plan.js';
+import { parseRewriteReply } from './schedule-parse.js';
+
+/** 步骤 3：扫描到点消息 → 冲突项合批改写 → 揭晓。 */
+export async function revealDueMessages(d, run) {
+    const { store, subApi, kernel, bus, getSettings, getState, logger } = d;
+    const { now, settings, zone, curChatId, summary } = run;
+    let view = getState(curChatId);
+    const phonePreReveal = store.getPhoneState();
+    const dueItems = (phonePreReveal.plannedMessages ?? [])
+        .filter(pm => {
+            if (pm.scheduledAt > now) return false;
+            if (pm.status !== 'pending' && pm.status !== 'needs_rewrite') return false;
+            const c = view.contacts[pm.contactId];
+            if (!c || c.meetingSession?.active) return false;
+            const wInfo = contactWorldInfo(c, view, curChatId, phonePreReveal);
+            return wInfo.worldMode !== 'story_attached' && wInfo.routineEnabled;
+        })
+        .sort((a, b) => a.scheduledAt - b.scheduledAt);
+
+    const dueIds = dueItems.map(pm => pm.id);
+    const conflictByContact = new Map();
+    const readyIds = new Set();
+
+    for (const pm of dueItems) {
+        const dirty = pm.status === 'needs_rewrite' || pm.contextWatermark !== watermarkOf(phonePreReveal, pm.contactId);
+        if (dirty) {
+            if (!conflictByContact.has(pm.contactId)) conflictByContact.set(pm.contactId, []);
+            conflictByContact.get(pm.contactId).push(pm);
+        } else {
+            readyIds.add(pm.id);
+        }
+    }
+
+    const rewrittenTexts = new Map();
+    const voidIds = new Set();
+
+    for (const [cid, list] of conflictByContact.entries()) {
+        const c = view.contacts[cid];
+        const bud = await reserveBudget({ store, getSettings, subApi, kernel, dateStr: zone.dateStr });
+        if (!bud.ok) {
+            for (const pm of list) voidIds.add(pm.id);
+            continue;
+        }
+        if (store.getChatId() !== curChatId) return;
+        const vis = selectVisibleContext(getState(curChatId), { kind: 'dm', contactId: cid });
+        const name = c.remark || c.name;
+        const requestedWm = watermarkOf(store.getPhoneState(), cid);
+        const recentChat = (vis.threads[cid]?.hotMessages ?? []).filter(m => !['pending', 'failed'].includes(m.deliveryState)).slice(-6)
+            .map(m => messageLine(m, name, view.user?.displayName || undefined)).join('\n');
+        const agList = vis.agreements.filter(a => a.state === 'active').map(a => `- ${a.text}`).join('\n');
+        const pendingList = list.map((pm, i) => `${i + 1}. ${pm.draftLines.join(' ')}`).join('\n');
+        const vars = {
+            charName: name,
+            nowText: `${zone.dateStr} ${zone.clock}`,
+            recentChat: recentChat || '（无）',
+            agreements: agList ? labeled(settings, 'agreements', agList, '\n') + '\n' : '',
+            pendingList,
+        };
+        try {
+            const { messages } = buildRewriteRequest(settings, vars, view.user?.displayName);
+            const res = await subApi.request({
+                messages,
+                purpose: 'live-bg', priority: 'background', manual: false,
+            });
+            if (watermarkOf(store.getPhoneState(), cid) !== requestedWm) {
+                for (const pm of list) voidIds.add(pm.id);
+                continue;
+            }
+            // 有答复时，没提到的按原样发；整份读不出来才全部作废
+            const actions = parseRewriteReply(res.text, list.map((_, i) => String(i + 1)));
+            for (const [i, pm] of list.entries()) {
+                const act = actions.get(String(i + 1));
+                if (act?.op === 'rewrite' && act.text) {
+                    rewrittenTexts.set(pm.id, act.text);
+                    readyIds.add(pm.id);
+                    summary.rewritten++;
+                } else if (actions.size && act?.op !== 'void') {
+                    readyIds.add(pm.id);
+                } else {
+                    voidIds.add(pm.id);
+                }
+            }
+        } catch (e) {
+            logger.warn?.(`[蓝图Live] 预写改写失败（${name}）`, e);
+            for (const pm of list) voidIds.add(pm.id);
+        }
+    }
+
+    if (store.getChatId() !== curChatId) return;
+    const addedEvents = [];
+    if (dueIds.length) {
+        await store.mutatePhone(p => {
+            for (const pm of p.plannedMessages ?? []) {
+                if (!dueIds.includes(pm.id)) continue;
+                if (pm.status !== 'pending' && pm.status !== 'needs_rewrite') continue;
+                // 出门在外时，按平常日子预写的消息对不上
+                if (voidIds.has(pm.id) || !readyIds.has(pm.id) || p.mail?.trips?.[pm.contactId]) {
+                    pm.status = 'voided';
+                    summary.voided++;
+                    continue;
+                }
+                const lines = rewrittenTexts.has(pm.id) ? [rewrittenTexts.get(pm.id)] : pm.draftLines;
+                const t = p.threads[pm.contactId];
+                if (!t) { pm.status = 'voided'; continue; }
+                for (const line of lines) {
+                    if (!String(line ?? '').trim()) continue;
+                    const msg = {
+                        id: makeId('msg', pm.scheduledAt),
+                        from: pm.contactId,
+                        kind: 'text',
+                        text: String(line).trim(),
+                        createdAt: pm.scheduledAt,
+                        displayTime: clockText(pm.scheduledAt, zone.offsetMinutes),
+                        deliveryState: 'sent',
+                        visibility: 'private',
+                        markedForStory: false,
+                        origin: 'live',
+                    };
+                    t.hotMessages.push(msg);
+                    t.unreadCount = (t.unreadCount ?? 0) + 1;
+                    addedEvents.push({ threadId: pm.contactId, msgId: msg.id, message: msg });
+                    summary.revealed.push({ ...msg, plannedId: pm.id });
+                }
+                pm.status = 'revealed';
+            }
+        });
+    }
+    for (const ev of addedEvents) bus.emit('message:added', { threadId: ev.threadId, msgId: ev.msgId });
+}
+
+export function buildRewriteRequest(settings, vars, userName) {
+    return buildTask(settings, 'schedule', {
+        source: () => renderTemplate(resolvePrompt('schedule_rewrite', settings).user, vars),
+        task: tpl => tpl('schedule_rewrite', vars),
+    }, { charName: vars.charName, userName });
+}

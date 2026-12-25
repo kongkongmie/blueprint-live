@@ -1,0 +1,2 @@
+/* 根宿主样式：只留 #bp-live-root 的最薄定位。版式包样式由包自己挂载（同样限定在 #bp-live-root 下）。 */
+#bp-live-root[hidden] { display: none !important; }

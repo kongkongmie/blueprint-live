@@ -1,0 +1,50 @@
+// 诊断信息：用户一键复制给作者看。只写版本、开关、数量和错误类别；聊天、人设、名字、地址、密钥一律不写。
+const KEEP = 12;
+const CODE_ERRORS = new Set(['TypeError', 'ReferenceError', 'RangeError']); // 只有代码自己的错才带原话，别的可能夹着内容
+const two = n => String(n).padStart(2, '0');
+const stamp = at => { const d = new Date(at); return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`; };
+const yes = value => (value ? '开' : '关');
+
+function describe(error) {
+    if (!error || typeof error !== 'object') return '';
+    const words = [error.name, error.code ?? error.kind].filter(value => typeof value === 'string' && /^[\w-]{1,40}$/.test(value));
+    if (CODE_ERRORS.has(error.name)) words.push(String(error.message).slice(0, 160));
+    const spot = /((?:src|packs|prompts)\/[\w/.-]+\.js):(\d+)/.exec(String(error.stack ?? ''));
+    if (spot) words.push(`${spot[1]}:${spot[2]}`);
+    return words.join(' ');
+}
+
+/** 包一层日志：照常打印，顺手记下最近几条的标题和错误类别。 */
+export function rememberErrors(logger, now) {
+    const rows = [];
+    const keep = level => (...args) => {
+        logger[level]?.(...args);
+        const title = typeof args[0] === 'string' && args[0].startsWith('[蓝图Live]') ? args[0].slice(8, 80).trim() : '其他';
+        rows.push({ at: now(), title, detail: describe(args.find(item => item && typeof item === 'object')) });
+        if (rows.length > KEEP) rows.shift();
+    };
+    return { rows, logger: { log: (...args) => logger.log?.(...args), warn: keep('warn'), error: keep('error') } };
+}
+
+export function createDiagnostics({ version, host, store, kernel, subApi, clock, errors }) {
+    return {
+        text() {
+            const s = store.getSettings(), about = host.about?.() ?? {}, save = host.save?.status();
+            const line = subApi.status(), life = store.getLifeId();
+            const threads = Object.values(store.getPhoneState()?.threads ?? {});
+            const rows = subApi.getDiagnostics().slice(-8).map(e => [stamp(e.at), e.purpose, e.route, e.ok ? '成功' : `失败 ${/^[\w-]+$/.test(e.kind) ? e.kind : ''}`,
+                `${(e.ms / 1000).toFixed(1)} 秒`, `发 ${e.chars} 字`, `回 ${e.textChars ?? 0} 字`, e.finishReason && `收尾 ${String(e.finishReason).slice(0, 24)}`].filter(Boolean).join(' · '));
+            return [
+                `蓝图 Live ${version || '未知'} · 酒馆 ${about.tavern || '未知'}${host.capabilities?.localTools ? '（独立版）' : ''}`,
+                `浏览器 ${about.browser || '未知'} · 窗口 ${about.window || '未知'}`,
+                `时间 ${stamp(clock.now())}`,
+                `总开关 ${yes(kernel.isEnabled())} · 现在在 ${life == null ? '剧情手机' : life === 'brain' ? '主脑' : '人生'} · 人生 ${Object.keys(s.lives ?? {}).length} 段 · 会话 ${threads.length} 个 · 消息 ${threads.reduce((n, t) => n + (t.hotMessages?.length ?? 0), 0)} 条`,
+                `线路 ${line.route}${line.configured ? '' : '（没配好）'} · 蓝图主脑 ${line.blueprintCaps ? '在' : '不在'} · 最多等 ${Math.round(line.timeoutMs / 1000)} 秒`,
+                `少想一会儿 ${yes(s.api.lowReasoning)} · 防审查跟随 ${yes(s.api.followAntiReview)} · 发图给模型 ${yes(s.api.modelImages?.enabled)} · 动态 ${s.feed.enabled ? `每 ${s.feed.every} 轮` : '关'} · 每次上限 ${s.rules.sendBudget || '不限'} · 改过提示词 ${Object.keys(s.prompts.overrides ?? {}).length} 条`,
+                save ? `存档 ${Math.round(save.size / 1024)} KB · ${save.error ? '最近一次没写进去' : save.saving ? '正在写' : '正常'} · 自动备份 ${save.past.length} 份` : '',
+                '', '最近的请求', ...(rows.length ? rows : ['没有']),
+                '', '最近的报错', ...(errors.length ? errors.map(e => `${stamp(e.at)} · ${e.title}${e.detail ? ' · ' + e.detail : ''}`) : ['没有']),
+            ].filter((text, i, all) => text || all[i - 1]).join('\n');
+        },
+    };
+}

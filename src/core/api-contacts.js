@@ -1,0 +1,326 @@
+// api 子模块：联系人（建档 / 加好友 / 人设与城市）。全局层写入，跨卡同名联系人 id 防撞车。
+import { collectDeletableShardRefs } from '../storage/archive.js';
+import { baseId, currentHome, removeContact, switchSave } from '../storage/contact-saves.js';
+import { safeImageSrc } from '../media/sanitize.js';
+import { createContact, createThread, normalizeHomeChat } from '../storage/schema.js';
+import { LiveError } from './errors.js';
+import { isContactHomeChat } from './state-view.js';
+import { PHONE_WORLD_MODES, isPhoneOnly, newcomerWorld } from './contact-world.js';
+import { makeId } from '../storage/schema.js';
+import { storyPersonId } from '../memory/story-names.js';
+import { putLorePersona } from './lore-people.js';
+
+function normalizeAvatarInput(raw) {
+    const s = String(raw ?? '').trim();
+    if (!s) return '';
+    const clean = safeImageSrc(s);
+    if (!clean) throw new LiveError('rejected', '头像格式不支持，请使用本地图片、站内路径或 HTTPS 图片链接');
+    return clean;
+}
+
+export function requireWritableFloor(ctx, expected) {
+    ctx.kernel.guard();
+    const st = ctx.floor.status();
+    if (ctx.inStoryPhone?.() === false || !expected || !st.gated || st.readOnly || st.historical || st.generating
+        || st.chatId !== expected.chatId || st.floorIndex !== expected.floorIndex || st.swipeId !== expected.swipeId) {
+        throw new LiveError('rejected', '当前楼层或候选已变化，请回到最新楼重新操作');
+    }
+    return st;
+}
+
+export function requireContact(state, id) {
+    const c = state.contacts[id];
+    if (!c) throw new LiveError('unknown', `没有这个联系人：${id}`);
+    return c;
+}
+
+/** 新联系人 id 的统一规则（任务 R）：名字哈希优先，被占了才走「名字@chatId」分支。建档入口与正文导入共用。 */
+export function createContactIdFor({ store, getComposedState }) {
+    return function contactIdFor(name, chatId = null) {
+        const contacts = getComposedState(chatId).contacts;
+        const lifeId = store.getLifeId?.();
+        const base = lifeId == null ? baseId(name) : baseId(`${lifeId}:${name}`);
+        if (!contacts[base]) return base;
+        const branch = baseId(`${name}@${chatId}`);
+        let id = branch;
+        for (let n = 1; contacts[id]; n++) id = `${branch}-${n}`;
+        return id;
+    };
+}
+
+export function createContactsApi(ctx) {
+    const { host, store, clock, bus, getSettings, getComposedState } = ctx;
+    const contactIdFor = createContactIdFor(ctx);
+    function matchesHome(c, chatId, home) {
+        if (!isContactHomeChat(c, chatId)) return false;
+        const saved = c.homeChat;
+        if (!saved || !home || home.isGroup || saved.isGroup) return true;
+        if (home.cardId && saved.cardId) return home.cardId === saved.cardId;
+        return !home.avatar || !saved.avatar || home.avatar === saved.avatar;
+    }
+    function hasContactInCurrentChat(name, chatId = host.getChatId?.()) {
+        const home = currentHome(host);
+        return Object.values(getComposedState(chatId).contacts).some(c => c.name === name && matchesHome(c, chatId, home));
+    }
+
+    async function addContact(partial) {
+        if (store.getLifeId() === 'brain' || partial.id === 'brain') throw new LiveError('rejected', '主脑有独立会话');
+        const now = clock.now();
+        const initial = (/[A-Za-z]/.exec(partial.name)?.[0] ?? '#').toUpperCase();
+        const defaultHome = store.getLifeId() == null ? currentHome(host) : null;
+        const homeChat = partial.homeChat !== undefined ? normalizeHomeChat(partial.homeChat) : defaultHome;
+        const out = await store.mutatePhone(state => {
+            if (state.contacts[partial.id]) throw new LiveError('rejected', '已经是好友了');
+            state.contacts[partial.id] = createContact({ initial, addedAt: now, storyRecognized: true, ...partial, homeChat });
+            state.threads[partial.id] ??= createThread(partial.id);
+            return structuredClone(state.contacts[partial.id]);
+        });
+        bus.emit('contact:changed', { contactId: out.id });
+        return out;
+    }
+
+    const api = {
+        findCurrentCardContact(raw = host.getCardRawSources?.()) {
+            const chatId = host.getChatId?.();
+            if (!raw?.charName || chatId == null) return null;
+            const home = currentHome(host);
+            const matches = Object.values(getComposedState(chatId).contacts)
+                .filter(c => c.source !== 'story_anchor' && c.name === raw.charName && matchesHome(c, chatId, home));
+            return matches.find(c => c.homeChat?.chatId === chatId) ?? matches[0] ?? null;
+        },
+        async ensureCurrentCardContact() {
+            ctx.kernel.guard();
+            const chatId = host.getChatId?.();
+            const raw = host.getCardRawSources?.();
+            if (!raw?.charName || chatId == null) return null;
+            const existing = api.findCurrentCardContact(raw);
+            if (existing?.homeChat?.chatId === chatId) return existing;
+            const id = existing?.id ?? contactIdFor(raw.charName, chatId);
+            const ref = currentHome(host);
+            const home = normalizeHomeChat({ ...ref, chatId, avatar: raw.avatar || ref?.avatar, charName: raw.charName, isGroup: raw.isGroup ?? ref?.isGroup });
+            const out = await store.mutatePhone(state => {
+                ctx.kernel.guard();
+                if (host.getChatId?.() !== chatId) return null;
+                const saved = state.contacts[id];
+                if (saved?.homeChat?.chatId === chatId) return structuredClone(saved);
+                if (saved) switchSave(state, id, home);
+                if (saved ?? existing) state.contacts[id] = { ...(saved ?? existing), homeChat: home };
+                else state.contacts[id] = createContact({
+                    id, name: raw.charName, source: 'main_card', homeChat: home, addedAt: clock.now(),
+                    personaCard: raw.fields?.find(field => field.id === 'char_desc')?.content ?? '',
+                });
+                state.threads[id] ??= createThread(id);
+                return structuredClone(state.contacts[id]);
+            });
+            if (out) bus.emit('contact:changed', { contactId: out.id });
+            return out;
+        },
+        getContacts: () => Object.values(getComposedState().contacts),
+        getContact: id => getComposedState().contacts[id] ?? null,
+        isContactInCurrentChat(contactId) {
+            const c = getComposedState().contacts[contactId];
+            return c ? isContactHomeChat(c, host.getChatId?.()) : true;
+        },
+        /** 建档 / 更新。联系人 id 稳定，见 数据契约 2.3；全局层保存。 */
+        async upsertContact(partial) {
+            if (store.getLifeId() === 'brain' || partial.id === 'brain') throw new LiveError('rejected', '请在主脑资料中修改');
+            const now = clock.now();
+            const defaultHome = store.getLifeId() == null ? currentHome(host) : null;
+            return store.mutatePhone(state => {
+                const existing = state.contacts[partial.id];
+                const homeChat = partial.homeChat !== undefined
+                    ? normalizeHomeChat(partial.homeChat)
+                    : (existing?.homeChat ?? defaultHome);
+                if (existing) switchSave(state, partial.id, homeChat);
+                state.contacts[partial.id] = existing
+                    ? { ...existing, ...partial, homeChat }
+                    : createContact({ addedAt: now, ...partial, homeChat });
+                if (!state.threads[partial.id]) state.threads[partial.id] = createThread(partial.id);
+                return structuredClone(state.contacts[partial.id]);
+            });
+        },
+        /** 加好友候选：当前正文里已认识的角色（主卡 / 群成员），当前聊天尚未加过的才列出。主角色不受「只加认识的人」限制。 */
+        getPendingFriends() {
+            const curChatId = host.getChatId?.();
+            const main = (host.getStoryCharacters?.() ?? [])
+                .filter(ch => !hasContactInCurrentChat(ch.name, curChatId))
+                .map(ch => ({ id: contactIdFor(ch.name, curChatId), name: ch.name, source: 'main_card', known: true, avatarFile: String(ch.avatar ?? ''), avatarUrl: safeImageSrc(host.getCharAvatar?.(ch.name, ch.avatar) ?? ''), personaCard: ch.description }));
+            if (store.getLifeId() != null) return main;
+            // 整理设定时从世界书和正文里认出来的主要人物，还没加的
+            const view = getComposedState(curChatId);
+            const known = new Set([...main.map(m => m.name), ...Object.values(view.contacts).filter(c => isContactHomeChat(c, curChatId)).flatMap(c => [c.name, c.remark, ...(c.aliases ?? [])])]);
+            const names = view.appData?.storyNames ?? {};
+            const gated = ctx.floor?.status().gated;
+            return [...main, ...(ctx.lorePeople?.list() ?? []).filter(p => !p.dismissed && !known.has(p.name) && !p.aliases?.some(a => known.has(a)) && names[p.name]?.as !== 'nick')
+                .map(p => ({ id: gated ? storyPersonId(curChatId, p.name) : contactIdFor(p.name, curChatId), name: p.name, source: 'story_anchor', known: true, avatarFile: '', avatarUrl: '', npc: true, brief: p.brief ?? '', personaCard: p.text ?? '', sources: p.sources }))];
+        },
+        /** 灰头像里不想加的人：以后不再列出。 */
+        async dismissPendingFriend(candidateId) {
+            ctx.kernel.guard();
+            const cand = api.getPendingFriends().find(c => c.id === candidateId && c.npc);
+            if (!cand) throw new LiveError('rejected', '这位已经不在名单里了');
+            await ctx.lorePeople.dismiss(cand.name);
+            bus.emit('contact:changed', {});
+        },
+        async addContactFromPending(candidateId) {
+            const cand = api.getPendingFriends().find(c => c.id === candidateId);
+            if (!cand) throw new LiveError('rejected', '这位朋友已经加过了，或不在当前正文里');
+            const defaultHome = store.getLifeId() == null ? currentHome(host) : null;
+            const homeChat = defaultHome ? { ...defaultHome, avatar: cand.avatarFile || (defaultHome.isGroup ? '' : defaultHome.avatar) || '' } : undefined;
+            const lore = {};
+            if (cand.npc && cand.personaCard) putLorePersona(lore, { text: cand.personaCard, sources: cand.sources }, clock.now());
+            return addContact({ id: cand.id, name: cand.name, source: cand.source, personaCard: cand.personaCard, ...lore, ...(homeChat ? { homeChat } : {}) });
+        },
+        /** 手输名字加好友：「只能加正文里认识了的人」开着时，名字必须在正文楼层里出现过。 */
+        async addContactByName(rawName) {
+            const name = String(rawName ?? '').trim();
+            if (!name) throw new LiveError('rejected', '名字不能为空');
+            if (name.length > 24) throw new LiveError('rejected', '名字太长了');
+            const curChatId = host.getChatId?.();
+            if (hasContactInCurrentChat(name, curChatId)) throw new LiveError('rejected', '已经是好友了');
+            const main = (host.getStoryCharacters?.() ?? []).find(ch => ch.name === name);
+            const met = !!main || (host.getChat?.() ?? []).some(m => m && !m.is_system && (m.name === name || String(m.mes ?? '').includes(name)));
+            if (getSettings().rules.onlyAddMetInStory && !met) throw new LiveError('rejected', `正文里还没有出现过「${name}」，暂时加不了（可在设置里关掉这条限制）`);
+            return addContact({ id: contactIdFor(name, curChatId), name, source: main ? 'main_card' : 'story_anchor', personaCard: main?.description ?? '', storyRecognized: met });
+        },
+        getContactAvatar(contactId, { defaultOnly = false } = {}) {
+            const c = getComposedState().contacts[contactId];
+            if (!c) return '';
+            if (c.avatar && !defaultOnly) {
+                const custom = safeImageSrc(c.avatar);
+                if (custom) return custom;
+            }
+            // 剧情 NPC 共享主聊天引用，不能把主角的卡图当成每位 NPC 的头像。
+            const ownCard = c.homeChat?.charName === c.name || (!c.homeChat?.charName && c.source === 'main_card');
+            return safeImageSrc(host.getCharAvatar?.(c.name, ownCard ? c.homeChat?.avatar : '') ?? '');
+        },
+        async setPerspective(id, enabled) {
+            await store.mutatePhone(state => {
+                const contact = requireContact(state, id);
+                if (state.threads[id]?.kind === 'group') throw new LiveError('rejected', '透视只用于私聊');
+                contact.perspective = enabled === true;
+            });
+            bus.emit('contact:changed', { contactId: id });
+        },
+        async updateContactNote(id, { bio, remark, avatar, signature, expectedFloor } = {}) {
+            const out = await store.mutatePhone(state => {
+                if (expectedFloor) requireWritableFloor(ctx, expectedFloor);
+                const c = requireContact(state, id);
+                c.profileUpdatedAt = clock.now();
+                if (bio !== undefined) { c.personaCard = String(bio); c.loreAuto = false; }
+                if (remark !== undefined) c.remark = String(remark).slice(0, 24);
+                if (signature !== undefined) c.signature = String(signature).trim().slice(0, 80);
+                if (avatar !== undefined) c.avatar = normalizeAvatarInput(avatar);
+                return structuredClone(c);
+            });
+            bus.emit('contact:changed', { contactId: id });
+            return out;
+        },
+        /** 新建纯手机好友：不依赖酒馆角色卡、不绑任何正文；人设 / 口吻不设字数上限。 */
+        async createPhoneContact({ name, persona = '', chatVoice = '', worldMode, routineEnabled, city = '', remark = '', avatar = '', linkStory = true } = {}) {
+            const fresh = newcomerWorld(store.getLifeId() == null ? null : store.getChatState());
+            worldMode ??= fresh.worldMode;
+            routineEnabled ??= fresh.routineEnabled;
+            const cleanName = String(name ?? '').trim();
+            if (!cleanName) throw new LiveError('rejected', '名字不能为空');
+            if (!PHONE_WORLD_MODES.includes(worldMode)) throw new LiveError('rejected', '手机好友可以「跟现实同步」或「自己过日子」');
+            const now = clock.now();
+            const id = makeId('cp', now); // 不走名字哈希，和同名角色卡永不撞 id
+            return addContact({
+                id, name: cleanName, remark: String(remark ?? '').trim(), source: 'phone', personaSource: 'phone', homeChat: null,
+                avatar: avatar ? normalizeAvatarInput(avatar) : '',
+                personaCard: String(persona ?? ''), chatVoice: String(chatVoice ?? ''), worldMode, routineEnabled: !!routineEnabled,
+                calendarAnchor: null, city: String(city ?? '').trim(), ...(city ? { citySource: 'manual' } : {}), storyRecognized: false,
+                // 用户在这个对话里亲手建的：正文里同名 NPC 的手机消息（正则 21）归它；别的对话不吞（见 api-story-import）
+                ...(linkStory && host.getChatId?.() != null ? { storyChats: [String(host.getChatId())] } : {}),
+            });
+        },
+        /** 删好友。只在人生里能删：剧情手机里的人跟着角色卡走。TA 发过的动态留着，酒馆里的专属聊天也不动。 */
+        async deleteContact(id, { confirm = false } = {}) {
+            const lifeId = store.getLifeId();
+            if (confirm !== true) throw new LiveError('rejected', '删除联系人需要明确确认');
+            if (lifeId == null) throw new LiveError('rejected', '剧情手机里的人跟着角色卡走，不能单独删除');
+            const phone = store.getPhoneState();
+            if (requireContact(phone, id).isBrain) throw new LiveError('rejected', '主脑一直都在，删不掉');
+            const meeting = await ctx.lifeMeet?.status?.();
+            if (meeting?.contactId === id && meeting.lifeId === lifeId && meeting.phase !== 'idle') throw new LiveError('rejected', '正在和 TA 见面，先散场再删');
+            const refs = collectDeletableShardRefs(phone, id);
+            await ctx.cadence.drop(id, new Error('联系人已删除'));
+            const scope = store.scoped(lifeId);
+            await scope.mutatePhone(p => removeContact(p, id));
+            await scope.mutateChat(chat => { delete chat.meetings?.[id]; delete chat.feed?.alts?.[id]; });
+            await store.mutateSettings(s => { delete s.lives[lifeId]?.dedicatedChats?.[id]; });
+            // 复制出来的人生可能还指着同一份归档，全都没人用了才删文件。
+            const rest = JSON.stringify(store.getSettings());
+            for (const ref of refs.filter(ref => !rest.includes(ref))) {
+                await host.deleteArchiveShard?.(ref)?.catch?.(error => console.warn('[蓝图Live] 归档清理失败', error));
+            }
+            bus.emit('contact:changed', { contactId: id, deleted: true });
+        },
+        /** 改人设 / 网聊口吻（两种联系人都可以；不设上限）。 */
+        async updateContactPersona(id, { persona, chatVoice, avatar } = {}) {
+            const out = await store.mutatePhone(state => {
+                const c = requireContact(state, id);
+                c.profileUpdatedAt = clock.now();
+                if (persona !== undefined) { c.personaCard = String(persona ?? ''); c.loreAuto = false; }
+                if (chatVoice !== undefined) c.chatVoice = String(chatVoice ?? '');
+                if (avatar !== undefined) c.avatar = normalizeAvatarInput(avatar);
+                return structuredClone(c);
+            });
+            bus.emit('contact:changed', { contactId: id });
+            return out;
+        },
+        /** 纯手机好友的世界模式 / 作息（挂在联系人身上；不需要打开任何聊天）。 */
+        async updateContactWorld(id, { worldMode, routineEnabled } = {}) {
+            const out = await store.mutatePhone(state => {
+                const c = requireContact(state, id);
+                if (!isPhoneOnly(c)) throw new LiveError('rejected', '角色卡好友跟随所在正文的模式，请在那个聊天里改');
+                if (c.isBrain) throw new LiveError('rejected', '主脑只使用现实时间');
+                if (worldMode !== undefined) {
+                    if (!PHONE_WORLD_MODES.includes(worldMode)) throw new LiveError('rejected', '手机好友可以「跟现实同步」或「自己过日子」');
+                    c.worldMode = worldMode;
+                }
+                if (routineEnabled !== undefined) c.routineEnabled = !!routineEnabled;
+                return structuredClone(c);
+            });
+            ctx.scheduler?.syncHeartbeat?.();
+            bus.emit('contact:changed', { contactId: id });
+            bus.emit('world:changed', { contactId: id, worldMode: out.worldMode, routineEnabled: out.routineEnabled });
+            return out;
+        },
+        /** 导出纯手机好友（人设分享用）：只含设定，不含聊天记录。 */
+        exportPhoneContact(id) {
+            const c = getComposedState().contacts[id];
+            if (!c || !isPhoneOnly(c)) throw new LiveError('rejected', '只能导出纯手机好友');
+            return { kind: 'blueprint-live-phone-contact', version: 1, name: c.name, remark: c.remark ?? '', persona: c.personaCard ?? '', chatVoice: c.chatVoice ?? '', worldMode: c.worldMode ?? 'co_world', city: c.city ?? '' };
+        },
+        async importPhoneContact(bundle) {
+            if (!bundle || bundle.kind !== 'blueprint-live-phone-contact') throw new LiveError('rejected', '不是蓝图 Live 的手机好友文件');
+            return api.createPhoneContact({
+                name: bundle.name, remark: bundle.remark, persona: bundle.persona, chatVoice: bundle.chatVoice,
+                worldMode: PHONE_WORLD_MODES.includes(bundle.worldMode) ? bundle.worldMode : 'co_world', city: bundle.city, linkStory: false,
+            });
+        },
+        async setContactCity(contactId, { city, timezone } = {}) {
+            const cleanCity = city !== undefined ? String(city ?? '').trim().slice(0, 40) : undefined;
+            const res = await store.mutatePhone(p => {
+                const c = requireContact(p, contactId);
+                c.profileUpdatedAt = clock.now();
+                if (cleanCity !== undefined) {
+                    if (c.city !== cleanCity) {
+                        delete c.cityType;
+                        delete c.climateCity;
+                        delete c.manualWeather;
+                    }
+                    c.city = cleanCity;
+                    c.citySource = 'manual';
+                }
+                if (timezone !== undefined) c.timezone = String(timezone || '').trim();
+                return structuredClone(c);
+            });
+            bus.emit('contact:changed', { contactId });
+            return res;
+        },
+    };
+    return api;
+}

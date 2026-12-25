@@ -1,0 +1,172 @@
+/* 提示词后台：电脑三栏（分册｜条目｜编辑），手机一页一页来。 */
+#bp-live-root .lv-workshop {
+  --lv-w-line: 1px solid var(--lv-border-soft);
+  pointer-events: auto;
+  width: min(1320px, 95vw);
+  height: min(920px, 93dvh);
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--lv-border);
+  border-radius: 18px;
+  color: var(--lv-ink);
+  background: var(--lv-surface);
+  box-shadow: var(--lv-shadow-2);
+  font: calc(14.5px*var(--lv-fs))/1.65 "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  overflow: hidden;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+#bp-live-root .lv-workshop[open] { display: flex; flex-direction: column; }
+#bp-live-root .lv-workshop::backdrop { background: var(--lv-veil); }
+#bp-live-root .lv-workshop.lv-w-full { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+#bp-live-root .lv-workshop :is(button, input, textarea, select, b, strong, small, h2, h3) { font-family: inherit; }
+#bp-live-root .lv-workshop small { color: var(--lv-ink-muted); font-size: calc(12.5px*var(--lv-fs)); font-weight: 400; line-height: 1.6; }
+#bp-live-root .lv-workshop mark { border-radius: 3px; background: var(--lv-gold-soft); color: var(--lv-ink); box-shadow: 0 1px 0 var(--lv-gold); }
+
+/* 按钮：默认是安静的描边，主要动作才上色 */
+#bp-live-root .lv-workshop button {
+  min-height: 38px;
+  padding: 5px 13px;
+  border: 1px solid var(--lv-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--lv-ink-2);
+  font-size: calc(13.5px*var(--lv-fs));
+  line-height: 1.5;
+  cursor: pointer;
+}
+#bp-live-root .lv-workshop button:hover { background: var(--lv-accent-soft); }
+#bp-live-root .lv-workshop button:disabled { opacity: .42; cursor: default; }
+#bp-live-root .lv-workshop button:focus-visible { outline: 2px solid var(--lv-accent); outline-offset: 1px; }
+#bp-live-root .lv-workshop button[aria-pressed=true] { border-color: var(--lv-accent); background: var(--lv-accent-soft); color: var(--lv-accent-ink); font-weight: 700; }
+#bp-live-root .lv-workshop button.lv-w-primary { border-color: var(--lv-accent); background: var(--lv-accent); color: var(--lv-on-accent); padding-inline: 20px; font-weight: 700; }
+#bp-live-root .lv-workshop button.lv-w-strong { border-color: var(--lv-accent); color: var(--lv-accent-ink); font-weight: 700; }
+#bp-live-root .lv-workshop button.lv-w-danger { color: var(--lv-danger); }
+#bp-live-root .lv-workshop button.lv-w-quiet { margin: 14px 0; color: var(--lv-ink-muted); }
+
+#bp-live-root .lv-workshop header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: max(13px, env(safe-area-inset-top)) 18px 13px 22px;
+  border-bottom: var(--lv-w-line);
+}
+#bp-live-root .lv-workshop header strong { flex: 1; min-width: 0; font-size: calc(20px*var(--lv-fs)); font-weight: 800; line-height: 1.35; letter-spacing: -.03em; }
+#bp-live-root .lv-workshop header strong small { margin-left: 12px; letter-spacing: 0; white-space: nowrap; }
+#bp-live-root .lv-w-grid { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+#bp-live-root .lv-workshop :is(section, .lv-w-sheet) { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+
+/* 分册 */
+#bp-live-root .lv-workshop nav { display: flex; gap: 6px; padding: 10px 16px; overflow-x: auto; scrollbar-width: none; border-bottom: var(--lv-w-line); }
+#bp-live-root .lv-workshop nav > button { flex: none; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+#bp-live-root .lv-workshop nav small { font-size: calc(12px*var(--lv-fs)); font-variant-numeric: tabular-nums; }
+#bp-live-root .lv-workshop nav i { width: 6px; height: 6px; border-radius: 50%; background: var(--lv-gold); }
+#bp-live-root .lv-workshop nav .lv-w-tools { display: none; }
+
+/* 条目 */
+#bp-live-root .lv-workshop section { padding: 14px 16px max(22px, env(safe-area-inset-bottom)); }
+#bp-live-root .lv-workshop section h3 { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 4px 6px; color: var(--lv-ink); font-size: calc(15px*var(--lv-fs)); font-weight: 700; }
+#bp-live-root .lv-workshop .lv-w-row { display: block; width: 100%; min-height: 58px; margin: 0; padding: 9px 12px; border: 1px solid transparent; border-radius: 11px; text-align: left; }
+#bp-live-root .lv-workshop .lv-w-row + .lv-w-row { margin-top: 2px; }
+#bp-live-root .lv-workshop .lv-w-row b { display: flex; align-items: center; gap: 8px; color: var(--lv-ink); font-size: calc(14.5px*var(--lv-fs)); font-weight: 600; }
+#bp-live-root .lv-workshop .lv-w-row small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#bp-live-root .lv-workshop .lv-w-row[aria-pressed=true] { border-color: color-mix(in srgb, var(--lv-accent) 46%, var(--lv-clear)); }
+#bp-live-root .lv-workshop .lv-w-row[aria-pressed=true] b { color: var(--lv-accent-ink); }
+#bp-live-root .lv-workshop :is(.lv-w-row b, h2) i { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--lv-gold-soft); color: var(--lv-gold-ink); font-size: calc(11.5px*var(--lv-fs)); font-style: normal; font-weight: 600; line-height: 1.6; letter-spacing: 0; }
+#bp-live-root .lv-workshop section .lv-w-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: var(--lv-w-line); }
+
+/* 输入 */
+#bp-live-root .lv-workshop :is(input, textarea, select) {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 13px;
+  border: 1px solid var(--lv-border);
+  border-radius: 11px;
+  background: var(--lv-sheet);
+  color: var(--lv-ink);
+  font-size: calc(16px*var(--lv-fs));
+  line-height: 1.6;
+}
+#bp-live-root .lv-workshop :is(input, textarea, select):focus { border-color: var(--lv-accent); outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--lv-accent) 18%, var(--lv-clear)); }
+#bp-live-root .lv-workshop :is(label, .lv-w-line) { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-left: 4px; }
+#bp-live-root .lv-workshop select { width: 62%; font-size: calc(14.5px*var(--lv-fs)); }
+#bp-live-root .lv-w-seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 62%; padding: 3px; border: 1px solid var(--lv-border); border-radius: 11px; background: var(--lv-sheet); }
+#bp-live-root .lv-workshop .lv-w-seg button { min-height: 36px; padding: 0; border: 0; border-radius: 8px; }
+#bp-live-root .lv-workshop .lv-w-seg [aria-pressed=true] { background: var(--lv-accent); color: var(--lv-on-accent); }
+
+/* 编辑 */
+#bp-live-root .lv-workshop article { display: none; flex-direction: column; min-width: 0; min-height: 0; background: var(--lv-surface); }
+#bp-live-root .lv-workshop article:focus { outline: none; }
+#bp-live-root .lv-workshop.lv-w-detail :is(nav, section) { display: none; }
+#bp-live-root .lv-workshop.lv-w-detail .lv-w-grid { grid-template-rows: minmax(0, 1fr); }
+#bp-live-root .lv-workshop.lv-w-detail article { display: flex; }
+#bp-live-root .lv-workshop article > p { margin: auto; color: var(--lv-ink-muted); }
+#bp-live-root .lv-w-sheet { flex: 1; min-height: 0; padding: 18px 20px 24px; }
+#bp-live-root .lv-workshop h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; color: var(--lv-ink); font-size: calc(21px*var(--lv-fs)); font-weight: 800; line-height: 1.45; letter-spacing: -.03em; }
+#bp-live-root .lv-workshop article h3 { margin: 24px 0 8px; color: var(--lv-ink); font-size: calc(15.5px*var(--lv-fs)); font-weight: 700; }
+#bp-live-root .lv-w-sheet > p { margin: 6px 0; color: var(--lv-ink-2); }
+#bp-live-root .lv-w-editor > p small { display: block; }
+#bp-live-root .lv-workshop blockquote { margin: 10px 0 0; padding: 9px 14px; border-radius: 10px; background: var(--lv-gold-soft); color: var(--lv-ink-2); font-size: calc(13.5px*var(--lv-fs)); }
+#bp-live-root .lv-w-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#bp-live-root .lv-w-sheet > .lv-w-bar { margin: 14px 0 10px; }
+#bp-live-root .lv-workshop [data-do=full] { margin-left: auto; }
+#bp-live-root .lv-workshop article > .lv-w-bar { flex: none; padding: 11px 18px max(11px, env(safe-area-inset-bottom)); border-top: var(--lv-w-line); background: var(--lv-surface); }
+#bp-live-root .lv-workshop [data-state] { margin-left: auto; color: var(--lv-gold-ink); }
+#bp-live-root .lv-workshop article > .lv-w-bar > :last-child:not([data-do=reset], :only-child) { margin-left: 0; }
+#bp-live-root .lv-w-editor { display: flex; flex-direction: column; }
+#bp-live-root .lv-w-editor > * { flex: none; }
+#bp-live-root .lv-workshop textarea[data-body] { flex: 1 0 auto; height: 46dvh; min-height: 260px; margin-bottom: 12px; padding: 16px 18px; line-height: 1.9; resize: none; }
+#bp-live-root .lv-workshop .lv-w-vars { gap: 6px; margin: 7px 0 0; }
+#bp-live-root .lv-workshop .lv-w-vars button { min-height: 32px; padding: 3px 10px; border-style: dashed; font-size: calc(12.5px*var(--lv-fs)); }
+#bp-live-root .lv-workshop.lv-w-full .lv-w-sheet > :not([data-body]) { display: none; }
+#bp-live-root .lv-workshop.lv-w-full :is(nav, section) { display: none; }
+#bp-live-root .lv-workshop.lv-w-full [data-body] { width: 100%; max-width: 920px; height: 100%; min-height: 0; margin: auto; }
+
+/* 对照、预览、方案、小标题 */
+#bp-live-root .lv-workshop :is(.lv-copy, .lv-diff) { font-size: calc(15px*var(--lv-fs)); line-height: 1.85; white-space: pre-wrap; }
+#bp-live-root .lv-diff div { display: flex; padding: 3px 8px; border-radius: 5px; }
+#bp-live-root .lv-diff span { flex: 0 0 20px; }
+#bp-live-root .lv-diff [data-sign="＋"] { background: var(--lv-accent-soft); }
+#bp-live-root .lv-diff [data-sign="−"] { background: var(--lv-danger-soft); color: var(--lv-ink-2); }
+#bp-live-root .lv-workshop details { border-bottom: var(--lv-w-line); }
+#bp-live-root .lv-workshop summary { padding: 12px 0; cursor: pointer; }
+#bp-live-root .lv-workshop summary small { float: right; }
+#bp-live-root .lv-workshop [data-reply]:not(:empty) { padding: 18px 0; border-top: var(--lv-w-line); }
+#bp-live-root .lv-workshop .lv-w-label { align-items: flex-start; margin: 0; padding: 10px 0; border-bottom: var(--lv-w-line); }
+#bp-live-root .lv-workshop .lv-w-label textarea { width: 56%; font-size: calc(14.5px*var(--lv-fs)); }
+#bp-live-root .lv-w-saveas { display: flex; gap: 10px; margin: 16px 0 10px; }
+#bp-live-root .lv-w-saveas button { flex: none; min-height: 44px; }
+#bp-live-root .lv-w-set { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 13px 2px; border-bottom: var(--lv-w-line); }
+#bp-live-root .lv-w-set b { font-size: calc(15px*var(--lv-fs)); }
+#bp-live-root .lv-workshop .lv-w-none { padding: 30px 0; color: var(--lv-ink-muted); text-align: center; }
+#bp-live-root .lv-workshop output:not(:empty) { position: absolute; inset: auto 0 78px; z-index: 2; width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; padding: 9px 20px; border-radius: 12px; background: var(--lv-ink); color: var(--lv-surface); box-shadow: var(--lv-shadow-2); font-size: calc(14px*var(--lv-fs)); text-align: center; pointer-events: none; }
+
+@container (min-width: 900px) {
+  #bp-live-root .lv-workshop:not(.lv-w-full) .lv-w-grid { grid-template: minmax(0, 1fr) / 188px minmax(270px, 336px) minmax(0, 1fr); }
+  #bp-live-root .lv-workshop:not(.lv-w-full) nav { display: flex; flex-direction: column; gap: 2px; padding: 14px 12px; overflow: auto; border: 0; border-right: var(--lv-w-line); background: var(--lv-sheet); scrollbar-width: thin; }
+  #bp-live-root .lv-workshop nav button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; border-color: transparent; text-align: left; }
+  #bp-live-root .lv-workshop nav > button small { order: 2; margin-left: auto; }
+  #bp-live-root .lv-workshop nav > button:nth-of-type(3) { margin-bottom: 13px; }
+  #bp-live-root .lv-workshop nav .lv-w-tools { display: block; margin-top: auto; padding-top: 14px; }
+  #bp-live-root .lv-workshop section .lv-w-tools { display: none; }
+  #bp-live-root .lv-workshop:not(.lv-w-full) section { display: block; border-right: var(--lv-w-line); }
+  #bp-live-root .lv-workshop article { display: flex; }
+  #bp-live-root .lv-workshop:not(.lv-w-full) .lv-w-back { display: none; }
+  #bp-live-root .lv-w-sheet { padding: 24px 30px; }
+  #bp-live-root .lv-workshop textarea[data-body] { flex: 1 1 260px; height: auto; }
+  #bp-live-root .lv-workshop article > .lv-w-bar { padding-inline: 30px; }
+}
+@media (max-width: 759px) {
+  #bp-live-root .lv-workshop { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+}
+@container (max-width: 480px) {
+  #bp-live-root .lv-workshop header { padding-inline: 16px 12px; }
+  #bp-live-root .lv-workshop header strong small { display: block; margin: 0; }
+  #bp-live-root .lv-workshop article > .lv-w-bar { gap: 6px; padding-inline: 12px; }
+  #bp-live-root .lv-workshop article > .lv-w-bar button { padding-inline: 10px; font-size: calc(13px*var(--lv-fs)); }
+  #bp-live-root .lv-workshop article > .lv-w-bar .lv-w-primary { padding-inline: 16px; }
+  #bp-live-root .lv-workshop [data-state] { font-size: calc(12px*var(--lv-fs)); }
+}

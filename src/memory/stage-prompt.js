@@ -1,0 +1,144 @@
+// 和一位联系人的专门场景：对戏、长文、打电话、一起待着、回信、出门、交换日记。各有一份词条顺序，资料来源和私聊同一套。
+// 调用方只交剥过心声的内容，这里不碰原文。
+import { callLines } from './call-format.js';
+import { matchLocalCardBook } from './card-book.js';
+import { selectVisibleContext } from '../core/visibility.js';
+import { resolveContactProfile } from './card-cleaner.js';
+import { groupRecent } from './group-recent.js';
+import { describeTranscript, messageLine } from './message-format.js';
+import { knownText, personaOf, rankNotes, RECALL_LIMIT } from './notebook.js';
+import { agreementLine } from './prompt-builder.js';
+import { describeBlock } from './prompt-layout.js';
+import { labeled, promptAmount, promptLabel } from './prompts.js';
+import { assembleRequest } from './request.js';
+import { STAY_KINDS } from './stay-format.js';
+
+const VERBATIM_ROUNDS = 8; // 最近几段给原文，更早的只给摘要
+const NOVEL_CHARS = 300;
+const CALL_LINES = 120;
+const STAY_LINES = { 15: 10, 25: 14, 45: 18, 60: 21 };
+const STAY_SHARE = { less: 0.6, normal: 0.8 };
+const WHEN = { letter: '收到信、写回信的这天：', trip: '出门的时候：', diary: 'TA 写日记的这会儿：', call: '现在：', stay: '现在：', stage: '见面开始时：', novel: '见面开始时：' };
+const PAST = { letter: 'pastLetters', trip: 'pastTrips', diary: 'pastDiary' };
+const VOICE = { call: 'life_call_voice', stay: 'life_stay_voice', letter: 'mail_voice', trip: 'mail_voice', diary: 'mail_voice' };
+const clip = (text, max) => text.length > max ? '…' + text.slice(-max) : text;
+
+/**
+ * rounds：[{ kind:'novel'|'stage', user, reply, capsule }]，本次见面从早到晚。input：用户这一段。
+ * 打电话时 rounds 是逐句的 { who, text }，input 是 dial / answer / say / listen。
+ * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。写信、出门、日记时 mail = { past:[行], vars }。
+ * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，人设保留。
+ */
+export function buildStageMessages({ settings, chatState, contactId, rounds = [], input, clockInfo, now, offsetMinutes,
+    userLabel, tavernPersona, storyOpening, place, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null }) {
+    const budget = given > 0 ? given : settings.rules?.sendBudget ?? 0;
+    const visible = selectVisibleContext(chatState, { kind: 'dm', contactId });
+    const contact = visible.contacts[contactId];
+    if (!contact) throw new Error('找不到联系人 ' + contactId);
+    const thread = visible.threads[contactId];
+    const charName = contact.name;
+    const novel = mode === 'novel', call = mode === 'call', line = call || mode === 'stay'; // line：隔着手机连着，还没见面
+    const mailing = Object.hasOwn(PAST, mode); // 一次写完，没有来回
+    const phoneLimit = mailing ? 24 : line ? 16 : 8;
+
+    const deck = resolveContactProfile(contact);
+    const recentPhone = (thread?.hotMessages ?? []).filter(m => !m.capsule && m.kind !== 'retracted'
+        && !(mode === 'diary' && m.mail?.type?.startsWith('diary')) && !['pending', 'failed'].includes(m.deliveryState)).slice(-phoneLimit);
+    const earlierMeets = (thread?.hotMessages ?? []).filter(m => m.capsule?.text).slice(-12);
+    const extras = [...deck.loreEntries, ...deck.customCards, ...matchLocalCardBook(settings, contact.cardAvatar,
+        line ? [...[...recentPhone, ...rounds].slice(-12).map(r => r.text ?? ''), input ?? ''] : [...rounds.slice(-4).flatMap(r => [r.user, r.reply]), input])];
+    const notes = rankNotes(thread?.notebook, [call ? rounds.slice(-6).map(r => r.text).join('\n') : input, ...recentPhone.map(m => m.text)].join('\n'), RECALL_LIMIT,
+        { now, options: settings.notebook });
+    const agreements = visible.agreements.filter(a => a.state === 'active').slice(-6);
+    const summaries = visible.softSummaries.filter(s => (s.at ?? s.createdAt ?? 0) >= (thread?.lifeMeetLastAt ?? 0));
+    const limits = { verbatim: novel ? rounds.length : call ? CALL_LINES : VERBATIM_ROUNDS, earlier: 20, summaries: 3, extras: extras.length, world: true, phone: phoneLimit, meets: 12, notes: notes.length };
+    const ctx = { mode: chatState.worldMode, now, storyNowText: '', offsetMinutes };
+    const list = (title, items) => items.length ? [title, ...items.map(item => '- ' + item)].filter(Boolean).join('\n') : '';
+    const last = (items, n) => n > 0 ? items.slice(-n) : [];
+    const wrap = (id, content) => tpl => content && tpl(id, { content });
+    const render = {
+        identity: tpl => tpl(describeBlock({ id: 'identity' }, mode).template),
+        persona: () => labeled(settings, 'persona', deck.persona.trim()),
+        world: () => limits.world && deck.world && labeled(settings, 'world', deck.world),
+        history: () => limits.world && deck.history && labeled(settings, 'history', deck.history),
+        relations: () => limits.world && deck.relations && labeled(settings, 'relations', deck.relations, '\n'),
+        extras: () => extras.slice(0, limits.extras).map(c => labeled(settings, 'extra', c.content, '', { title: c.title || '未命名' })).join('\n'),
+        voice: wrap(VOICE[mode] ?? 'life_stage_voice', String(contact.chatVoice ?? '').trim()),
+        agreements: () => agreements.length && [promptLabel(settings, 'agreements'), ...agreements.map(a => agreementLine(a, ctx))].filter(Boolean).join('\n'),
+        soft_summaries: () => list(promptLabel(settings, 'stageSummaries'), last(summaries, limits.summaries).map(s => s.diaryText).filter(Boolean)),
+        group_recent: () => groupRecent({ visible, contactId, settings, now, userLabel }).text,
+        user_persona: wrap('user_persona', chatState.user?.personaEnabled === false ? '' : personaOf(chatState.user, contact, tavernPersona)),
+        relation_now: tpl => [thread?.relationNow?.text && tpl('relation_now', { content: thread.relationNow.text }),
+            contact.relationships?.toUser && labeled(settings, 'toUser', contact.relationships.toUser)].filter(Boolean).join('\n'),
+        c_knows_u: wrap('c_knows_u', knownText(thread)),
+        notebook_recall: tpl => limits.notes > 0 && notes.length && tpl('notebook_recall', { content: notes.slice(0, limits.notes).map(n => '- ' + n.category + '｜' + n.text).join('\n') }),
+        story_opening: () => storyOpening,
+        past: () => mail.past?.length && [promptLabel(settings, PAST[mode]), ...mail.past].filter(Boolean).join('\n'),
+        recent_phone: () => !line && !mailing
+            ? list(promptLabel(settings, 'recentPhone'), last(recentPhone, limits.phone).filter(m => m.text || m.kind === 'mail')
+                .map(m => (m.from === 'me' ? userLabel : m.speaker || charName) + '：' + (m.text || describeTranscript(m))))
+            : list(promptLabel(settings, call ? 'beforeCall' : line ? 'beforeStay' : 'transcript'), [
+                ...(mailing ? last(earlierMeets, Math.min(3, limits.meets)).map(m => '（此前见面）' + m.capsule.text) : []),
+                ...last(recentPhone, limits.phone).map(m => messageLine(m, charName, userLabel))]),
+        chronicles: () => list(promptLabel(settings, 'chronicles'), last(visible.chronicles, limits.summaries).map(c => c.text).filter(Boolean)),
+        now: () => labeled(settings, 'now', [clockInfo && `${WHEN[mode]}${[clockInfo.displayDate, clockInfo.weekday + clockInfo.period, clockInfo.clock].filter(Boolean).join(' ')}`,
+            (line || chatState.away?.[contactId]) && mode !== 'letter' && contact.doing && labeled(settings, 'doing', contact.doing),
+            line && contact.presence === 'asleep' && 'TA 这个钟点多半睡着了。',
+            place && labeled(settings, 'place', place), sky && labeled(settings, 'weather', sky)].filter(Boolean).join('\n'), '\n'),
+        transcript,
+        task: tpl => tpl(describeBlock({ id: 'task' }, mode).template, { length: '约 ' + length + ' 字', ...mail.vars, ...(stay && stayVars(tpl)),
+            amount: novel ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
+        input: () => [promptLabel(settings, 'signalOpen'), signal(), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n'),
+    };
+    const mine = `【${userLabel}】${novel ? '' : '[0]'}\n`;
+
+    const stayVars = tpl => ({ what: { sleep: '准备睡觉', any: '自己待一会儿' }[stay.what] ?? STAY_KINDS[stay.what], minutes: stay.minutes,
+        mood: tpl(stay.what === 'sleep' ? 'life_stay_sleep' : 'life_stay_mood') });
+    const stayCount = () => Math.round((STAY_LINES[stay.minutes] ?? 14) * (STAY_SHARE[settings.rules.promptProfile.amount] ?? 1) * (stay.what === 'sleep' ? 0.7 : 1));
+
+    // 电话里 TA 说完之后、还没回应的那几句才算最新信号。
+    const cues = { dial: `（${userLabel}打来电话，手机在响）`, answer: `（${charName}打给${userLabel}，对方接起来了）`, listen: `（${userLabel}没出声，在听）` };
+    const spoken = !call || cues[input] ? 0 : rounds.length - 1 - rounds.findLastIndex(r => r.who !== 'me');
+    const names = { charName, userLabel };
+    function signal() {
+        if (call) return cues[input] ?? callLines(last(rounds, spoken), names).join('\n');
+        if (stay) return `（${userLabel}把手机立好，连上了线。接下来 ${stay.minutes} 分钟：${STAY_KINDS[stay.what]}${stay.goal ? `，想弄完「${stay.goal}」` : ''}）`;
+        return mailing ? input : mine + input;
+    }
+
+    function transcript() {
+        const met = last(earlierMeets, limits.meets).map(m => (line ? '（此前见面）' : '（此前散场）') + m.capsule.text);
+        if (stay) return met.join('\n');
+        if (call) {
+            const past = rounds.slice(0, rounds.length - spoken);
+            return [promptLabel(settings, 'calling'), ...met, ...(past.length ? callLines(last(past, limits.verbatim), names) : ['还没接通。'])].filter(Boolean).join('\n');
+        }
+        const recent = last(rounds, limits.verbatim);
+        const earlier = last(rounds.slice(0, rounds.length - recent.length).map(r => r.capsule).filter(Boolean), limits.earlier);
+        const shown = recent.map(r => novel || r.kind === 'stage'
+            ? [mine + r.user, (novel ? '【正文】\n' : '') + r.reply].join('\n')
+            : [r.user && mine + clip(r.user, NOVEL_CHARS), '（这一段的经过）' + (r.capsule || clip(r.reply, NOVEL_CHARS))].filter(Boolean).join('\n'));
+        return [
+            promptLabel(settings, 'meeting'),
+            ...met,
+            ...earlier.map(text => '- ' + text),
+            shown.join('\n') || (earlier.length ? '' : '刚见到面。'),
+        ].filter(Boolean).join('\n');
+    }
+    const assemble = () => assembleRequest(settings, mode, render, { charName, userName: userLabel });
+
+    let result = assemble();
+    while (budget > 0 && result.bodyTokens > budget) {
+        if (limits.verbatim > (call ? 20 : 2)) limits.verbatim -= call ? 10 : 1;
+        else if (limits.earlier > 0) limits.earlier = Math.max(0, limits.earlier - 5);
+        else if (limits.meets > 0) limits.meets--;
+        else if (limits.phone > 0) limits.phone--;
+        else if (limits.notes > 0) limits.notes--;
+        else if (limits.summaries > 0) limits.summaries--;
+        else if (limits.extras > 0) limits.extras--;
+        else if (limits.world) limits.world = false;
+        else break;
+        result = assemble();
+    }
+    return result;
+}

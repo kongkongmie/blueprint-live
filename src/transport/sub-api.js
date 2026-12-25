@@ -1,0 +1,230 @@
+// 副 API 路由器：按「明确选择且就绪」的线路发请求，不另存密钥、不隐式切主 API。
+//   ① preferBlueprintSubApi 且桥里蓝图副 API 就绪 -> 'blueprint'（经薄适配器，带 purpose/signal/priority）
+//   ② 否则选了酒馆连接配置且服务可用 -> 'connection'（Live 直连）
+//   ③ 否则 allowMainApiFallback 且本次是用户手动发的 -> 'main'（status 里标 costWarning）
+//   ④ 都没有 -> 'none'：任何请求抛 unconfigured，后台调度锁死
+import { LiveError, makeAbortReason, normalizeError } from '../core/errors.js';
+import { isThinkingOnly, THINKING_ONLY_MESSAGE } from '../memory/line-protocol.js';
+import { messageTokens } from '../memory/request.js';
+import { readReplyMetadata } from './adapters/reply-metadata.js';
+import { isImageTypeRejection } from './adapters/connection-manager.js';
+import { visionFailure, withoutThinking } from './adapters/vision.js';
+import { recognizesProbe, visionProbeMessages } from '../media/vision-probe.js';
+
+const RECENT_MAX = 12;
+// 蓝图内核出队后另有 120 秒时限，给同用途排队留出余量。
+const BLUEPRINT_TIMEOUT_MS = 300_000;
+
+/** 超时时给出可定位的原因提示（纯启发式，帮用户判断该调哪里）。 */
+export function timeoutHint({ route, lastRole, timeoutMs, chars, canDirect }) {
+    const tips = [];
+    if (route === 'blueprint') {
+        if (lastRole === 'assistant') tips.push('提示词末尾带 assistant 预填（如 [LOAD:]），部分反代 / Claude 端点遇到会一直不结束，可先在蓝图关掉破甲预填或改走酒馆连接配置');
+        tips.push('主脑同一种请求一次只跑一个，前一个没完会排队');
+    }
+    if (chars > 24000) tips.push(`本次发送约 ${chars} 字，偏大，可在提示词预览里减负`);
+    if (canDirect && route !== 'connection') tips.push('可在设置里打开「强制走酒馆连接配置」对比测试');
+    tips.push(`也可在设置把请求超时从 ${Math.round(timeoutMs / 1000)} 秒调大`);
+    return tips.join('；');
+}
+
+export function createSubApi({ kernel, getSettings, adapters, onUsage = () => {}, defaultTimeoutMs = 300_000 }) {
+    const timeoutFor = route => getSettings().api.requestTimeoutMs ?? (route === 'blueprint' ? BLUEPRINT_TIMEOUT_MS : defaultTimeoutMs);
+    function resolveRoute({ manual = false, purpose, lineId } = {}) {
+        if (adapters.direct) {
+            const adapter = adapters.direct.resolve({ manual, purpose, lineId });
+            return { route: adapter ? 'direct' : 'none', adapter };
+        }
+        const s = getSettings().api;
+        const forceConn = s.forceConnection && s.connectionProfileId && adapters.connection?.isReady();
+        if (!forceConn && s.preferBlueprintSubApi && adapters.blueprint?.isReady()) return { route: 'blueprint', adapter: adapters.blueprint };
+        if (s.connectionProfileId && adapters.connection?.isReady()) return { route: 'connection', adapter: adapters.connection };
+        if (manual && s.allowMainApiFallback && adapters.main?.isReady()) return { route: 'main', adapter: adapters.main, costWarning: true };
+        return { route: 'none', adapter: null };
+    }
+
+    // 近期请求诊断：只留元数据（线路/耗时/结果/条数/字数），不存密钥与正文。
+    const recent = [];
+    const record = entry => { recent.push(entry); if (recent.length > RECENT_MAX) recent.shift(); };
+
+    const api = {
+        resolveRoute,
+        getDiagnostics: () => recent.map(e => ({ ...e })),
+        clearDiagnostics: () => { recent.length = 0; },
+        async testChatVision() {
+            try {
+                kernel.guard();
+                const { adapter } = resolveRoute({ manual: true });
+                const target = adapter?.imageTarget?.();
+                if (!target) return { ok: false, message: '当前回信线路无法传图，可换酒馆连接配置或配置识图助手' };
+                const result = await api.request({ messages: visionProbeMessages(), purpose: 'chat-vision-test', target, maxTokens: 512, timeoutMs: 15_000 });
+                const ok = recognizesProbe(withoutThinking(result.text));
+                await adapter.verdict?.(target.key, ok);
+                return { ok, message: ok ? '聊天模型认出了红色' : '当前线路没有认出测试图的颜色，自动档会走识图助手或文字描述' };
+            } catch (error) {
+                return { ok: false, message: error?.imageRejected ? '当前线路拒绝了图片，已记为看不了' : visionFailure(error) };
+            }
+        },
+        status({ manual = true } = {}) {
+            const r = resolveRoute({ manual });
+            return {
+                configured: r.route !== 'none', route: r.route, costWarning: !!r.costWarning,
+                timeoutMs: r.adapter?.timeoutMs ?? timeoutFor(r.route),
+                blueprintCaps: adapters.blueprint?.isReady() ? adapters.blueprint.capsLevel() : 0,
+                backgroundAllowed: !!adapters.direct?.resolve({ manual: false }) || r.route === 'blueprint' || r.route === 'connection',
+            };
+        },
+
+        /**
+         * request({ messages, maxTokens, signal, purpose='live-chat', priority, manual=true, timeoutMs, temperature })
+         * -> { text, route, ms, ... }；失败一律抛 LiveError（kind 见 core/errors.js）。
+         */
+        async request(opts) {
+            kernel.guard();
+            const { temperature, signal, purpose = 'live-chat', priority, manual = true } = opts;
+            const isVision = purpose === 'vision' || purpose === 'vision-test';
+            const { route, adapter } = isVision && !adapters.direct
+                ? { route: 'vision', adapter: adapters.vision }
+                : resolveRoute({ manual, purpose, lineId: opts.lineId });
+            const timeoutMs = opts.timeoutMs ?? adapter?.timeoutMs ?? timeoutFor(route);
+            // 不替线路设回复长度上限；只有连通测试会传小值。
+            const { maxTokens } = opts;
+
+            const t0 = Date.now();
+            const entry = { at: t0, purpose, route, msgCount: 0, chars: 0, maxTokens: maxTokens ?? null, lastRole: '', timeoutMs, ok: false, kind: '', ms: 0, message: '', finishReason: undefined, reasoningChars: undefined, textChars: undefined };
+            function measure(messages) {
+                entry.msgCount = messages?.length ?? 0;
+                entry.lastRole = messages?.at(-1)?.role ?? '';
+                entry.chars = (messages ?? []).reduce((n, m) => n + (Array.isArray(m.content)
+                    ? m.content.reduce((chars, part) => chars + (part.type === 'text' ? part.text.length : 0), 0)
+                    : String(m.content ?? '').length), 0);
+            }
+            measure(opts.messages);
+            const settings = getSettings().api;
+            const diagnoseModel = (model) => {
+                const secret = settings.vision?.key;
+                const value = typeof model === 'string' ? model.slice(0, 128) : '';
+                if (value) entry.model = secret && String(model).includes(secret) ? '••••' : value;
+            };
+            if (isVision) diagnoseModel(adapter?.model?.(opts.backupModel));
+            else if (opts.target) diagnoseModel(opts.target.model);
+            if (route === 'blueprint') entry.followWrap = settings.followAntiReview;
+            if (!adapter) {
+                entry.kind = 'unconfigured';
+                entry.message = adapters.direct ? '还没接模型，先去接一个' : settings.preferBlueprintSubApi ? '主脑里的模型还没配好，去「副 API 中心」看看' : '请先选择可用的酒馆连接配置';
+                record(entry);
+                throw new LiveError(entry.kind, entry.message, { route });
+            }
+            // 原生思考关不掉的模型，至少把强度压到低。识图与主 API 不动，线路不支持的由适配器自己说。
+            const lowReasoning = settings.lowReasoning !== false && !isVision && purpose !== 'chat-vision-test' && adapter.supportsLowReasoning?.() === true;
+            if (lowReasoning) entry.lowReasoning = true;
+            let sent = null, answered = null; // 记账：发出去的那份和回来的那份
+            const controller = new AbortController();
+            const untrack = kernel.requests.track(controller);
+            const onCaller = () => controller.abort(signal.reason);
+            if (signal?.aborted) controller.abort(signal.reason);
+            else signal?.addEventListener?.('abort', onCaller, { once: true });
+            try {
+                controller.signal.throwIfAborted();
+                const aborted = new Promise((_, reject) => {
+                    controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
+                });
+                async function dispatch(messages, imageProfileId) {
+                    controller.signal.throwIfAborted();
+                    sent = messages;
+                    const timer = kernel.timers.setTimeout(() => controller.abort(makeAbortReason('TimeoutError', `请求超时（${timeoutMs}ms）`)), timeoutMs);
+                    try {
+                        return await Promise.race([
+                            adapter.call({ messages, maxTokens, temperature, signal: controller.signal, purpose, priority, ...(lowReasoning && { lowReasoning }),
+                                backupModel: opts.backupModel, imageProfileId, onText: opts.onText }),
+                            aborted,
+                        ]);
+                    } finally { kernel.timers.clearTimeout(timer); }
+                }
+                // 同一条线路和同一份连接配置才继续带图。准备期间发生切换时回退文字。
+                let imageRoute;
+                const imageRouteReady = () => {
+                    if (resolveRoute({ manual }).route !== route) return false;
+                    const current = adapter.imageRoute?.() || '';
+                    imageRoute ??= current;
+                    return !!imageRoute && current === imageRoute;
+                };
+                const prepared = opts.prepareMessages?.({
+                    signal: controller.signal,
+                    imageRouteReady,
+                }) ?? opts.messages;
+                const payload = prepared?.then ? await Promise.race([prepared, aborted]) : prepared;
+                controller.signal.throwIfAborted();
+                let messages = payload?.messages ?? payload;
+                if (payload?.imageStats) entry.imageStats = { ...payload.imageStats };
+                if (entry.imageStats?.count && (!imageRouteReady() || !getSettings().api.modelImages.enabled)) {
+                    messages = payload.plainMessages;
+                    const { count, failed, skipped } = entry.imageStats;
+                    entry.imageStats = { unsupported: count + failed + skipped };
+                }
+                measure(messages);
+                const target = opts.target ?? (entry.imageStats?.count ? adapter.imageTarget?.() : null);
+                if (target && adapter.imageTarget?.()?.key !== target.key) throw new LiveError('cancelled', '连接配置已切换');
+                let result;
+                try { result = await dispatch(messages, target?.id); }
+                catch (error) {
+                    if (!target || !isImageTypeRejection(error) || controller.signal.aborted) throw error;
+                    await adapter.verdict?.(target.key, false);
+                    if (purpose === 'chat-vision-test') {
+                        throw Object.assign(new LiveError('rejected', '当前回信线路拒绝图片'), { imageRejected: true });
+                    }
+                    const fallback = await Promise.race([payload.onImageRejected(controller.signal), aborted]);
+                    entry.imageStats = { rejected: entry.imageStats.count, ...fallback.imageStats };
+                    measure(fallback.messages);
+                    if (adapter.imageTarget?.()?.key !== target.key) throw new LiveError('cancelled', '连接配置已切换');
+                    result = await dispatch(fallback.messages, target.id);
+                }
+                answered = result;
+                Object.assign(entry, readReplyMetadata(result), { textChars: result.text?.length });
+                if (isVision) diagnoseModel(result.model);
+                if (isVision || opts.target) {
+                    if (Number.isSafeInteger(result.usage?.input) && result.usage.input >= 0) entry.inputTokens = result.usage.input;
+                    if (Number.isSafeInteger(result.usage?.output) && result.usage.output >= 0) entry.outputTokens = result.usage.output;
+                }
+                const emptyTruncation = (purpose === 'live-clean' || purpose === 'peek') && /^(length|max_tokens)$/i.test(entry.finishReason ?? '');
+                if ((!result.text?.trim() && !emptyTruncation) || (purpose === 'live-chat' && isThinkingOnly(result.text))) {
+                    if (result.text?.trim()) entry.message = THINKING_ONLY_MESSAGE;
+                    throw new LiveError('empty', '模型返回为空', { route });
+                }
+                Object.assign(entry, { ok: true, ms: Date.now() - t0, kind: 'ok' });
+                return { ...result, route };
+            } catch (error) {
+                const out = error instanceof LiveError ? Object.assign(error, { route: error.route ?? route }) : normalizeError(error, { signal: controller.signal, route });
+                if (out.kind === 'timeout') out.hint = timeoutHint({ route, lastRole: entry.lastRole, timeoutMs, chars: entry.chars, canDirect: !!(getSettings().api?.connectionProfileId && adapters.connection?.isReady()) });
+                // 只记可识别的错误类别，避免把上游原文、地址或凭据写进诊断。
+                const status = out.status;
+                let reason = isVision ? visionFailure(out) : status >= 400 && status < 600 ? `HTTP ${status}` : (out.code ?? '');
+                if (out.kind === 'empty') {
+                    const upstream = out.cause ?? error;
+                    const metadata = readReplyMetadata(upstream);
+                    entry.finishReason ??= metadata.finishReason;
+                    entry.reasoningChars ??= metadata.reasoningChars;
+                    if (Number.isSafeInteger(upstream?.textChars) && upstream.textChars >= 0) entry.textChars ??= upstream.textChars;
+                    reason = entry.message || (entry.reasoningChars > 0 ? '只有推理内容'
+                        : entry.textChars === 0 && entry.reasoningChars === 0 ? '上游空内容' : '模型返回为空');
+                    out.message = reason;
+                }
+                const effortRejected = lowReasoning && [400, 422].includes(status);
+                if (effortRejected) out.hint = '线路可能不认识思考强度参数，可在设置里关掉「原生思考压到低」再试';
+                if (out.kind === 'unknown_outcome' || effortRejected) entry.hint = out.hint;
+                Object.assign(entry, { ms: Date.now() - t0, kind: out.kind, message: reason });
+                throw out;
+            } finally {
+                record(entry);
+                if (sent) {
+                    const { input, output } = answered?.usage ?? {}, exact = input > 0;
+                    const texts = sent.map(m => ({ content: Array.isArray(m.content) ? m.content.map(part => part.text ?? '').join('') : m.content ?? '' }));
+                    onUsage({ purpose, exact, input: exact ? input : messageTokens(texts), output: output > 0 ? output : messageTokens([{ content: answered?.text ?? '' }]) });
+                }
+                signal?.removeEventListener?.('abort', onCaller);
+                untrack();
+            }
+        },
+    };
+    return api;
+}

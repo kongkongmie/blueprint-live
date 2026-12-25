@@ -1,0 +1,11 @@
+{
+  "display_name": "蓝图 Live / Blueprint Live",
+  "loading_order": 110,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "KKM & 蓝图协作组",
+  "version": "0.3.25",
+  "auto_update": false
+}

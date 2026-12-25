@@ -1,0 +1,86 @@
+// 记忆总表：每一种记忆从哪来、在哪些场景带出、带多少。手机里的「记忆」页和 方案/记忆总览.md 都读这一份。
+// 改了带出的条数或条件，要同时改这里；测试会核对聊天类场景和词条表是否对得上。
+import { SCENES } from './prompt-layout.js';
+
+// 和一位联系人的专门场景：对戏、长文、打电话、一起待着、回信、出门、交换日记，共用一套资料。
+const PAIR = ['stage', 'novel', 'call', 'stay', 'letter', 'trip', 'diary'];
+const pair = (rule, scenes = PAIR) => Object.fromEntries(scenes.map(id => [id, rule]));
+const card = { dm: '打开的卡片全带', group: '打开的卡片全带', ...pair('打开的卡片全带'), feed: '打开的卡片全带', peek: '打开的卡片全带', card: '打开的卡片全带' };
+const cardPlus = { ...card, schedule: '只带前 200 字' };
+export const MEMORY_MAP = Object.freeze([
+    { id: 'persona', group: '设定卡', title: '人设', from: '联系人 → 设定卡组', scenes: { ...card, schedule: '打开的卡片全带', draw: '还没写长相时，带前 3000 字' } },
+    { id: 'world', group: '设定卡', title: '世界观', from: '联系人 → 设定卡组', scenes: cardPlus },
+    { id: 'history', group: '设定卡', title: '历史故事', from: '联系人 → 设定卡组', scenes: card },
+    { id: 'relations', group: '设定卡', title: '人物关系', from: '联系人 → 设定卡组', scenes: card },
+    { id: 'extras', group: '设定卡', title: '补充设定 / 世界书', from: '补充卡，加角色卡世界书里被提到的条目', scenes: {
+        dm: '补充卡全带；世界书看最近 12 条里有没有关键词', group: '补充卡全带；世界书看最近 12 条里有没有关键词',
+        ...pair('补充卡全带；世界书看眼前这几段里有没有关键词'), card: '只带补充卡' } },
+
+    { id: 'user_persona', group: '我和 TA', title: '我的人设', from: '联系人里单独写的 → 我的身份 → 酒馆人设，取第一个有的', scenes: {
+        dm: '没关就带', group: '没关就带，不带单独写给某人的', ...pair('没关就带'), clean: '没关就带' } },
+    { id: 'relation_now', group: '我和 TA', title: '目前的关系', from: '联系人 → 目前关系；小结时会核对', scenes: {
+        dm: '写了就带', brain: '写了就带', morning: '写了就带', ...pair('写了就带'), card: '写了就带', summary: '拿来核对变没变' } },
+    { id: 'c_knows_u', group: '我和 TA', title: 'TA 知道的我', from: '联系人 → TA 知道的我', scenes: {
+        dm: '写了就带', brain: '写了就带', morning: '写了就带', ...pair('写了就带') } },
+
+    { id: 'story_opening', group: '正文', title: '剧情停点', from: '从剧情开局的人生', scenes: { dm: '只在第一次聊天前带', stage: '有就带', novel: '有就带' } },
+    { id: 'mega_summary', group: '正文', title: '更早的剧情（大总结）', from: '酒馆正文的大总结', scenes: {
+        dm: '在 TA 的主场聊天里带；正文里的手机不带', group: '同私聊', feed: '在主场聊天里带；正文里的手机不带', peek: '在主场聊天里带' } },
+    { id: 'story_recent', group: '正文', title: '最近的正文摘要', from: '酒馆正文每层的摘要', scenes: {
+        dm: '最近 6 条', group: '最近 6 条', feed: '最近 1 条', peek: '最近 1 条', schedule: '最近 1 条', weather: '最近 1 条' } },
+    { id: 'story_history', group: '正文', title: '正文原文节选', from: '酒馆正文原文', scenes: {
+        dm: '按设置里的楼层数和字数', group: '按设置里的楼层数和字数', feed: '按设置里的楼层数和字数', peek: '按设置里的楼层数和字数',
+        clean: '勾选了才带', weather: '最近 4 段' } },
+
+    { id: 'chronicles', group: '手机', title: '手机纪事', from: '小结、散场时写下的事实', scenes: {
+        dm: '最近 5 条', group: '最近 5 条，公开的和本群的', ...pair('最近 3 条'), schedule: '最近 4 条' } },
+    { id: 'soft_summaries', group: '手机', title: '聊天小结', from: '每满约 40 条或跨天，TA 写一则日记', scenes: {
+        dm: '最近 2 则', group: '最近 2 则', brain: '最近 5 则', ...pair('上次见面之后的，最多 3 则'), card: '最近 8 则' } },
+    { id: 'agreements', group: '手机', title: '有效约定', from: '双方确认过、还没过去的约定', scenes: {
+        dm: '全带', group: '全带，公开的和本群的', ...pair('最近 6 条'), peek: '全带', schedule: '全带' } },
+    { id: 'notebook_recall', group: '手机', title: '小本本 · 此刻想起', from: '小本本里和眼前话题最沾边的', scenes: {
+        dm: '最多 6 条', brain: '最多 6 条', ...pair('最多 6 条') } },
+    { id: 'feed_context', group: '手机', title: '最近动态', from: '朋友圈与微博', scenes: {
+        dm: '轮到顺便刷动态的那一轮才带，最近 8 帖', group: '只有正文里的群会带，轮到顺便刷动态的那一轮，最近 8 帖', feed: '最近 8 帖', peek: 'TA 最近 12 帖', summary: 'TA 参与过的' } },
+    { id: 'peek_notice', group: '手机', title: '发现手机被翻过', from: '你刚翻过 TA 的手机', scenes: { dm: '只带一次' } },
+    { id: 'recent_phone', group: '手机', title: '在这之前的手机聊天', from: '手机聊天原文', scenes: { stage: '最近 8 条', novel: '最近 8 条', call: '最近 16 条', stay: '最近 16 条', letter: '最近 24 条，加最近 3 次见面的摘要', trip: '最近 24 条，加最近 3 次见面的摘要', diary: '最近 24 条，加最近 3 次见面的摘要' } },
+    { id: 'group_recent', group: '手机', title: '群里最近聊的', from: 'TA 也在的群', scenes: { dm: '三天内，最多 2 个群各 12 条', ...pair('三天内，最多 2 个群各 12 条') } },
+    { id: 'past', group: '手机', title: '以前写过的', from: '信箱、去过的地方、日记本、早晨页', scenes: { letter: '两人最近往来的信', trip: '去过的地方，最近 8 处', diary: '本子前 3 页', morning: '前 3 天写的' } },
+    { id: 'brain_archives', group: '手机', title: '各段人生的近况', from: '主脑资料页打开后，各段人生的最新小结', scenes: { brain: '最多 6 段' } },
+    { id: 'brain_story', group: '正文', title: '正在玩的故事', from: '酒馆里开着的聊天，开了破墙模式才读', scenes: { brain: '角色卡、人设、前情和全部正文' } },
+    { id: 'brain_names', group: '我和 TA', title: '认人', from: '主脑资料里的本名、故事里的角色名、编号', scenes: { brain: '每次都带', morning: '每次都带' } },
+    { id: 'brain_feats', group: '手机', title: '刚拿到的成就', from: '手机成就', scenes: { brain: '新拿到的，说过就不再带' } },
+    { id: 'morning_told', group: '手机', title: '今天那页写过什么', from: '早晨一页', scenes: { brain: '当天写过才带' } },
+    { id: 'brain_knowledge', group: '手机', title: '翻资料（知识库）', from: '蓝图使用手册', scenes: { brain: '问到用法才带，最多 3 条' } },
+    { id: 'transcript', group: '手机', title: '聊天记录', from: '手机聊天原文；见面时是这次见面的经过', scenes: {
+        dm: '最近 50 条（设置可到 300）', group: '最近 50 条（设置可到 300）', brain: '最近 50 条（设置可到 300）', morning: '最近 12 条',
+        call: '这通电话最近 120 句', stay: '只带以前见面的一句摘要', stage: '最近 8 段原文（长文段落只带摘要），更早的只留一句摘要', novel: '这次见面全部原文', feed: '最近 8 条；正文里的手机不带', peek: '最近 20 条',
+        schedule: '最近 6 条', summary: '上次小结之后的全部', card: '最近 24 条' } },
+]);
+
+/** 一个场景的记忆清单。blocks = 这一轮试拼的词条，用来标出实际用量。 */
+export function memoryFor(scene, blocks = []) {
+    const live = new Map(blocks.map(block => [block.id, block]));
+    return MEMORY_MAP.map(({ id, group, title, from, scenes }) => {
+        const rule = scenes[scene] ?? '', block = live.get(id);
+        const state = !rule ? 'never' : !block ? 'packed' : block.empty ? 'empty' : 'on';
+        return { id, group, title, from, rule, state, tokens: block?.tokens ?? 0, count: block?.count };
+    });
+}
+
+export function memoryMarkdown() {
+    const scenes = Object.entries(SCENES);
+    const lines = ['# 蓝图 Live 记忆总览', '', '由 `扩展/scripts/prompt-book.mjs` 从 `src/memory/memory-map.js` 生成，别手改。手机里看：设置 → 提示词 → 记忆。', '',
+        '## 一眼看全', '', '● 带　空白 不带', '', `| 记忆 | ${scenes.map(([, name]) => name).join(' | ')} |`, `| --- | ${scenes.map(() => ':-:').join(' | ')} |`];
+    for (const row of MEMORY_MAP) lines.push(`| ${row.title} | ${scenes.map(([id]) => row.scenes[id] ? '●' : '').join(' | ')} |`);
+    lines.push('', '## 每个场景带多少');
+    for (const [scene, name] of scenes) {
+        lines.push('', `### ${name}`, '');
+        let group = '';
+        for (const row of memoryFor(scene).filter(item => item.rule)) {
+            if (row.group !== group) lines.push(`- **${group = row.group}**`);
+            lines.push(`  - ${row.title}：${row.rule}（${row.from}）`);
+        }
+    }
+    return lines.join('\n') + '\n';
+}
