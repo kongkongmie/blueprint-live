@@ -12,7 +12,7 @@ export function notebookOptions(raw = {}) {
     } catch { /* 未填或无效 */ }
     const factor = (value, fallback) => Number.isFinite(value) ? Math.min(5, Math.max(0, value)) : fallback;
     return {
-        mode: ['endpoint', 'local'].includes(raw?.mode) ? raw.mode : 'auto', url,
+        mode: ['auto', 'endpoint', 'local'].includes(raw?.mode) ? raw.mode : 'all', url,
         model: String(raw?.model ?? '').trim().slice(0, 160),
         relevance: factor(raw?.relevance, 1), importance: factor(raw?.importance, 0.4), recency: factor(raw?.recency, 0.3),
     };
@@ -60,9 +60,28 @@ export function keywordScores(notes, query) {
 }
 
 export const RECALL_LIMIT = 6;
+const WHOLE_CHARS = 8000; // 整本带的上限，约两三百条
+export const wholeBook = options => options?.mode === 'all';
+/** 发给模型的样子：一类一行，省掉重复的分类名。 */
+export function noteLines(notes) {
+    const groups = new Map();
+    for (const n of notes) groups.set(n.category, [...(groups.get(n.category) ?? []), n.text.replace(/[。；;\s]+$/, '')]);
+    return [...groups].map(([name, texts]) => `- ${name}｜${texts.join('；')}`).join('\n');
+}
+/** 整本都带。真写满了才舍掉不重要的旧事；输出按记下的先后。 */
+function wholeNotes(active) {
+    let left = WHOLE_CHARS;
+    const order = [...active].sort((a, b) => !!b.pinned - !!a.pinned || (b.weight ?? 1) - (a.weight ?? 1) || b.at - a.at);
+    const kept = new Set(order.filter(n => (left -= n.text.length + 1) >= 0));
+    return active.filter(n => kept.has(n));
+}
 // 置顶预留名额。其余按类内名次轮流取，避免单个分类挤满整轮。
 export function rankNotes(notes, query, k = RECALL_LIMIT, { scores, options, now = Date.now(), trace } = {}) {
     const active = (notes ?? []).filter(n => !n.deleted);
+    if (wholeBook(options)) {
+        if (trace) Object.assign(trace, { layer: 'all', hits: [] });
+        return wholeNotes(active);
+    }
     const factors = notebookOptions(options);
     const values = scores ?? keywordScores(active, query);
     const groups = new Map(), pinned = [];

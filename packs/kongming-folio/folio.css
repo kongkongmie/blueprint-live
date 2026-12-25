@@ -13,6 +13,7 @@
 #bp-live-root[data-typeface="LiveFolioLight"] { --lv-folio-face: LiveFolioLight; }
 #bp-live-root[data-typeface="LiveFolioFang"] { --lv-folio-face: LiveFolioFang; }
 #bp-live-root[data-typeface="LiveVivoLocal"] { --lv-folio-face: LiveVivoLocal; }
+#bp-live-root[data-typeface="LiveOwn"] { --lv-folio-face: LiveOwn; --lv-folio-type: LiveOwn, system-ui, 'PingFang SC', 'Microsoft YaHei UI', sans-serif; }
 #bp-live-root[data-typeface="sans"] { --lv-folio-type: system-ui, 'OPPO Sans', 'MiSans', 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif; }
 #bp-live-root[data-typeface="system"], #bp-live-root[data-typeface="sans"] { --lv-font-num: Arial, monospace !important; }
 #bp-live-root[data-typeface], #bp-live-root[data-typeface] * { font-variant-numeric: lining-nums tabular-nums; }
@@ -60,16 +61,9 @@
 #bp-live-root .lv-feed-weibo footer button {flex:1;gap:6px;}
 #bp-live-root .lv-feed-liked svg {fill:currentColor;}
 /* 私密页 */
-#bp-live-root .lv-private-time {container-type:inline-size;}
-#bp-live-root .lv-private-time .lv-print {clip-path:inset(0 0 0 58%);mask-image:linear-gradient(to right,var(--lv-clear) 58%,var(--lv-ink) 74%);}
-#bp-live-root .lv-private-clock {justify-items:start;inset:0;align-content:center;background:var(--lv-clear);}
-#bp-live-root .lv-private-clock .lv-time {font:clamp(34px,16cqw,65px)/1.2 var(--lv-font-num);letter-spacing:0;}
-#bp-live-root .lv-private-clock .lv-lockdate {max-width:52%;text-align:left;text-wrap:balance;}
 #bp-live-root .lv-peek-plate .lv-art {clip-path:inset(0 0 0 57%);mask-image:linear-gradient(to right,var(--lv-clear) 57%,var(--lv-ink) 72%);}
 #bp-live-root .lv-peek-plate {container-type:inline-size;}
 #bp-live-root .lv-peek-plate strong {font-size:min(16cqw,50px);}
-#bp-live-root .lv-private-lock .lv-notice {border:none;background:var(--lv-clear);padding:6px;}
-#bp-live-root .lv-pin-form {border-color:var(--lv-sheet);}
 #bp-live-root .lv-forgot-pin summary, #bp-live-root .lv-avatar-inputs summary {display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer;min-height:32px;}
 #bp-live-root .lv-forgot-pin summary::-webkit-details-marker, #bp-live-root .lv-avatar-inputs summary::-webkit-details-marker {display:none;}
 #bp-live-root .lv-forgot-pin[open] svg, #bp-live-root .lv-avatar-inputs details[open] svg {transform:rotate(180deg);}
@@ -88,7 +82,6 @@
 #bp-live-root [data-avatar-preview] {display:grid;justify-items:center;gap:4px;}
 #bp-live-root [data-avatar-preview] .lv-source, #bp-live-root [data-avatar-preview]:has([data-loaded="photo"]) .lv-default-source {display:none;}
 #bp-live-root [data-avatar-preview]:has([data-loaded="photo"]) .lv-source {display:block;}
-#bp-live-root .lv-pin-form:focus-visible {outline:1px solid var(--lv-accent);}
 #bp-live-root .lv-sheet .lv-note.lv-identity {background:var(--lv-clear);padding:3px 0;margin:6px 0;}
 #bp-live-root .lv-feed-post .lv-feed-more svg, #bp-live-root .lv-peek-more svg {width:23px;height:23px;}
 #bp-live-root .lv-feed-cover .lv-print > img {object-position:center;}
@@ -448,3 +441,20 @@
 #bp-live-root .lv-whois { display: grid; justify-items: start; gap: 10px; padding: 16px 0; }
 #bp-live-root .lv-whois > .lv-field, #bp-live-root .lv-whois > .lv-sheetactions { width: 100%; margin: 0; }
 #bp-live-root .lv-whois > p { margin: 0; }
+
+/* 推荐配好的东西：识图助手。 */
+#bp-live-root .lv-recommend {margin:14px 0;padding:14px 16px;border:1px solid var(--lv-gold);border-radius:var(--lv-r-s);background:var(--lv-surface-a);}
+#bp-live-root .lv-recommend > small {display:block;color:var(--lv-gold);font-size:calc(12px*var(--lv-fs));letter-spacing:.08em;}
+#bp-live-root .lv-recommend > b {display:block;margin-top:2px;font:500 calc(17px*var(--lv-fs))/1.5 var(--lv-font-title);}
+#bp-live-root .lv-recommend > p {margin:4px 0 12px;color:var(--lv-ink-muted);font-size:calc(13.5px*var(--lv-fs));line-height:1.7;text-wrap:pretty;}
+#bp-live-root .lv-recommend.lv-done {border-color:var(--lv-border-soft);background:var(--lv-clear);}
+#bp-live-root .lv-fontfile {grid-column:1/-1;}
+#bp-live-root .lv-fontfile input {display:none;}
+/* 点开红包、转账 */
+#bp-live-root .lv-payslip {padding:10px 0 18px;text-align:center;}
+#bp-live-root .lv-payslip svg {color:var(--lv-gold);}
+#bp-live-root .lv-payslip h2 {margin:8px 0 0;font-size:calc(16px*var(--lv-fs));color:var(--lv-ink-muted);}
+#bp-live-root .lv-payslip strong {display:block;margin:4px 0 6px;font:300 calc(38px*var(--lv-fs))/1.3 var(--lv-font-title);}
+#bp-live-root .lv-payslip p {margin:0;text-wrap:balance;}
+#bp-live-root .lv-payslip small {display:block;margin-top:8px;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-note a {color:var(--lv-accent);text-decoration:underline;text-underline-offset:3px;}

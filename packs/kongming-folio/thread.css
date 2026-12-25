@@ -1,0 +1,26 @@
+/* 聊天页的脸面：气泡靠明暗分开，不描边；上面的按钮轻一点，把颜色留给要紧的地方。 */
+#bp-live-root .lv-top .lv-topact:not(.lv-topact-muted) {min-height:34px;padding:0 13px;border:1px solid color-mix(in srgb,var(--lv-accent) 34%,var(--lv-clear));border-radius:17px;background:var(--lv-accent-soft);color:var(--lv-accent-ink);font:500 calc(13px*var(--lv-fs))/1 var(--lv-font-sans);}
+#bp-live-root .lv-top {border-bottom-color:var(--lv-border-soft);}
+
+#bp-live-root .lv-thread .lv-sep {margin:18px 0 12px;color:var(--lv-ink-muted);font:400 calc(12px*var(--lv-fs))/1.5 var(--lv-font-sans);letter-spacing:.03em;}
+#bp-live-root .lv-thread .lv-sep::before,#bp-live-root .lv-thread .lv-sep::after {display:none;}
+
+#bp-live-root[data-bubble=soft] .lv-msg .lv-bubble:not(.lv-sticker,.lv-sharebubble,.lv-imgbubble,.lv-richbubble,.lv-draft) {padding:9px 14px;border-color:var(--lv-clear);border-radius:18px;}
+#bp-live-root[data-bubble=soft] .lv-theirs .lv-bubble:not(.lv-sticker,.lv-sharebubble,.lv-imgbubble,.lv-richbubble) {border-top-left-radius:6px;background:var(--lv-surface);}
+#bp-live-root[data-bubble=soft] .lv-mine .lv-bubble:not(.lv-sticker,.lv-sharebubble,.lv-imgbubble,.lv-richbubble,.lv-draft) {border-top-right-radius:6px;background:color-mix(in srgb,var(--lv-accent) 19%,var(--lv-surface));}
+#bp-live-root[data-mode=night][data-bubble=soft] .lv-theirs .lv-bubble:not(.lv-sticker,.lv-sharebubble,.lv-imgbubble,.lv-richbubble) {background:color-mix(in srgb,var(--lv-accent) 9%,color-mix(in srgb,var(--lv-ink) 9%,var(--lv-surface)));}
+#bp-live-root[data-mode=night][data-bubble=soft] .lv-mine .lv-bubble:not(.lv-sticker,.lv-sharebubble,.lv-imgbubble,.lv-richbubble,.lv-draft) {background:color-mix(in srgb,var(--lv-accent) 36%,var(--lv-surface));}
+
+#bp-live-root .lv-floorround {display:flex;align-items:center;justify-content:center;gap:10px;padding:4px 14px 8px;border:0;background:none;}
+#bp-live-root .lv-floorround [data-act=floor-regen] {display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 12px;border-radius:15px;color:var(--lv-ink-muted);font:400 calc(12.5px*var(--lv-fs))/1 var(--lv-font-sans);text-decoration:none;}
+#bp-live-root .lv-floorround [data-act=floor-regen]:hover {background:var(--lv-accent-soft);color:var(--lv-accent-ink);}
+/* 抬头、聊天、输入框是同一张纸，不分三截 */
+#bp-live-root .lv-page[data-page=chat]:not(:has(.lv-backdrop)) :is(.lv-top,.lv-composewrap,.lv-compose) {background:var(--lv-clear);}
+#bp-live-root .lv-page[data-page=chat]:not(:has(.lv-backdrop)) {background:var(--lv-sheet);}
+#bp-live-root .lv-compose {border-top:0;}
+#bp-live-root .lv-compose input:disabled {background:color-mix(in srgb,var(--lv-ink) 4%,var(--lv-clear));opacity:.7;}
+#bp-live-root .lv-compose input {border:1px solid var(--lv-border-soft);background:var(--lv-surface);}
+
+/* 潦草小人 */
+#bp-live-root .lv-doodle {display:block;width:92px;aspect-ratio:1;background:currentColor;mask:var(--art) center/contain no-repeat;}
+#bp-live-root .lv-stickergrid .lv-doodle {width:58px;}

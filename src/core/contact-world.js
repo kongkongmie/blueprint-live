@@ -9,7 +9,7 @@ export async function readStoryForContact(host, contact, history, adjust = null)
     if (!contact || isContactHomeChat(contact, curChatId)) {
         const rows = host.getChat?.() ?? [];
         const story = readStoryContext(rows, {
-            ...history, chatId: curChatId, summaryMetadata: host.getChatMetadata?.(curChatId),
+            ...history, clean: host.cleanStory, chatId: curChatId, summaryMetadata: host.getChatMetadata?.(curChatId),
         });
         return { rows, story: adjust ? adjust(story, rows) : story, inHome: true };
     }
@@ -20,7 +20,7 @@ export async function readStoryForContact(host, contact, history, adjust = null)
             if (Array.isArray(fetched)) rows = fetched;
         } catch { rows = []; }
     }
-    return { rows, story: readStoryContext(rows, { ...history, chatId: contact.homeChat?.chatId }), inHome: false };
+    return { rows, story: readStoryContext(rows, { ...history, clean: host.cleanStory, chatId: contact.homeChat?.chatId }), inHome: false };
 }
 
 export const PHONE_WORLD_MODES = ['co_world', 'parallel'];

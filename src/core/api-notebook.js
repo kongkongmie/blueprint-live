@@ -1,8 +1,8 @@
 import { recallNotes, saveEmbeddings, removeNoteVectors } from '../memory/notebook-vector.js';
-import { decideNote, invalidateNote, RECALL_LIMIT, memoryWork, categories, highlights, knownText, personaOf, putNote, setRelation } from '../memory/notebook.js';
+import { decideNote, invalidateNote, RECALL_LIMIT, memoryWork, categories, highlights, knownText, personaOf, putNote, setRelation, wholeBook } from '../memory/notebook.js';
 import { createThread } from '../storage/schema.js';
 
-export function applyNotebookEdit(t, action, input, now) {
+export function applyNotebookEdit(t, action, input, now, options) {
     let removed;
     switch (action) {
         case 'auto': t.autoNotes = !!input.enabled; break;
@@ -20,7 +20,7 @@ export function applyNotebookEdit(t, action, input, now) {
             const n = t.notebook?.find(n => n.id === input.id && !n.deleted);
             if (!n) throw Error('记录不存在');
             if (action === 'pin') {
-                if (!n.pinned && t.notebook.filter(row => row.pinned && !row.deleted).length >= RECALL_LIMIT) throw Error(`每轮最多带 ${RECALL_LIMIT} 条，请先取消一条置顶`);
+                if (!wholeBook(options) && !n.pinned && t.notebook.filter(row => row.pinned && !row.deleted).length >= RECALL_LIMIT) throw Error(`每轮最多带 ${RECALL_LIMIT} 条，请先取消一条置顶`);
                 n.pinned = !n.pinned;
             } else {
                 removed = n;
@@ -99,13 +99,13 @@ export function createNotebookApi(ctx) {
             kernel.guard();
             if (ctx.floorGate?.(id)) return ctx.floor.editMemory(id, saveId, action, input);
             let removed;
-            await store.mutatePhone(p => {
+            await store.mutatePhone((p, settings) => {
                 kernel.guard();
                 if (!p.contacts[id] || p.contacts[id].homeChat?.chatId !== saveId) throw Error('存档已切换，请重新打开');
                 const t = p.threads[id] ??= createThread(id);
                 if (t.kind === 'group') throw Error('小本本只用于私聊');
                 const now = clock.now();
-                removed = applyNotebookEdit(t, action, input, now);
+                removed = applyNotebookEdit(t, action, input, now, settings.notebook);
             });
             if (removed && host.vector && kernel.isEnabled() && getSettings().notebook.mode === 'auto') {
                 await memoryWork(bus, 'remove', () => removeNoteVectors({ kernel, host, contactId: id, saveId }, removed));

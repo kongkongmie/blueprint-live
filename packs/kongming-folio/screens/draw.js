@@ -91,7 +91,10 @@ function editStyle(ctx, style = {}, done) {
         <label class="lv-field">不要出现的<textarea name="negative" rows="4">${esc(style.negative ?? '')}</textarea></label>
         <label class="lv-field">用哪代模型<select name="model">${option('', '跟着生图设置', style.model ?? '')}${draw.models.map(model => option(model.id, model.name, style.model)).join('')}</select></label>
         <div class="lv-drawnumbers"><label class="lv-field">贴合度<input type="number" name="scale" min="1" max="10" step="0.1" placeholder="5" value="${style.scale ?? ''}"></label>
-        <label class="lv-field">柔化<input type="number" name="rescale" min="0" max="1" step="0.01" placeholder="0" value="${style.rescale ?? ''}"></label></div>
+        <label class="lv-field">柔化<input type="number" name="rescale" min="0" max="1" step="0.01" placeholder="0" value="${style.rescale ?? ''}"></label>
+        <label class="lv-field">采样器<select name="sampler">${Object.entries(draw.samplers).map(([id, name]) => option(id, name, style.sampler ?? 'k_euler_ancestral')).join('')}</select></label>
+        <label class="lv-field">噪声表<select name="scheduler">${Object.entries(draw.schedules).map(([id, name]) => option(id, name, style.scheduler ?? 'karras')).join('')}</select></label></div>
+        <label class="lv-drawcheck"><input type="checkbox" name="variety" ${style.variety ? 'checked' : ''}><span>多样性（只对 V4.5 有用）</span></label>
         <div class="lv-sheetactions">${own ? btn('remove', '删掉', 'lv-link') : btn('close', '取消', 'lv-link')}<button class="lv-primary">保存</button></div></form>`, {
         ariaLabel: '画师串', wire: (el, close) => wire(el, {
             remove: async (_, button) => {
@@ -106,12 +109,30 @@ function editStyle(ctx, style = {}, done) {
 }
 
 function importSheet(ctx, done) {
-    ctx.ui.sheet(`<h2>导入画师串</h2><form class="lv-formstack"><label class="lv-field">把导出的内容贴在这里<textarea name="json" rows="7" required></textarea></label>
-        <div class="lv-sheetactions">${btn('close', '取消', 'lv-link')}<button class="lv-primary">导入</button></div></form>`, {
-        ariaLabel: '导入画师串', wire: (el, close) => wire(el, {}, { submit: async event => {
-            try { const n = await ctx.data.draw.styles.import(new FormData(event.target).get('json')); close(); ctx.ui.toast(`导入了 ${n} 套`); done(); }
-            catch (error) { showError(ctx, error); }
-        } }),
+    ctx.ui.sheet(`<h2>导入画师串</h2><p class="lv-note">这里导出的、喵喵文生图导出的（单个或整包）都行，可以一次选好几个文件。画质词和负面词档位会照喵喵的写法展开；步数和尺寸用免费的最高档。</p>
+        <form class="lv-formstack"><label class="lv-primary lv-gallery-file">${icon('upload', 17)} 选文件<input type="file" name="files" accept=".json,application/json" multiple hidden></label>
+        <label class="lv-field">或者把内容贴在这里<textarea name="json" rows="5"></textarea></label>
+        <div class="lv-sheetactions">${btn('close', '取消', 'lv-link')}<button class="lv-paperbtn">导入贴的内容</button></div></form>`, {
+        ariaLabel: '导入画师串', wire: (el, close) => {
+            const take = async texts => {
+                let count = 0;
+                const bad = [], moved = [];
+                for (const [name, read] of texts) {
+                    try { const got = await ctx.data.draw.styles.import(await read()); count += got.count; bad.push(...got.bad); moved.push(...got.moved); }
+                    catch (error) { bad.push(name ? `${name}（${error.message}）` : error.message); }
+                }
+                if (count) done();
+                if (!bad.length && !moved.length) { close(); return ctx.ui.toast(`导入了 ${count} 套`); }
+                ctx.ui.sheet(`<h2>${count ? `导入了 ${count} 套` : '没有导入'}</h2>${bad.length ? `<p class="lv-warning">没收：${esc(bad.join('、'))}</p>` : ''}${moved.length ? `<p class="lv-note">${esc(moved.join('、'))} 用的模型这里没有，改成跟着生图设置走。</p>` : ''}${btn('close', '知道了', 'lv-primary')}`, { ariaLabel: '导入结果', wire: sheet => wire(sheet, {}) });
+            };
+            wire(el, {}, {
+                change: ({ target }) => target.name === 'files' && target.files.length && take([...target.files].map(file => [file.name, () => {
+                    if (file.size > 20 * 1024 * 1024) throw new Error('文件太大');
+                    return file.text();
+                }])),
+                submit: event => { const json = new FormData(event.target).get('json').trim(); return json ? take([['', () => json]]) : ctx.ui.toast('先选文件，或者把内容贴进来'); },
+            });
+        },
     });
 }
 
@@ -145,7 +166,7 @@ export function drawScreen(el, ctx) {
                 <label class="lv-field">没有人的照片<select name="scene">${picks(s.scene)}</select></label>
                 <label class="lv-field">有人的照片<select name="people">${picks(s.people)}</select></label>`
                 + sw('feed', '动态的配图也画', '朋友圈和微博新刷出来的图', s.feed)
-                + `<label class="lv-field">每天最多 <output>${s.daily} 张（今天画了 ${s.usedToday} 张）</output><input type="range" name="daily" min="1" max="100" value="${Math.min(100, s.daily)}"></label>
+                + `<p class="lv-note">今天画了 ${s.usedToday} 张。</p><label class="lv-field">每日张数上限（留空不限）<input type="number" name="daily" min="1" max="200" value="${s.daily ?? ''}"></label>
                 <p class="lv-note">一张一张画，中间歇两三秒。Opus 会员画这个尺寸不扣点，其他会员每张大约二十点。</p>`
                 + sub('画师串', btn('new-style', icon('add', 14) + '新建', 'lv-link'))
                 + `<div class="lv-drawstyles">${s.styles.map(style => btn('style:' + style.id, `<span><b>${esc(style.name)}</b><small>${esc(style.builtin ? style.note : style.positive)}</small></span><i>${style.builtin ? '复制来改' : '改'}</i>`)).join('')}</div>
@@ -171,10 +192,9 @@ export function drawScreen(el, ctx) {
             catch { ui.sheet(`<h2>导出画师串</h2><textarea class="lv-textarea" rows="9" readonly>${esc(json)}</textarea>${btn('close', '关上', 'lv-primary')}`, { ariaLabel: '导出画师串', wire: sheet => wire(sheet, {}) }); }
         },
     }, {
-        input: ({ target }) => { if (target.name === 'daily') target.closest('label').querySelector('output').textContent = target.value + ' 张'; },
         change: ({ target }) => {
             if (['model', 'scene', 'people'].includes(target.name)) return set({ [target.name]: target.value });
-            if (target.name === 'daily') return set({ daily: Number(target.value) });
+            if (target.name === 'daily') return set({ daily: target.value === '' ? null : Number(target.value) });
         },
         submit: async event => {
             const form = event.target, f = new FormData(form);

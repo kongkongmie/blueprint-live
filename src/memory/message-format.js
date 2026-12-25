@@ -5,7 +5,7 @@ import { mailPlain, mailSentence } from './mail-format.js';
 import { safeHttpUrl } from '../media/sanitize.js';
 
 export function paymentStatus(msg) {
-    if (msg.kind === 'redpacket') return msg.status === 'accepted' ? '已领' : '未领';
+    if (msg.kind === 'redpacket') return msg.status === 'accepted' ? '已领' : msg.status === 'returned' ? '已退回' : '未领';
     return msg.status === 'accepted' ? '已收款' : msg.status === 'returned' ? '已退还' : '待收款';
 }
 

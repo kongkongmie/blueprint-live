@@ -1,5 +1,5 @@
-import { btn, esc, icon, label, picture } from '../parts.js';
-import { lockNotices } from './lock.js';
+import { btn, esc, icon } from '../parts.js';
+import { lockHero, lockNotices } from './lock.js';
 import { showError, splitTime, sw, wire } from './shared.js';
 
 const idleOptions = [[0, '收起即锁（默认）'], [1, '闲置 1 分钟'], [5, '闲置 5 分钟'], [15, '闲置 15 分钟']];
@@ -114,17 +114,15 @@ export function privateNoticeHTML(data) {
 export function privacyLock(el, ctx) {
     const { data, ui } = ctx;
     const privacy = data.privacyLock;
-    const wall = ctx.theme.prefs.wall;
     const key = (n, text = n, aria = '') => `<button type="button" class="lv-btn lv-pin-key" data-act="pin-key:${n}" ${aria ? `aria-label="${aria}"` : ''}>${text}</button>`;
-    el.innerHTML = `<div class="lv-lock lv-private-lock lv-scroll"><div class="lv-lockhead">${label('空明手札　 /　 蓝图 LIVE')}${icon('lock', 17)}</div>
-        <div class="lv-private-time"><div class="lv-print">${picture(wall)}</div><div class="lv-private-clock"><div class="lv-time"></div><div class="lv-lockdate"></div></div></div>
+    el.innerHTML = `<div class="lv-lock lv-private-lock lv-scroll">${lockHero('', '', '已锁定')}
         <div class="lv-notices"></div>
         <form class="lv-pin-form" tabindex="-1" aria-label="输入锁屏密码">
             <header><h2>输入锁屏密码</h2><span>4–6 位数字</span></header>
             <output class="lv-pin-dots" aria-label="已输入 0 位密码">${'<i></i>'.repeat(6)}</output>
             <p class="lv-pin-feedback" role="status"></p>
             <div class="lv-pin-grid">${Array.from({ length: 9 }, (_, i) => key(i + 1)).join('')}
-                ${key('delete', '删除', '删除一位')}${key(0)}<button class="lv-btn lv-pin-key lv-pin-enter">解锁</button></div>
+                ${key('delete', icon('erase', 20) + '删除', '删除一位')}${key(0)}<button class="lv-btn lv-pin-key lv-pin-enter">解锁${icon('arrow', 17)}</button></div>
         </form>
         <details class="lv-forgot-pin"><summary>忘记密码${icon('down', 15)}</summary>${privacy.status().hasRecovery ? `
             <form class="lv-formstack lv-recovery-form">
@@ -193,9 +191,10 @@ export function privacyLock(el, ctx) {
 
     function refresh() {
         const { clock, date } = splitTime();
+        const weekday = '日一二三四五六'[new Date().getDay()];
         const [h, m] = clock.split(':');
         el.querySelector('.lv-time').innerHTML = `${esc(h)}<span>:</span>${esc(m)}`;
-        el.querySelector('.lv-lockdate').textContent = date;
+        el.querySelector('.lv-lockdate').textContent = `${date.replace(/ /g, '')}　星期${weekday}`;
         const notices = el.querySelector('.lv-notices');
         const html = privateNoticeHTML(data);
         if (notices.innerHTML !== html) notices.innerHTML = html;

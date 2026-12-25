@@ -65,34 +65,56 @@ export function locateAnchor(chat, anchor) {
     return { state: 'gone', floor: null };
 }
 
+// 正文以外的东西：剧情分支、小剧场、成就表这类附加块，和折叠起来的面板。酒馆正则一般已经清过，这里兜底。
+const EXTRA_BLOCK = /<(details|branches|snow|top_blueprint|forum|jianshouji|beiwanglu|disco|meow_AM|UpdateVariable|StatusBlock|StatusPlaceHolderImpl|成就表|时间线|网文元素|里世界|小剧场|选项)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi;
+const asIs = text => String(text ?? '');
+
+/** 有正文标签就只取里面，没有就去掉附加块。 */
+function bodyOnly(text) {
+    const parts = [...text.matchAll(/<content(?:\s[^>]*)?>([\s\S]*?)<\/content\s*>/gi)].map(m => m[1]);
+    return (parts.length ? parts.join('\n') : text).replace(EXTRA_BLOCK, '');
+}
+const stripTags = text => text
+    .replace(/```[^\n]*\n([\s\S]*?)```/g, (all, code) => (/<\/?[a-z][^>]*>/i.test(code) ? '' : all)) // 前端卡片的代码
+    .replace(/<!--[\s\S]*?-->|<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<[^>]+>/g, '');
+
+/** 摘要各栏也过一遍正则、去标签。 */
+function cleanFields(fm, clean) {
+    return Object.fromEntries(Object.entries(fm).map(([key, value]) =>
+        [key, typeof value === 'string' && value ? stripTags(cleanStoryText(clean(value))).trim() : value]));
+}
+
 function cleanStoryText(raw) {
     return String(raw ?? '').replace(THINK, '')
         .replace(/<(think|thinking|Preprint|ECoT)\b[^>]*>[\s\S]*$/i, '')
         .replace(STATUS, '').trim();
 }
 
-// 按最近楼层优先分配总字数，输出恢复为时间顺序。复用同一口径裁剪读档和提示词预览。
+// 楼数按 TA 的回复算，之后你说的话一并带上。字数从最近往前分，放不下就留结尾那段。
 export function limitStoryHistory(rows, { historyFloors, maxHistoryChars }) {
     let left = maxHistoryChars;
     const kept = [];
-    for (let i = rows.length - 1; i >= 0 && kept.length < historyFloors && left > 0; i--) {
+    let replies = 0;
+    for (let i = rows.length - 1; i >= 0 && replies < historyFloors && left > 0; i--) {
         const row = rows[i];
         if (!row?.text) continue;
-        const text = row.text.length > left ? `${row.text.slice(0, left - 1)}…` : row.text;
+        const text = row.text.length > left ? `…${row.text.slice(1 - left)}` : row.text;
         kept.push({ ...row, text });
         left -= text.length;
+        if (!row.isUser) replies++;
     }
     return kept.reverse();
 }
 
-export function readStorySummaries(chat, metadata, chatId, maxChars) {
+export function readStorySummaries(chat, metadata, chatId, maxChars, clean = asIs) {
     const summaries = new Set();
     // 元数据只读明确命名的键。支持纯文本及浅层对象的 summary/text/content，不遍历插件全局缓存。
     const add = value => {
         if (value && typeof value === 'object' && value.chatId != null && String(value.chatId) !== String(chatId)) return;
         const raw = typeof value === 'string' ? value : value?.summary ?? value?.text ?? value?.content;
         if (typeof raw !== 'string') return;
-        const text = cleanStoryText(raw).replace(SUMMARY_HEADER, '').replace(/<[^>]+>/g, '').trim();
+        const text = stripTags(cleanStoryText(clean(raw))).trim().replace(SUMMARY_HEADER, '').trim();
         if (text) summaries.add(text);
     };
     for (const row of chat ?? []) {
@@ -108,45 +130,44 @@ export function readStorySummaries(chat, metadata, chatId, maxChars) {
     return [...summaries].join('\n\n').slice(-maxChars);
 }
 
-const readable = raw => cleanStoryText(raw).replace(SUMMARY_BLOCK, '')
-    .replace(/```[^\n]*\n([\s\S]*?)```/g, (all, code) => (/<\/?[a-z][^>]*>/i.test(code) ? '' : all)) // 前端卡片的代码
-    .replace(/<!--[\s\S]*?-->|<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<[^>]+>/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+/** 一楼的干净正文：先过酒馆的全局正则，再去思考、状态栏、附加块和标签。 */
+const readable = (m, clean = asIs) => stripTags(bodyOnly(cleanStoryText(clean(m.mes, !!m.is_user))).replace(SUMMARY_BLOCK, ''))
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 /** 整段正文，不设上限（破墙用）。有大总结时，被它收走而隐藏的楼层不再重复给；没有就连隐藏楼层一起给。 */
-export function readFullStory(chat, { chatId, metadata } = {}) {
+export function readFullStory(chat, { chatId, metadata, clean = asIs } = {}) {
     const rows = (Array.isArray(chat) ? chat : []).filter(m => m && m.extra?.type !== 'narrator');
-    const summary = readStorySummaries(rows, metadata, chatId, Infinity);
+    const summary = readStorySummaries(rows, metadata, chatId, Infinity, clean);
     const lines = [];
     for (const m of rows) {
         if (m.is_system && (summary || m.extra?.type)) continue;
         if (SUMMARY_KEYS.some(key => m.extra?.[key]) || SUMMARY_HEADER.test(cleanStoryText(m.mes))) continue;
-        const text = readable(m.mes);
+        const text = readable(m, clean);
         if (text) lines.push({ floor: chat.indexOf(m), text: `${m.name || (m.is_user ? '用户' : '角色')}：${text}` });
     }
     return { summary, floors: lines.length, text: lines.map(l => `#${l.floor} ${l.text}`).join('\n\n') };
 }
 
 // 正文状态按楼层由新到旧读取，节选按时间正序返回。
-export function readStoryContext(chat, { floors = 6, chatId, summaryMetadata, megaTail, ...options } = {}) {
+export function readStoryContext(chat, { floors, chatId, summaryMetadata, megaTail, clean = asIs, ...options } = {}) {
     const history = normalizeStoryHistory(options);
+    floors ??= history.summaryFloors;
     const { historyFloors, maxHistoryChars } = history;
     const list = Array.isArray(chat) ? chat : [];
     const recent = [];
     const chatHistory = [];
-    let historyChars = 0;
+    let historyChars = 0, replies = 0;
 
     for (let i = list.length - 1; i >= 0; i--) {
         const m = list[i];
         if (!m || m.is_system) continue;
         if (!m.is_user && recent.length < floors) {
             const fm = parseMeowFM(m.mes);
-            if (fm) recent.push({ floor: i, anchor: floorAnchor(list, i), fm });
+            if (fm) recent.push({ floor: i, anchor: floorAnchor(list, i), fm: cleanFields(fm, clean) });
         }
-        if (history.enabled && chatHistory.length < historyFloors && historyChars < maxHistoryChars && m.extra?.type !== 'narrator'
+        if (history.enabled && replies < historyFloors && historyChars < maxHistoryChars && m.extra?.type !== 'narrator'
             && !SUMMARY_KEYS.some(key => m.extra?.[key])) {
-            const clean = cleanStoryText(m.mes).replace(SUMMARY_BLOCK, '').trim();
-            const text = SUMMARY_HEADER.test(clean) ? '' : clean.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+            const text = SUMMARY_HEADER.test(cleanStoryText(m.mes)) ? '' : readable(m, clean).replace(/\s+/g, ' ');
             if (text) {
                 chatHistory.push({
                     floor: i,
@@ -155,15 +176,16 @@ export function readStoryContext(chat, { floors = 6, chatId, summaryMetadata, me
                     text,
                 });
                 historyChars += text.length;
+                if (!m.is_user) replies++;
             }
         }
-        if (recent.length >= floors && (!history.enabled || chatHistory.length >= historyFloors || historyChars >= maxHistoryChars)) break;
+        if (recent.length >= floors && (!history.enabled || replies >= historyFloors || historyChars >= maxHistoryChars)) break;
     }
     chatHistory.reverse();
     const latest = recent[0] ?? null;
     return {
         latest, recent, chatHistory: limitStoryHistory(chatHistory, history),
-        megaTail: megaTail ?? (chatId == null ? '' : readStorySummaries(list, summaryMetadata, chatId, maxHistoryChars)),
+        megaTail: megaTail ?? (chatId == null ? '' : readStorySummaries(list, summaryMetadata, chatId, maxHistoryChars, clean)),
         time: latest?.fm.time ?? '', plot: latest?.fm.plot ?? '', anchor: latest?.fm.anchor ?? '', scene: latest?.fm.scene ?? '',
     };
 }

@@ -2,7 +2,7 @@
 // 默认不设 token 上限，设定卡与近聊窗口完整保留；4000 只是轻快参考线，超出时给温和引导。
 // 只有调用方传入正数 budget，或用户在设置里定了 sendBudget 时才按优先级裁剪。数据都先经 selectVisibleContext 裁过可见范围。
 import { matchLocalCardBook } from './card-book.js';
-import { RECALL_LIMIT, categories, knownText, personaOf, rankNotes, recentQuery } from './notebook.js';
+import { RECALL_LIMIT, categories, knownText, noteLines, personaOf, rankNotes, recentQuery, wholeBook } from './notebook.js';
 import { normalizePhoneHistoryLimit, normalizeStoryHistory } from '../storage/basics.js';
 import { altKeysFor, feedAudience, feedContext, feedSettings } from '../social/feed-store.js';
 import { limitStoryHistory } from './context-reader.js';
@@ -178,7 +178,7 @@ export function buildChatMessages(opts) {
 
     const historySettings = normalizeStoryHistory(settings.rules.storyHistory);
     const storyHist = historySettings.enabled ? limitStoryHistory(story?.chatHistory ?? [], historySettings) : [];
-    const limits = { storyHistory: storyHist.length, history: opts.maxHistory ?? normalizePhoneHistoryLimit(settings.rules.phoneHistoryLimit), chronicles: 5, story: 6, summaries: 2 };
+    const limits = { storyHistory: storyHist.length, history: opts.maxHistory ?? normalizePhoneHistoryLimit(settings.rules.phoneHistoryLimit), chronicles: 5, story: historySettings.summaryFloors, summaries: 2 };
     const minHistory = opts.minHistory ?? 6;
     // 设定卡组（旧联系人没有卡组时 = 旧 personaCard，零回归）
     const profile2 = resolveContactProfile(contact);
@@ -199,7 +199,7 @@ export function buildChatMessages(opts) {
     const context = due && on('feed_context') ? feedContext(opts.feedState ?? chatState, feedAudience(opts.feedState ?? chatState, contactId), settings) : null;
     const canAlt = due && !isGroup && altKeysFor(chatState.contacts, [contactId], limitsFeed).length;
     const recall = isGroup || !thread?.notebook?.length || !on('notebook_recall') ? [] : opts.recallIds
-        ? opts.recallIds.slice(0, RECALL_LIMIT).map(id => thread.notebook.find(n => !n.deleted && n.id === id)).filter(Boolean)
+        ? opts.recallIds.slice(0, wholeBook(settings.notebook) ? undefined : RECALL_LIMIT).map(id => thread.notebook.find(n => !n.deleted && n.id === id)).filter(Boolean)
         : rankNotes(thread.notebook, recentQuery(thread, userBatchIds), RECALL_LIMIT, { now, options: settings.notebook, trace: opts.recallTrace });
     const cards = Array.isArray(contact.profileDeck?.cards) ? contact.profileDeck.cards : [];
     const countCards = id => cards.filter(c => c?.kind === id && c.enabled !== false && String(c.content ?? '').trim()).length;
@@ -268,7 +268,7 @@ export function buildChatMessages(opts) {
             relation_now: tpl => [thread?.relationNow?.text && tpl('relation_now', { content: thread.relationNow.text }),
                 contact.relationships?.toUser && labeled(settings, 'toUser', contact.relationships.toUser)].filter(Boolean).join('\n'),
             c_knows_u: wrap('c_knows_u', knownText(thread)),
-            notebook_recall: wrap('notebook_recall', recall.map(n => `- ${n.category}｜${n.text}`).join('\n')),
+            notebook_recall: wrap('notebook_recall', noteLines(recall)),
             story_opening: () => opts.storyOpening,
             story_history: () => limits.storyHistory && list(promptLabel(settings, 'storyHistory'),
                 storyHist.slice(-limits.storyHistory), row => `- ${row.speaker}：${row.text}`),

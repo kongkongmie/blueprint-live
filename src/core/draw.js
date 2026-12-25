@@ -1,11 +1,11 @@
 // 生图：TA 发来的照片、动态配图、明信片，开了就排队画出来，一张一张来，中间歇两三秒。
 // 真图按「照片描述」记在这段人生的图册里（phone.drawings），聊天记录、动态本身一个字不改；界面拿描述来查有没有画好。
-// 失败不自动重来：可能已经扣了点。总开关或生图关着时，没有请求也没有定时器。
+// 失败不自动重来：可能已经扣了点。只有「正忙」（429，没画也没扣）歇一会儿再试两次。总开关或生图关着时，没有请求也没有定时器。
 import { stripThinking } from '../memory/line-protocol.js';
 import { buildDrawRequest, decent, parseDrawReply } from '../memory/draw-prompt.js';
 import { chatImageSrc } from '../media/sanitize.js';
 import { resolveZoneParts } from '../realtime/clocks.js';
-import { DRAW_MODELS, DRAW_SIZES, DRAW_TIMEOUT_MS, drawDirect, drawPlan, drawRelay } from '../transport/adapters/novelai.js';
+import { DRAW_MODELS, DRAW_SAMPLERS, DRAW_SCHEDULES, DRAW_SIZES, DRAW_TIMEOUT_MS, drawDirect, drawPlan, drawRelay } from '../transport/adapters/novelai.js';
 import { ownedByUser } from '../social/feed-alts.js';
 import { prepareChatImage } from './avatar-upload.js';
 import { cleanStyle, drawSettings, exportStyles, importStyles, listStyles, styleOf } from './draw-styles.js';
@@ -13,6 +13,7 @@ import { LiveError, makeAbortReason } from './errors.js';
 
 const GAP = [2000, 2000];          // 歇 2 到 4 秒
 const FRESH_MS = 10 * 60_000;      // 动态只画刚发出来的
+const BUSY = [15_000, 40_000];     // 同一把 key 正在别处画图时
 const KEEP = 3;                    // 每张照片留最近几版
 const MAX_WAITING = 40;
 const STOP = new Set(['auth', 'payment', 'ratelimit', 'unconfigured', 'network', 'daily']); // 再画下一张也是一样的结果
@@ -77,6 +78,7 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
     async function step() {
         if (current || !queue.length) return;
         if (!on()) return clear();
+        let rest = 0;
         const job = queue.shift(), controller = new AbortController(), untrack = kernel.requests.track(controller);
         const mine = current = { controller };
         try {
@@ -84,9 +86,13 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
             mark(job, '');
         } catch (error) {
             const stopped = controller.signal.aborted && controller.signal.reason?.name !== 'TimeoutError';
+            const { kind, message } = stopped ? {} : explain(error, controller.signal);
             if (stopped) mark(job, '');
-            else {
-                const { kind, message } = explain(error, controller.signal);
+            else if (error.busy === true && (job.busy ?? 0) < BUSY.length && on()) {
+                rest = BUSY[job.busy ?? 0];
+                queue.unshift({ ...job, busy: (job.busy ?? 0) + 1 });
+                mark(job, 'waiting');
+            } else {
                 logger.warn?.('[蓝图Live] 没画成', kind);
                 mark(job, 'failed', message);
                 if (STOP.has(kind)) for (const next of queue.splice(0)) mark(next, 'failed', message);
@@ -94,7 +100,7 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
         } finally {
             untrack();
             if (current === mine) current = null;
-            if (queue.length && timer == null && on()) arm(GAP[0] + Math.floor(random() * GAP[1]));
+            if (queue.length && timer == null && on()) arm(rest || GAP[0] + Math.floor(random() * GAP[1]));
         }
     }
 
@@ -110,7 +116,7 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
         const { lifeId, key, desc, contactId } = job;
         const kept = record(lifeId, key);
         const route = await pickRoute();
-        if (used() >= config().daily) throw new LiveError('daily', `今天画满 ${config().daily} 张了，明天再画，或去设置里调高`);
+        if (config().daily != null && used() >= config().daily) throw new LiveError('daily', `今天画满 ${config().daily} 张了，明天再画，或去设置里调高`);
         let prompt = job.prompt ?? kept?.prompt ?? drafts.get(slot(lifeId, key));
         if (!prompt) {
             mark(job, 'writing');
@@ -189,7 +195,7 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
     // —— 自动：新到的才画，翻旧账要自己点
     function auto(lifeId, desc, contactId, place) {
         const text = drawText(desc), key = drawKey(text);
-        if (!text || !on() || host.storage?.readOnly || record(lifeId, key) || tried.has(slot(lifeId, key)) || used() >= config().daily) return;
+        if (!text || !on() || host.storage?.readOnly || record(lifeId, key) || tried.has(slot(lifeId, key)) || (config().daily != null && used() >= config().daily)) return;
         enqueue({ lifeId, key, desc: text, contactId, place });
     }
     function find({ lifeId, threadId, msgId }) {
@@ -238,7 +244,7 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
 
     const api = {
         available: !!keys, relay: !!keys?.relay,
-        models: DRAW_MODELS.map(({ id, name }) => ({ id, name })), sizes: Object.keys(DRAW_SIZES),
+        models: DRAW_MODELS.map(({ id, name }) => ({ id, name })), samplers: DRAW_SAMPLERS, schedules: DRAW_SCHEDULES, sizes: Object.keys(DRAW_SIZES),
         settings: () => ({ ...structuredClone(config()), styles: structuredClone(styles()), usedToday: used() }),
         update: next => patch(() => {
             const { enabled, feed, relay, model, daily, scene, people } = next;
@@ -308,9 +314,10 @@ export function createDraw(ctx, { convert = blob => prepareChatImage(new File([b
             remove: id => patch(s => ({ styles: s.styles.filter(style => style.id !== id) })),
             export: ids => exportStyles(config().styles.filter(style => !ids || ids.includes(style.id))),
             async import(json) {
-                const added = importStyles(json);
+                const { styles: added, bad, moved } = importStyles(json, styles().map(style => style.name));
+                if (config().styles.length + added.length > 60) reject('最多存 60 套画风，先删掉几套');
                 await patch(s => ({ styles: [...s.styles, ...added] }));
-                return added.length;
+                return { count: added.length, bad, moved };
             },
         },
         /** 联系人的长相和专用画风。 */

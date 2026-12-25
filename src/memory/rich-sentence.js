@@ -3,7 +3,7 @@ import { safeHttpUrl } from '../media/sanitize.js';
 
 const PAYMENT = {
     transfer: { pending: '还没收', accepted: '已收下', returned: '已退回' },
-    redpacket: { pending: '还没被领取', accepted: '已被领取' },
+    redpacket: { pending: '还没被领取', accepted: '已被领取', returned: '已退回' },
 };
 const clip = value => {
     const text = String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -48,7 +48,7 @@ export function settlementNotes(replay, index) {
     return (replay.events ?? []).filter(e => e.settle && e.floorIndex === index).flatMap(({ settle }) => {
         const target = replay.messages.find(m => m.id === settle.targetId);
         if (!target || target.floorIndex >= index) return [];
-        const act = target.kind === 'redpacket' ? '领取了' : settle.status === 'returned' ? '退回了' : '收下了';
+        const act = settle.status === 'returned' ? '退回了' : target.kind === 'redpacket' ? '领取了' : '收下了';
         const what = target.kind === 'redpacket' ? '红包' : '转账';
         const from = target.speaker ?? '对方';
         return [[target.visibility === 'group' ? '群聊' : '私聊', target.threadName, `${settle.by}${act}${from}的${what}「${clip(target.note)}」`]

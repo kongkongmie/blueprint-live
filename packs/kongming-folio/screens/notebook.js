@@ -1,5 +1,6 @@
 import { btn, esc, icon } from '../parts.js';
 import { showError, wire } from './shared.js';
+import { openWorkshop } from './prompt-workshop.js';
 
 const title = (label, name) => `<header class="lv-journal-head"><div><small>${esc(name)}</small><h2>${label}</h2></div>${icon('edit', 23)}</header>`;
 const footer = (back, save) => `<div class="lv-sheetactions">${btn('journal-back', back)}${btn('save', save, 'lv-primary')}</div>`;
@@ -39,6 +40,7 @@ export function openNotebook(ctx, id, tab, back) {
             }));
             return;
         }
+        const whole = data.getSettings().notebook.mode === 'all';
         const recalled = book.recalled.map(key => book.notes.find(n => n.id === key)).filter(Boolean);
         const filters = ['', ...book.categories.filter(cat => book.notes.some(n => n.category === cat))];
         if (!filters.includes(category)) category = '';
@@ -46,8 +48,8 @@ export function openNotebook(ctx, id, tab, back) {
         const find = key => notes.find(n => n.id === key);
         const row = n => `<article class="lv-journal-paper"><small>${esc(n.category)}　·　重要度 ${n.weight ?? 1}${n.pinned ? '　·　置顶' : ''}</small><p>${esc(n.text)}</p>`
             + `<div class="lv-journal-tools">${btn('pin:' + n.id, n.pinned ? '取消置顶' : '置顶')}${btn('edit:' + n.id, '编辑')}${btn('remove:' + n.id, '删除')}</div></article>`;
-        page('TA 的小本本', `<div class="lv-journal-tools">${btn('auto', book.auto ? '自动记事 · 开' : '自动记事 · 关', 'lv-paperbtn')}${btn('diagnostic', '检索诊断', 'lv-paperbtn')}${btn('add', '＋ 添加', 'lv-primary')}</div>`
-            + `<div class="lv-journal-recall"><b>这一轮想起了</b>${recalled.map(n => `<p>${esc(n.text)}</p>`).join('') || '<p>还没有相关记忆</p>'}</div>`
+        page('TA 的小本本', `<div class="lv-journal-tools">${btn('auto', book.auto ? '自动记事 · 开' : '自动记事 · 关', 'lv-paperbtn')}${btn('diagnostic', whole ? '怎么带、作废记录' : '检索诊断', 'lv-paperbtn')}${btn('add', '＋ 添加', 'lv-primary')}</div>`
+            + (whole ? `<p class="lv-note">每次回信整本都带上${book.notes.length ? `，现在 ${book.notes.length} 条` : ''}。</p>` : `<div class="lv-journal-recall"><b>这一轮想起了</b>${recalled.map(n => `<p>${esc(n.text)}</p>`).join('') || '<p>还没有相关记忆</p>'}</div>`)
             + `<div class="lv-journal-tabs">${filters.map(cat => btn('filter:' + cat, esc(cat || '全部'), cat === category ? 'lv-choice lv-selected' : 'lv-choice')).join('')}</div>`
             + (notes.map(row).join('') || '<p class="lv-note">这里还空着。开启自动记事，或手动写下第一条。</p>')
             + `<div class="lv-sheetactions">${btn('journal-back', '返回档案')}</div>`, () => ({
@@ -55,7 +57,7 @@ export function openNotebook(ctx, id, tab, back) {
             filter: value => { category = value; paint(); },
             auto: () => apply('auto', { enabled: !book.auto }),
             pin: key => apply('pin', { id: key }),
-            remove: key => page('删除这条记忆？', `<p>${esc(find(key).text)}</p><p class="lv-note">作废后不再召回，可在检索诊断里恢复。</p>${footer('取消', '确认删除')}`,
+            remove: key => page('删除这条记忆？', `<p>${esc(find(key).text)}</p><p class="lv-note">作废后不再带给 TA，可在「作废记录」里恢复。</p>${footer('取消', '确认删除')}`,
                 () => ({ 'journal-back': paint, save: () => apply('delete', { id: key }) })),
             edit: key => edit(book, find(key)), add: () => edit(book),
         }));
@@ -70,10 +72,11 @@ export function openNotebook(ctx, id, tab, back) {
             return `<div class="lv-journal-paper"><b>${fmt(hit.score)}　${esc(note.category)}</b><p>${esc(note.text)}</p>`
                 + `<small>相关 ${fmt(hit.relevance)}　重要 ${fmt(hit.importance)}　时近 ${fmt(hit.recency)}</small></div>`;
         }).join('');
-        const detail = trace ? `<b>${esc(attempts)}</b><p class="lv-note">${trace.layer === 'transformers' ? '酒馆相关度按返回名次折算。' : trace.layer === 'endpoint' ? `模型 ${esc(trace.model)}，相关度用余弦相似度。` : '按中文关键词、分类和 BM25 检索。'}分项乘以权重后相加，置顶优先，其余按分类选取。时近分每 30 天减半。</p>` : '';
+        const whole = data.getSettings().notebook.mode === 'all';
+        const detail = trace && !whole && trace.layer !== 'all' ? `<b>${esc(attempts)}</b><p class="lv-note">${trace.layer === 'transformers' ? '酒馆相关度按返回名次折算。' : trace.layer === 'endpoint' ? `模型 ${esc(trace.model)}，相关度用余弦相似度。` : '按中文关键词、分类和 BM25 检索。'}分项乘以权重后相加，置顶优先，其余按分类选取。时近分每 30 天减半。</p>` : '';
         const retired = book.deleted.map(n => `<div class="lv-journal-paper"><small>${esc(n.category)}　·　已作废</small><p>${esc(n.text)}</p>${btn('restore:' + n.id, '恢复', 'lv-paperbtn')}</div>`).join('');
-        page('本轮检索', detail + (rows || '<p class="lv-note">还没有召回记录。</p>')
-            + btn('tune', '检索设置与重建索引', 'lv-paperbtn')
+        page(whole ? '小本本怎么带' : '本轮检索', detail + (whole ? '<p class="lv-note">现在整本都带，不用检索。</p>' : rows || '<p class="lv-note">还没有召回记录。</p>')
+            + btn('tune', whole ? '改带法和写法' : '检索设置与重建索引', 'lv-paperbtn')
             + (retired ? `<details><summary>作废记录 · ${book.deleted.length}</summary>${retired}</details>` : '')
             + `<div class="lv-sheetactions">${btn('journal-back', '返回小本本')}</div>`, () => ({
             'journal-back': paint, tune: () => openRetrieval(ctx, id, paint), restore: key => apply('restore', { id: key }),
@@ -95,30 +98,33 @@ export function openNotebook(ctx, id, tab, back) {
     paint();
 }
 
-const layer = { transformers: '酒馆向量', endpoint: '本机兼容端点', local: '本地 BM25' };
-export function openRetrieval(ctx, id, back = () => ctx.ui.closeSheet()) {
+const layer = { all: '整本', transformers: '酒馆向量', endpoint: '本机兼容端点', local: '本地 BM25' };
+export function openRetrieval(ctx, id, back = () => ctx.ui.closeSheet(), el = null) {
     const { data, ui } = ctx;
     const o = data.getSettings().notebook;
     const contacts = data.getContacts().filter(c => data.getPhoneState().threads[c.id]?.kind !== 'group');
     const field = (key, label) => `<label class="lv-field">${label}<input type="number" step="0.1" min="0" max="5" name="${key}" value="${o[key]}"></label>`;
-    const modeNames = { auto: data.capabilities?.localTools ? '自动 · 兼容端点 → 关键词' : '自动 · 酒馆 → 兼容端点 → 关键词', endpoint: '本机兼容端点 → 关键词', local: '仅本地关键词' };
+    const modeNames = { all: '整本都带（推荐）', auto: data.capabilities?.localTools ? '只挑相关的 · 兼容端点 → 关键词' : '只挑相关的 · 酒馆 → 兼容端点 → 关键词', endpoint: '只挑相关的 · 本机兼容端点 → 关键词', local: '只挑相关的 · 仅关键词' };
     const books = contacts.map(c => ({ id: c.id, name: c.remark || c.name, saveId: c.homeChat?.chatId }));
-    ui.sheet(title('小本本检索', '设置　/　记忆')
-        + `<label class="lv-field">检索顺序<select name="mode">${Object.entries(modeNames).map(([v, name]) => `<option value="${v}" ${o.mode === v ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
+    ui.sheet(title('小本本怎么带', '设置　/　记忆')
+        + `<label class="lv-field">回信时<select name="mode">${Object.entries(modeNames).map(([v, name]) => `<option value="${v}" ${o.mode === v ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
+        + `<p class="lv-note">每条都记得很短，整本带也不多。写到八千字以上，才先舍掉不重要的旧事。</p>${el ? btn('note-style', '改 TA 记事的写法', 'lv-paperbtn') : ''}`
+        + `<details class="lv-vision-adv" ${o.mode === 'all' ? '' : 'open'}><summary>高级：只挑相关的几条</summary>`
         + (data.capabilities?.localTools ? '' : `<div class="lv-journal-paper"><b>酒馆 · transformers</b><p>实际模型由酒馆配置，接口不返回名称。默认 jina-embeddings-v2-base-en 偏重英文。</p><p>中文建议用 multilingual-e5-small 或 bge-m3（含 Ollama）。换模型后请重建索引。</p></div>`)
         + `<label class="lv-field">本机 OpenAI 兼容端点<input name="url" type="url" placeholder="http://127.0.0.1:11434/v1/embeddings" value="${esc(o.url)}"></label>`
         + `<label class="lv-field">嵌入模型<input name="model" placeholder="bge-m3" value="${esc(o.model)}"></label>`
         + '<p class="lv-note">可留空。兼容端点会收到条目和近聊文本，向量随存档保存。</p>'
         + `<div class="lv-journal-factors">${field('relevance', '相关权重')}${field('importance', '重要权重')}${field('recency', '时近权重')}</div>`
         + (books.length ? `<label class="lv-field">要重建的当前存档<select name="book">${books.map((b, i) => `<option value="${i}" ${id === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>`
-            + btn('rebuild', '保存并重建小本本索引', 'lv-paperbtn') : '') + footer('返回', '保存设置'), {
-        ariaLabel: '小本本检索', wire(s) {
+            + btn('rebuild', '保存并重建小本本索引', 'lv-paperbtn') : '') + '</details>' + footer('返回', '保存设置'), {
+        ariaLabel: '小本本怎么带', wire(s) {
+            s.querySelector('[name="mode"]').onchange = e => { s.querySelector('details').open = e.target.value !== 'all'; };
             const get = name => s.querySelector(`[name="${name}"]`).value.trim();
             async function save(rebuild) {
                 if (!s.querySelectorAll('input:invalid').length) {
                     const notebook = { mode: get('mode'), model: get('model'), url: get('url'),
                         relevance: Number(get('relevance')), importance: Number(get('importance')), recency: Number(get('recency')) };
-                    if (notebook.mode !== 'local' && !!notebook.url !== !!notebook.model) return ui.toast('请同时填写端点与模型，或同时留空');
+                    if (!['all', 'local'].includes(notebook.mode) && !!notebook.url !== !!notebook.model) return ui.toast('请同时填写端点与模型，或同时留空');
                     const book = rebuild && books[Number(get('book'))];
                     try {
                         await data.updateSettings({ notebook });
@@ -126,11 +132,11 @@ export function openRetrieval(ctx, id, back = () => ctx.ui.closeSheet()) {
                             back();
                             const used = await data.rebuildNotebook(book.id, book.saveId);
                             ui.toast(`已重建 · ${layer[used]}`);
-                        } else { back(); ui.toast('检索设置已保存'); }
+                        } else { back(); ui.toast('已保存'); }
                     } catch (e) { showError(ctx, e); }
                 } else ui.toast('请核对端点地址与权重（0 至 5）');
             }
-            wire(s, { 'journal-back': back, rebuild: () => save(true), save: () => save(false) });
+            wire(s, { 'journal-back': back, 'note-style': () => { ui.closeSheet(); openWorkshop(el, ctx, 'notebook_rules'); }, rebuild: () => save(true), save: () => save(false) });
         },
     });
 }

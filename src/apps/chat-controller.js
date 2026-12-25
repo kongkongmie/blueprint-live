@@ -1,7 +1,7 @@
 // 单聊 / 见面共享控制器（纯逻辑，无 DOM）：把内核 api 整理成「视图模型」，并把界面动作翻成 api 调用。
 // 版式包只管把视图模型画出来、把点击转成 controller.act(op, arg)；换版式包这里一行不改。
 // 业务全在这里：待发送草稿（queue/removeDraft/commit）、消息上屏、对方输入中、约定候选、戳一戳、失败重试、见面通道与散场。
-import { storyPayload } from '../memory/story-media.js';
+import { importedStoryCard } from '../memory/story-media.js';
 import { canQuote, quoteText } from '../memory/message-format.js';
 import { resolveContactWorld } from '../core/contact-world.js';
 import { buildContactsView } from './contacts-view.js';
@@ -49,6 +49,8 @@ export function describeAgreement(a) {
 
 export function createChatController(data, contactId, { onChange = () => {} } = {}) {
     const scope = data.scope();
+    const openedContext = data.context?.get?.();
+    const paymentContext = { lifeId: openedContext?.lifeId ?? null, saveId: data.getContact(contactId)?.homeChat?.chatId ?? null };
     const optimistic = new Map(); // msgId -> 刚排队、还没落盘的用户消息
     const loadedShards = new Map(); // seq -> 只读按需加载的归档消息列表
     const ui = { draft: '', typing: false, error: null, sending: false, meetBusy: false, meetError: '', archiveLoading: false, archiveError: '', tokenTipDismissed: false };
@@ -99,12 +101,9 @@ export function createChatController(data, contactId, { onChange = () => {} } = 
             deliveryState: 'draft',
             displayTime: '待发送',
         }));
-        // 早先收进来的正文消息只存了文字，[图片]、[语音] 在这里补成卡片；转账红包只展示，不能再收
+        // 早先收进来的正文消息只存了文字，在这里补成卡片。
         const all = [...archivedMsgs, ...stored, ...extra, ...drafts].map(m => {
-            if (m.kind !== 'text' || !m.storyImportRef) return m;
-            const { text, ...rest } = m;
-            const card = storyPayload(text, m.from === 'me' ? '你' : `「${m.speaker || data.getContact(contactId)?.name || '对方'}」`);
-            return card.kind === 'text' ? m : { ...rest, ...card, ...(card.status && { status: 'accepted' }) };
+            return importedStoryCard(m, m.from === 'me' ? '你' : `「${m.speaker || data.getContact(contactId)?.name || '对方'}」`);
         });
         if (typeof data.resolveSticker !== 'function') return all;
         return all.map(m => {
@@ -351,7 +350,12 @@ export function createChatController(data, contactId, { onChange = () => {} } = 
         ignore: id => guarded(() => data.ignoreAgreement(id)),
         fulfill: id => guarded(() => data.updateAgreementState(id, 'fulfilled')),
         editAgreement: (id, text) => guarded(() => data.editAgreement(id, text)),
-        settle: (messageId, action) => guarded(() => data.floor.settlePayment({ threadId: contactId, messageId, action })),
+        settle: (messageId, action) => guarded(() => {
+            const current = data.context?.get?.();
+            if (openedContext && (current?.type !== openedContext.type || current?.lifeId !== openedContext.lifeId || current?.chatId !== openedContext.chatId)) throw new Error('存档已切换，请重新打开会话');
+            return view().floor ? data.floor.settlePayment({ threadId: contactId, messageId, action })
+                : data.settlePayment({ threadId: contactId, messageId, action, expected: paymentContext });
+        }),
         cancelAgreement: id => guarded(() => data.updateAgreementState(id, 'cancelled')),
         toggleChronicleForStory: (chronicleId, allowed) => guarded(() => data.toggleChronicleForStory(chronicleId, allowed)),
         recordToStory: ids => guarded(() => data.recordToStory(ids)),

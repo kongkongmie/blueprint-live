@@ -8,11 +8,12 @@
 #bp-live-root .lv-homepage:first-child > .lv-homegrid {margin-top:auto;padding-top:clamp(20px,6cqh,72px);}
 #bp-live-root[data-text="xl"] .lv-homegrid {--lv-fs:1.13;}
 #bp-live-root .lv-cell {position:relative;grid-column:span var(--w);grid-row:span var(--h);min-width:0;min-height:0;}
-#bp-live-root .lv-cell:not([data-bare],[data-kind=app],[data-kind=act]) {overflow:hidden;border:1px solid var(--lv-border-soft);border-radius:20px;background:var(--lv-glass);backdrop-filter:blur(18px) saturate(1.2);}
+#bp-live-root .lv-cell:not([data-bare],[data-kind=app],[data-kind=act]) {overflow:hidden;border:1px solid var(--lv-glass-edge);border-radius:20px;background:var(--lv-glass-card);box-shadow:var(--lv-glass-light);backdrop-filter:blur(20px) saturate(1.5);}
 
 #bp-live-root .lv-home .lv-app {display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;min-height:0;padding:0;border:0;background:var(--lv-clear);}
 #bp-live-root .lv-home .lv-app span {position:relative;display:grid;place-items:center;width:56px;height:56px;border-radius:18px;color:var(--lv-ink);}
-#bp-live-root[data-icons="tile"] .lv-home .lv-app span {border:1px solid var(--lv-border-soft);background:var(--lv-glass);backdrop-filter:blur(14px);}
+#bp-live-root[data-icons="tile"] .lv-home .lv-app span {border:1px solid var(--lv-glass-edge);background:var(--lv-glass-tile);box-shadow:var(--lv-glass-light);backdrop-filter:blur(9px) saturate(1.7) brightness(var(--lv-glass-lift));transition:transform .14s;}
+#bp-live-root[data-icons="tile"] .lv-home .lv-app:active span {transform:scale(.94);}
 #bp-live-root .lv-home .lv-app svg {width:26px;height:26px;}
 #bp-live-root .lv-home .lv-app small {max-width:100%;overflow:hidden;color:var(--lv-ink);font:calc(12px*var(--lv-fs))/1.4 var(--lv-font-sans);text-overflow:ellipsis;white-space:nowrap;}
 
@@ -69,8 +70,11 @@
 #bp-live-root .lv-homedots i {width:6px;height:6px;border-radius:3px;background:var(--lv-ink-muted);opacity:.45;transition:width .2s;}
 #bp-live-root .lv-homedots [aria-current=true] i {width:16px;background:var(--lv-accent);opacity:1;}
 
+/* 主屏上的提示也是玻璃，不另起一种颜色 */
+#bp-live-root .lv-home :is(.lv-wizard-banner,.lv-note) {margin:0;padding:13px 16px;border:1px solid var(--lv-glass-edge);border-radius:20px;background:var(--lv-glass-card);box-shadow:var(--lv-glass-light);backdrop-filter:blur(20px) saturate(1.5);}
+
 /* 开局那句话、没接模型 */
-#bp-live-root .lv-homeask {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;border:1px solid var(--lv-border-soft);border-radius:20px;background:var(--lv-glass);backdrop-filter:blur(18px);}
+#bp-live-root .lv-homeask {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;border:1px solid var(--lv-glass-edge);border-radius:20px;background:var(--lv-glass-card);box-shadow:var(--lv-glass-light);backdrop-filter:blur(20px) saturate(1.5);}
 #bp-live-root .lv-homeask > span {flex:1 1 150px;min-width:0;}
 #bp-live-root .lv-homeask b {display:block;font:500 calc(16px*var(--lv-fs))/1.45 var(--lv-font-title);}
 #bp-live-root .lv-homeask small {display:block;color:var(--lv-ink-muted);font:calc(12.5px*var(--lv-fs))/1.6 var(--lv-font-sans);text-wrap:pretty;}
@@ -113,8 +117,9 @@
 #bp-live-root .lv-whopick b {flex:1;font:500 calc(16px*var(--lv-fs))/1.5 var(--lv-font-title);}
 #bp-live-root .lv-whopick .lv-portrait {flex:none;width:40px;}
 
-/* 两部手机：剧情里的那部顶栏是深色一条，自己的没有 */
+/* 两部手机：剧情里的那部顶栏整条上色，自己的没有。夜里压暗，不刺眼。 */
 #bp-live-root .lv-status[data-phone=story] {background:var(--lv-accent);color:var(--lv-on-accent);}
+#bp-live-root[data-mode=night] .lv-status[data-phone=story] {background:color-mix(in srgb,var(--lv-accent) 30%,var(--lv-surface));color:var(--lv-ink);}
 #bp-live-root .lv-status[data-phone=story] :is(button,b,i,span) {color:inherit;}
 #bp-live-root .lv-status[data-phone=story] .lv-floortag {border-color:currentColor;background:var(--lv-clear);color:inherit;}
 #bp-live-root .lv-twophones {display:grid;gap:10px;margin:14px 0;}

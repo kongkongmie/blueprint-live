@@ -153,6 +153,10 @@ export async function recallNotes(context) {
     const args = { ...context, notes, options, k };
     const { mode, url, model } = options;
     trace.attempts = [];
+    if (options.mode === 'all') {
+        if (rebuild) throw Error('现在是整本都带，用不着索引');
+        return rankNotes(notes, query, k, { options, trace });
+    }
     let scores;
     if (notes.length && (query || rebuild)) {
         if (mode === 'auto' && context.host?.vector) {

@@ -12,6 +12,7 @@ import { chatImageSrc } from '../media/sanitize.js';
 import { digestHex } from './account.js';
 import { compressModelImage } from '../media/model-image.js';
 
+import { FONT_FILE } from '../ui/theme.js';
 import { createTavernDrawKey } from './draw-key.js';
 import { createLifeMeetHost } from './host-life-meet.js';
 
@@ -71,6 +72,26 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
         } catch { return false; }
         return !(c.chat ?? []).includes(mes);
     }
+    // 酒馆的全局正则（仅发送的那一批也算）：模型在酒馆里读到什么，手机就读到什么。引擎没就绪时原样返回，后面还有一道自己的清洗。
+    let regexEngine = null;
+    if (win.document) void import('/scripts/extensions/regex/engine.js').then(m => { regexEngine = m; }, () => {});
+    const cleaned = new Map();
+    let cleanedAt = 0;
+    function cleanStory(text, isUser = false) {
+        const raw = String(text ?? '');
+        if (!regexEngine || !raw) return raw;
+        // 重画时会反复读同几楼，记几秒；过期重算，改了正则很快生效。
+        if (Date.now() - cleanedAt > 5000) { cleaned.clear(); cleanedAt = Date.now(); }
+        const key = (isUser ? 'u' : 'a') + raw;
+        if (!cleaned.has(key)) {
+            let out = raw;
+            const { getRegexedString, regex_placement } = regexEngine;
+            // 当作最新一楼来洗：按楼数缩成摘要的正则不该动这里，摘要另外给了。
+            try { out = getRegexedString(raw, isUser ? regex_placement.USER_INPUT : regex_placement.AI_OUTPUT, { isPrompt: true, depth: 0 }); } catch { /* 原样 */ }
+            cleaned.set(key, String(out ?? raw));
+        }
+        return cleaned.get(key);
+    }
     let tavern = '';
     const save = createTavernSave({ win, ctx, key: SETTINGS_KEY });
     const host = {
@@ -89,6 +110,7 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
         setStoryPhonePrompt(key, text) { ctx().setExtensionPrompt?.(key, text, 1, 4, false, 0); },
         getChatId: () => ctx().getCurrentChatId?.() ?? null,
         getChat: () => ctx().chat ?? [],
+        cleanStory,
         /** 按现有 mes 重画一条消息；通知其他美化脚本跟着重画。正在手动编辑的楼不碰。 */
         async redrawMessage(index) {
             const c = ctx();
@@ -282,6 +304,23 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
             const normalized = path.startsWith('/') ? path : `/${path}`;
             if (normalized !== `/user/files/${name}`) throw new Error('上传图片返回路径无效');
             return normalized;
+        },
+        async saveFontFile(name, file) {
+            const data = await new Promise((resolve, reject) => {
+                const reader = new win.FileReader();
+                reader.onload = () => resolve(String(reader.result).split(',')[1]);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(file);
+            });
+            const headers = { 'Content-Type': 'application/json', ...(ctx().getRequestHeaders?.() ?? {}) };
+            const res = await win.fetch('/api/files/upload', { method: 'POST', headers, body: JSON.stringify({ name, data }) });
+            if (!res.ok) throw new Error(`字体没存进去（${res.status}）`);
+            return `/user/files/${name}`;
+        },
+        async removeFontFile(path) {
+            if (!FONT_FILE.test(path)) return;
+            const headers = { 'Content-Type': 'application/json', ...(ctx().getRequestHeaders?.() ?? {}) };
+            await win.fetch('/api/files/delete', { method: 'POST', headers, body: JSON.stringify({ path }) });
         },
         async readBackupImage(path) {
             const response = await (win.fetch ?? globalThis.fetch)(path, { signal: AbortSignal.timeout(15000), redirect: 'error' });

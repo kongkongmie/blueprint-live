@@ -223,7 +223,7 @@ export function createContactsApi(ctx) {
             routineEnabled ??= fresh.routineEnabled;
             const cleanName = String(name ?? '').trim();
             if (!cleanName) throw new LiveError('rejected', '名字不能为空');
-            if (!PHONE_WORLD_MODES.includes(worldMode)) throw new LiveError('rejected', '手机好友可以「跟现实同步」或「自己过日子」');
+            if (!PHONE_WORLD_MODES.includes(worldMode)) throw new LiveError('rejected', '手机好友可以「跟现实同步」或「自定义时间」');
             const now = clock.now();
             const id = makeId('cp', now); // 不走名字哈希，和同名角色卡永不撞 id
             return addContact({
@@ -277,7 +277,7 @@ export function createContactsApi(ctx) {
                 if (!isPhoneOnly(c)) throw new LiveError('rejected', '角色卡好友跟随所在正文的模式，请在那个聊天里改');
                 if (c.isBrain) throw new LiveError('rejected', '主脑只使用现实时间');
                 if (worldMode !== undefined) {
-                    if (!PHONE_WORLD_MODES.includes(worldMode)) throw new LiveError('rejected', '手机好友可以「跟现实同步」或「自己过日子」');
+                    if (!PHONE_WORLD_MODES.includes(worldMode)) throw new LiveError('rejected', '手机好友可以「跟现实同步」或「自定义时间」');
                     c.worldMode = worldMode;
                 }
                 if (routineEnabled !== undefined) c.routineEnabled = !!routineEnabled;

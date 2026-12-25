@@ -427,7 +427,6 @@
   overflow: hidden;
 }
 #bp-live-root .lv-art,
-#bp-live-root .lv-plain-art,
 #bp-live-root .lv-photo-art {
   display: block;
   width: 100%;
@@ -435,14 +434,6 @@
 }
 #bp-live-root .lv-photo-art {
   background: var(--lv-wall-img) center/cover;
-}
-#bp-live-root .lv-plain-art {
-  background: repeating-linear-gradient(
-    165deg,
-    var(--lv-folio-plate) 0 14px,
-    var(--lv-folio-hill) 15px,
-    var(--lv-folio-plate) 16px 27px
-  );
 }
 #bp-live-root .lv-dot {
   display: inline-block;
@@ -482,7 +473,6 @@
   transform: translate(-50%, 0);
 }
 #bp-live-root .lv-home,
-#bp-live-root .lv-lock,
 #bp-live-root .lv-diy {
   padding: 18px 22px 14px;
 }
@@ -491,13 +481,11 @@
   flex-direction: column;
   gap: 15px;
 }
-#bp-live-root .lv-lockhead,
 #bp-live-root .lv-listhead {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
-#bp-live-root .lv-lockhead,
 #bp-live-root .lv-meethead .lv-kicker {
   color: var(--lv-accent);
 }
@@ -676,54 +664,6 @@
   background: var(--lv-surface);
   color: var(--lv-accent);
   box-shadow: var(--lv-shadow-1);
-}
-#bp-live-root .lv-lock {
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
-}
-#bp-live-root .lv-time {
-  font: normal clamp(78px, 11vh, 106px)/0.98 var(--lv-font-num);
-  letter-spacing: -0.075em;
-  text-align: center;
-  margin: 3px 0 0;
-}
-#bp-live-root .lv-time span {
-  color: var(--lv-gold);
-}
-#bp-live-root .lv-lockdate {
-  text-align: center;
-  font-size: calc(12px*var(--lv-fs));
-  letter-spacing: 0.08em;
-}
-#bp-live-root .lv-lockdate i {
-  display: inline-block;
-  border-left: 1px solid var(--lv-border);
-  height: 10px;
-  margin: 0 8px;
-}
-#bp-live-root .lv-lockprint {
-  position: relative;
-  flex: 1 0 145px;
-  max-height: 232px;
-  min-height: 145px;
-  border-radius: var(--lv-r-s);
-  overflow: hidden;
-  background: var(--lv-folio-plate);
-}
-#bp-live-root .lv-printcap {
-  position: absolute;
-  left: 19px;
-  bottom: 16px;
-  color: var(--lv-folio-leaf);
-  display: grid;
-  gap: 4px;
-}
-#bp-live-root .lv-printcap b {
-  font: calc(23px*var(--lv-fs)) var(--lv-font-title);
-}
-#bp-live-root .lv-printcap span {
-  font: italic calc(12px*var(--lv-fs)) var(--lv-font-serif);
 }
 #bp-live-root .lv-nowline {
   display: flex;
@@ -1168,17 +1108,6 @@
   margin-top: 7px;
 }
 #bp-live-root .lv-sw,
-#bp-live-root .lv-wallpick {
-  display: grid;
-  justify-items: center;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 6px;
-  border: 1px solid var(--lv-border);
-  border-radius: var(--lv-r-s);
-  font-size: calc(11px*var(--lv-fs));
-  flex: 1;
-}
 #bp-live-root .lv-sw i {
   width: 34px;
   height: 13px;
@@ -1187,13 +1116,6 @@
 }
 #bp-live-root .lv-subopts {
   margin: 6px 0 0;
-}
-#bp-live-root .lv-wallpick span {
-  width: 52px;
-  height: 28px;
-  display: block;
-  overflow: hidden;
-  border-radius: var(--lv-r-s);
 }
 #bp-live-root .lv-choice {
   font-size: calc(11px*var(--lv-fs));
@@ -1316,9 +1238,6 @@
   gap: clamp(11px, 1.8vh, 17px);
 }
 
-#bp-live-root[data-mode="night"] .lv-printcap{
-  color: var(--lv-ink);
-}
 
 #bp-live-root .lv-lines textarea {
   resize: none;

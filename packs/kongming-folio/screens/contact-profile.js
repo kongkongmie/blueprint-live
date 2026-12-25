@@ -13,7 +13,7 @@ import { openPeek } from './peek.js';
 const MODE_LABEL = {
     story_attached: '跟着剧情走',
     co_world: '跟现实同步（故事日历 + 现实时刻）',
-    parallel: '自己过日子',
+    parallel: '自定义时间',
 };
 
 export function openOfflineMeetSheet(ctx, contact) {
@@ -49,7 +49,7 @@ export function openCreatePhoneContactSheet(ctx, { onCreated } = {}) {
                 + `<label class="lv-field">备注（可选）<input name="remark" maxlength="24" value="${esc(form.remark)}" placeholder="列表与聊天标题优先显示"></label>`
                 + `<label class="lv-field">手机人设（不限字数）<textarea name="persona" rows="4" class="lv-textarea" placeholder="性格、背景、经历、和你的关系…">${esc(form.persona)}</textarea></label>`
                 + `<label class="lv-field">网聊口吻（不限字数）<textarea name="chatVoice" rows="2" class="lv-textarea" placeholder="平时发消息怎么说话？例如：短句多、爱用波浪号、很少发语音…">${esc(form.chatVoice)}</textarea></label>`
-                + `<label class="lv-field">TA 的时间<select name="worldMode"><option value="co_world" ${form.worldMode === 'co_world' ? 'selected' : ''}>跟现实同步（时刻与天气和你一样）</option><option value="parallel" ${form.worldMode === 'parallel' ? 'selected' : ''}>自己过日子（不混入现实天气）</option></select></label>`
+                + `<label class="lv-field">TA 的时间<select name="worldMode"><option value="co_world" ${form.worldMode === 'co_world' ? 'selected' : ''}>跟现实同步（时刻与天气和你一样）</option><option value="parallel" ${form.worldMode === 'parallel' ? 'selected' : ''}>自定义时间（不混入现实天气）</option></select></label>`
                 + sw('toggle-routine', '让 TA 主动来找我', 'TA 有自己的作息，想起你就发消息', form.routineEnabled)
                 + `<label class="lv-field">所在城市（可选）<input name="city" maxlength="40" value="${esc(form.city)}" placeholder="例如：杭州、京都"></label>`
                 + `<div class="lv-sheetactions">${btn('close', '取消')}<button class="lv-primary">创建好友</button></div>`
@@ -338,7 +338,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
             : `<span class="lv-chip">角色卡好友${c.homeChat?.charName ? ` · 来自 ${esc(c.homeChat.charName)}` : ''}</span>`;
 
         const worldFields = phoneOnly
-            ? `<label class="lv-field">TA 的时间<select name="worldMode"><option value="co_world" ${form.worldMode === 'co_world' ? 'selected' : ''}>跟现实同步（时刻与天气和你一样）</option><option value="parallel" ${form.worldMode === 'parallel' ? 'selected' : ''}>自己过日子</option></select></label>`
+            ? `<label class="lv-field">TA 的时间<select name="worldMode"><option value="co_world" ${form.worldMode === 'co_world' ? 'selected' : ''}>跟现实同步（时刻与天气和你一样）</option><option value="parallel" ${form.worldMode === 'parallel' ? 'selected' : ''}>自定义时间</option></select></label>`
                 + sw('toggle-routine', '让 TA 主动来找我', 'TA 有自己的作息，想起你就发消息', form.routineEnabled)
             : '';
 

@@ -46,9 +46,21 @@ export function storyPayload(text, who) {
     return { kind: 'text', text };
 }
 
+/** 旧版正文导入只保存文字；保留已记录的处理状态。 */
+export function importedStoryCard(message, who = '对方') {
+    if (message?.kind !== 'text' || !message.storyImportRef) return message;
+    const card = storyPayload(message.text, who);
+    if (card.kind === 'text') return message;
+    const { text, ...rest } = message;
+    const explicit = ['accepted', 'returned'].includes(message.status) ? message.status : null;
+    const original = String(text);
+    const marked = /未|待|没有|等待/.test(original) ? null : /已退回|已退还/.test(original) ? 'returned' : /已领取|已领|已收款|已收下/.test(original) ? 'accepted' : null;
+    return { ...rest, ...card, ...((explicit || marked) && { status: explicit || marked }) };
+}
+
 /** 系统提示说钱收了 / 退了：同一会话里前面最近一笔没处理的跟着改。 */
 export function settleByNotice(messages, text) {
-    const packet = /红包/.test(text) && /领取|领了|拆开|已被?领/.test(text);
+    const packet = /红包/.test(text) && /领取|领了|拆开|已被?领|退回|退还/.test(text);
     const back = /退回|退还/.test(text);
     if (/未|没有?|待|等待/.test(text) || !(packet || back || /收款|收下|收了|已收/.test(text))) return;
     const hit = messages.findLast(m => m.kind === (packet ? 'redpacket' : 'transfer') && m.status === 'pending');

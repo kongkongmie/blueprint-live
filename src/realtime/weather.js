@@ -3,7 +3,7 @@
 import { cityKey as normCity, contactWeatherSpec, createStoryWeather, describeWeather, weatherSnapshot } from './story-weather.js';
 
 export const WEATHER_CACHE_TTL_MS = 3_600_000;
-export const IP_LOCATE_NOTICE = 'IP 粗定位会向第三方（ipwho.is）发送当前网络 IP，仅用于识别大致城市名，不会保存经纬度。';
+export const IP_LOCATE_NOTICE = '会向定位网站（geojs.io，不行再换 ip.sb、ipwho.is）发送你当前的网络 IP，只换回一个大致城市名，不存经纬度。开着代理时，认出来的是代理所在的城市。';
 
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
@@ -38,6 +38,13 @@ function buildHourlySlice(forecast, nowMs) {
     }
     return out;
 }
+
+// 依次试，哪家通用哪家。免费接口都会限流，单靠一家不稳。
+const IP_SERVICES = [
+    'https://get.geojs.io/v1/ip/geo.json',
+    'https://api.ip.sb/geoip',
+    'https://ipwho.is/?fields=success,city,timezone&lang=zh-CN',
+];
 
 export function createWeatherService({ store, kernel, clock, getSettings, fetchImpl, navigatorObj, locationObj, bus, subApi, offsetMinutes } = {}) {
     const doFetch = (...args) => {
@@ -140,16 +147,20 @@ export function createWeatherService({ store, kernel, clock, getSettings, fetchI
     async function detectCityByIp({ confirmed = false } = {}) {
         if (confirmed !== true) return { ok: false, needsConfirm: true, notice: IP_LOCATE_NOTICE }; // 必须是字面 true，字符串 'false' 之类不算同意
         if (!kernel.isEnabled()) return { ok: false, fallback: 'manual', message: '请先开启蓝图 Live' };
-        try {
-            const res = await doFetch('https://ipwho.is/?fields=success,city,timezone&lang=zh-CN');
-            if (!res?.ok) return { ok: false, fallback: 'manual', message: 'IP 粗定位失败，请手动输入城市' };
-            const data = await res.json();
-            if (data?.success === false || !data?.city) return { ok: false, fallback: 'manual', message: 'IP 粗定位未识别出城市，请手动输入' };
-            const tz = typeof data.timezone === 'string' ? data.timezone : String(data.timezone?.id ?? 'Asia/Shanghai');
-            return { ok: true, city: String(data.city), timezone: tz, source: 'ip' };
-        } catch {
-            return { ok: false, fallback: 'manual', message: 'IP 粗定位请求出错，请手动输入城市' };
+        let reached = false;
+        for (const url of IP_SERVICES) {
+            if (!kernel.isEnabled()) break;
+            try {
+                const res = await doFetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(6000) });
+                if (!res?.ok) continue;
+                const data = await res.json();
+                reached = true;
+                if (data?.success === false || !data?.city) continue;
+                const zone = typeof data.timezone === 'string' ? data.timezone : data.timezone?.id;
+                return { ok: true, city: String(data.city).slice(0, 40), timezone: String(zone || 'Asia/Shanghai'), source: 'ip' };
+            } catch { /* 换下一家 */ }
         }
+        return { ok: false, fallback: 'manual', message: reached ? '定位网站认不出你在哪座城市，请直接写城市名' : '三个定位网站都连不上，请直接写城市名' };
     }
 
     return { getCached, getCachedWeather, fetchCityWeather, getDualWeather, detectCityByIp };

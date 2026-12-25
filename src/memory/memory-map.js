@@ -38,8 +38,8 @@ export const MEMORY_MAP = Object.freeze([
         dm: '最近 2 则', group: '最近 2 则', brain: '最近 5 则', ...pair('上次见面之后的，最多 3 则'), card: '最近 8 则' } },
     { id: 'agreements', group: '手机', title: '有效约定', from: '双方确认过、还没过去的约定', scenes: {
         dm: '全带', group: '全带，公开的和本群的', ...pair('最近 6 条'), peek: '全带', schedule: '全带' } },
-    { id: 'notebook_recall', group: '手机', title: '小本本 · 此刻想起', from: '小本本里和眼前话题最沾边的', scenes: {
-        dm: '最多 6 条', brain: '最多 6 条', ...pair('最多 6 条') } },
+    { id: 'notebook_recall', group: '手机', title: '小本本', from: 'TA 替你记着的事。默认整本都带，也可以改成只挑和话题沾边的', scenes: {
+        dm: '整本', brain: '整本', ...pair('整本') } },
     { id: 'feed_context', group: '手机', title: '最近动态', from: '朋友圈与微博', scenes: {
         dm: '轮到顺便刷动态的那一轮才带，最近 8 帖', group: '只有正文里的群会带，轮到顺便刷动态的那一轮，最近 8 帖', feed: '最近 8 帖', peek: 'TA 最近 12 帖', summary: 'TA 参与过的' } },
     { id: 'peek_notice', group: '手机', title: '发现手机被翻过', from: '你刚翻过 TA 的手机', scenes: { dm: '只带一次' } },

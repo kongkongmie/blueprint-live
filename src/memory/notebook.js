@@ -1,7 +1,7 @@
 // 私聊记忆只挂在线程上。联系人跨档共享的只有用户主动设置的人设覆盖。
 import { makeId } from '../storage/basics.js';
 import { keywordScores } from './notebook-ranking.js';
-export { RECALL_LIMIT, rankNotes } from './notebook-ranking.js';
+export { RECALL_LIMIT, noteLines, rankNotes, wholeBook } from './notebook-ranking.js';
 
 export const categories = ['喜好', '忌讳', '经历', '家人朋友', '工作学习', '约定与承诺', '身体与作息', '情绪雷点', '其它'];
 const clean = value => String(value ?? '').trim();

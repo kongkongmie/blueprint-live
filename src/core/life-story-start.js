@@ -36,7 +36,7 @@ export function createStoryStart({ host, store, bus, kernel, subApi, getSettings
         const rules = settings.rules.storyHistory;
         const max = rules.maxHistoryChars;
         const story = readStoryContext(rows, {
-            ...rules, enabled: true, chatId, summaryMetadata: metadata,
+            ...rules, clean: host.cleanStory, floors: 12, historyFloors: Math.max(8, rules.historyFloors), enabled: true, chatId, summaryMetadata: metadata,
         });
         const summaries = story.recent.slice().reverse().map(({ fm }) => [fm.time, fm.scene, fm.plot || fm.anchor].filter(Boolean).join('｜')).join('\n');
         const sources = [

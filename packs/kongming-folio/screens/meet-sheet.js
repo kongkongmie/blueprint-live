@@ -15,7 +15,7 @@ export function openMeetSheet(ctx, ctl, contactId) {
             return `<fieldset><legend>见面的时间</legend><div class="lv-anchors">${[['continue_story', '延续正文时间'], ['real_now', '按现实此刻']].map(([k, t]) => btn(`anchor:${k}`, t, draft.anchor === k ? 'lv-selected' : '')).join('')}</div></fieldset>`;
         }
         if (mode === 'parallel') {
-            return '<p class="lv-note">自己过日子：见面沿用正文时间，只带入你在约定账本里允许进正文的纪事，以及下面你确认过的几行。</p>';
+            return '<p class="lv-note">自定义时间：见面沿用正文时间，只带入你在约定账本里允许进正文的纪事，以及下面你确认过的几行。</p>';
         }
         return '<p class="lv-note">跟着剧情走：见面沿用正文时间，只把你确认过的几行近况带进去。</p>';
     };

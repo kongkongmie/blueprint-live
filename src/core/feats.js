@@ -76,8 +76,6 @@ function countMessage(feats, msg, { person, brain, story, perspective, day, hour
         if (hour === 3 || hour === 4) add(feats, 'night');
     } else {
         if (feats.counts.sent) add(feats, 'reply');
-        // 人生里的红包没有「领取」按钮，发来就是你的；正文手机里点了领取才算。
-        if (msg.kind === 'redpacket' && !story) add(feats, 'packet');
     }
     if (!person) return;
     const entry = feats.people[person] ??= { n: 0, last: '' };
@@ -115,6 +113,7 @@ function countPast(settings, zoneOf) {
                 if (msg.origin && msg.origin !== 'live' || !Number.isFinite(msg.createdAt)) continue;
                 const { dateStr: day, hour } = zoneOf(msg.createdAt);
                 countMessage(feats, msg, { person, brain: !!contact?.isBrain, story, day, hour });
+                if (!story && msg.from !== 'me' && msg.kind === 'redpacket' && msg.status === 'accepted') add(feats, 'packet');
                 if (msg.from !== 'me') continue;
                 mine++;
                 days.add(day);

@@ -6,7 +6,7 @@ import { selectVisibleContext } from '../core/visibility.js';
 import { resolveContactProfile } from './card-cleaner.js';
 import { groupRecent } from './group-recent.js';
 import { describeTranscript, messageLine } from './message-format.js';
-import { knownText, personaOf, rankNotes, RECALL_LIMIT } from './notebook.js';
+import { knownText, noteLines, personaOf, rankNotes, RECALL_LIMIT } from './notebook.js';
 import { agreementLine } from './prompt-builder.js';
 import { describeBlock } from './prompt-layout.js';
 import { labeled, promptAmount, promptLabel } from './prompts.js';
@@ -71,7 +71,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         relation_now: tpl => [thread?.relationNow?.text && tpl('relation_now', { content: thread.relationNow.text }),
             contact.relationships?.toUser && labeled(settings, 'toUser', contact.relationships.toUser)].filter(Boolean).join('\n'),
         c_knows_u: wrap('c_knows_u', knownText(thread)),
-        notebook_recall: tpl => limits.notes > 0 && notes.length && tpl('notebook_recall', { content: notes.slice(0, limits.notes).map(n => '- ' + n.category + '｜' + n.text).join('\n') }),
+        notebook_recall: tpl => limits.notes > 0 && notes.length && tpl('notebook_recall', { content: noteLines(notes.slice(0, limits.notes)) }),
         story_opening: () => storyOpening,
         past: () => mail.past?.length && [promptLabel(settings, PAST[mode]), ...mail.past].filter(Boolean).join('\n'),
         recent_phone: () => !line && !mailing

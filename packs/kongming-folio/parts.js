@@ -2,7 +2,6 @@
 // 换版式包时，业务控制器（src/apps/chat-controller.js）原样复用，只换这里的长相。
 import { chatImageSrc, describeMessagePlain, guessSex, paymentStatus, safeHttpUrl, safeImageSrc } from '../../src/apps/kit.js';
 import { defaultImageCard, defaultShare, defaultSticker, renderMessageBody } from '../../src/ui/message-parts.js';
-import { botanical, cat, station } from './art.js';
 import { icon } from './icons.js';
 
 import { avatarPrint } from './materials.js';
@@ -37,12 +36,6 @@ export const go = (path, inner, cls = '', title = '') => btn(`go:${path}`, inner
 export const label = text => `<small class="lv-kicker">${text}</small>`;
 export const modeButton = mode => btn('mode', icon(mode === 'day' ? 'sun' : 'moon'), 'lv-iconbtn', '切换日夜');
 
-export function picture(wall) {
-    if (wall === 'plain') return '<div class="lv-plain-art"></div>';
-    if (wall === 'leaf') return botanical();
-    return station();
-}
-
 export function heading({ back = 'home', backAction, title = '', subtitle = '', right, face = '', mode = 'day', subtitleAction = '' }) {
     const line = `<i class="lv-dot"></i>${esc(subtitle)}`;
     const detail = subtitleAction ? btn(subtitleAction, line + icon('down', 10), 'lv-statuslink', `在场状态：${subtitle}`) : line;
@@ -55,36 +48,27 @@ export function empty({ iconName = 'letters', title = '', desc = '', actionHTML 
 
 export const timeSeparator = text => `<div class="lv-sep"><span>${esc(text)}</span></div>`;
 
-const STICKER_NAMES = ['猫猫探头', '猫猫摊平', '笑到打滚', '抱抱', '晚安'];
-const STICKER_SHAPES = [
-    'M8 31V18l3-10 9 7h15l9-7 4 10v13Q28 44 8 31ZM18 25h3m12 0h3m-12 5q4 4 8 0',
-    'M4 32q0-12 10-13l4-7 7 6h14q13 1 13 14ZM12 27h4m7 0h4m7 3h7',
-    'M9 29q0-8 9-11l1-8 9 5 10-2 2 9q10 8 0 15-24 8-31-8ZM18 25l4 2m12 0 4-2m-13 7q4 5 8 0',
-    'M27 36S7 25 9 16c2-9 13-9 18-2 7-8 17-6 19 2 2 9-19 20-19 20Z',
-    'M38 31A16 16 0 0 1 21 9a15 15 0 1 0 17 22Zm6-18v10m-5-5h10',
-];
-export const STICKERS = STICKER_NAMES;
+// 手绘表情：media/doodle 里的透明线稿当遮罩，颜色跟着字走，日夜都看得清。
+const DOODLES = {
+    猫猫探头: 'peek', 猫猫摊平: 'flat', 笑到打滚: 'laugh', 抱抱: 'hug', 晚安: 'night', 大哭: 'cry', 气炸了: 'angry', 没脸见人: 'shy', 行: 'ok', 给你我的心: 'heart',
+    狗狗呆住: 'dog', 兔兔摊手: 'shrug', 求求你: 'beg', 嗦面: 'eat', 躺平了: 'dead', 鸭鸭路过: 'duck', 偷偷看: 'spy', 扭起来: 'dance', 撒花: 'party', 拜拜: 'bye',
+};
+export const STICKERS = Object.keys(DOODLES);
 export function sticker(ref) {
     if (ref && typeof ref === 'object') {
         if (ref.missing) return `<span class="lv-stickerfallback">[${esc(ref.name || '表情')}]</span>`;
         if (ref.src) return defaultSticker(ref);
         const name = String(ref.name ?? '');
-        if (ref.packId === 'pack-art' || STICKER_NAMES.includes(name)) return sticker(name);
+        if (ref.packId === 'pack-art' || Object.hasOwn(DOODLES, name)) return sticker(name);
         return `<span class="lv-stickerfallback">[${esc(name || '表情')}]</span>`;
     }
     const name = String(ref ?? '');
-    const i = STICKER_NAMES.indexOf(name);
-    if (i === 0) return cat();
-    return `<svg width="48" height="38" viewBox="0 0 56 44" role="img" aria-label="${esc(name)}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${STICKER_SHAPES[Math.max(0, i)]}"/></svg>`;
+    if (!Object.hasOwn(DOODLES, name)) return `<span class="lv-stickerfallback">[${esc(name || '表情')}]</span>`;
+    return `<i class="lv-doodle" role="img" aria-label="${esc(name)}" style="--art:url('${new URL(`./media/doodle/${DOODLES[name]}.webp`, import.meta.url).href}')"></i>`;
 }
 
 export const share = (s, ctx) => defaultShare(s, ctx);
 export const imageCard = image => defaultImageCard(image);
-
-// 收到的红包与转账：待处理时给操作，处理过就只剩状态。
-const settleButtons = m => '<span class="lv-settle">' + (m.kind === 'redpacket'
-    ? btn('settle:accept:' + m.id, '领取', 'lv-link')
-    : btn('settle:accept:' + m.id, '收下', 'lv-link') + btn('settle:return:' + m.id, '退回', 'lv-link')) + '</span>';
 
 /** 信与出门的卡片：没拆的只有信封，不露一个字。 */
 function mailCard({ mail = {} }) {
@@ -103,7 +87,7 @@ function mailCard({ mail = {} }) {
     }
 }
 
-function richBody(m, canSettle = false, canOpenCall = false, photo = {}) {
+function richBody(m, canOpenPayment = false, canOpenCall = false, photo = {}) {
     const tag = (key, text) => `<small>${icon(key, 16)}${esc(text)}</small>`;
     const detail = text => text ? `<span class="lv-caption">${esc(text)}</span>` : '';
     switch (m.kind) {
@@ -119,7 +103,10 @@ function richBody(m, canSettle = false, canOpenCall = false, photo = {}) {
         }
         case 'transfer':
         case 'redpacket':
-            return `<div class="lv-rich lv-pay lv-${m.kind}">${tag(m.kind, m.kind === 'transfer' ? '转账' : '红包')}${m.amount ? `<strong>¥ ${esc(m.amount)}</strong>` : ''}${detail(m.note)}<footer>${m.status === 'accepted' ? icon('check', 14) : ''}${paymentStatus(m)}${canSettle && m.status === 'pending' ? settleButtons(m) : ''}</footer></div>`;
+            {
+                const content = `${tag(m.kind, m.kind === 'transfer' ? '转账' : '红包')}${m.amount ? `<strong>¥ ${esc(m.amount)}</strong>` : ''}${detail(m.note)}<footer>${m.status === 'accepted' ? icon('check', 14) : ''}${canOpenPayment && (m.status ?? 'pending') === 'pending' ? '点开收下' : paymentStatus(m)}</footer>`;
+                return canOpenPayment ? btn('open-payment:' + m.id, content, `lv-rich lv-pay lv-${m.kind}`, '查看收款详情') : `<div class="lv-rich lv-pay lv-${m.kind}">${content}</div>`;
+            }
         case 'location':
             return `<div class="lv-rich lv-place"><span class="lv-streets">${icon('location', 29)}<small>地点示意图</small></span><b>${esc(m.place)}</b>${detail(m.desc)}</div>`;
         case 'link': {
@@ -158,7 +145,7 @@ export function messageBubble(item, ctx = {}) {
     const face = continued ? '' : !mine && ctx.peerFace ? ctx.peerFace : portrait(mine ? 'me' : (ctx.contact ?? msg.from), '', mine ? (ctx.userAvatar ?? '') : (ctx.contactAvatar ?? ''));
     const speaker = !mine && !continued && msg.visibility === 'group' && msg.speaker
         ? `<small class="lv-delivery">${esc(msg.speaker)}</small>` : '';
-    const rich = richBody(msg, !!ctx.canSettle && !mine && !isArchived, !!ctx.canCall, { draw: isDraft ? null : ctx.draw, from: mine ? 'me' : msg.from });
+    const rich = richBody(msg, !mine && !isDraft, !!ctx.canCall, { draw: isDraft ? null : ctx.draw, from: mine ? 'me' : msg.from });
     const body = rich || renderMessageBody(msg, { sticker, share, imageCard }, { ...ctx, msgId: msg.id });
     const attached = msg.feedPost ? `<div class="lv-messagequote"><b>${esc(msg.feedPost.label)}</b><span>${esc(msg.feedPost.text)}</span></div>` : '';
     const quote = item.quote ? btn('jump:' + msg.quoteId, (item.quoteFrom ? `<b>${esc(item.quoteFrom)}</b>` : '') + `<span>${esc(item.quote)}</span>`, 'lv-messagequote', '回到被引用的那条')

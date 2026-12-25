@@ -1,7 +1,7 @@
-// 空明手札 · 锁屏：三只钟时间与日期、银杏/站台印版、TA 此刻行、未读通知叠卡。
+// 空明手札 · 锁屏：银杏铺满整屏，左上是日期和大时间；TA 此刻、未读通知。有密码的锁屏（privacy-lock.js）共用抬头。
 import { STATUS_TEXT } from '../../../src/apps/chat-controller.js';
 import { describeMessagePlain } from '../../../src/apps/kit.js';
-import { esc, go, icon, label, picture } from '../parts.js';
+import { esc, go, icon } from '../parts.js';
 import { faceOf } from './groups.js';
 import { formatClockDisplay, wire } from './shared.js';
 
@@ -12,22 +12,28 @@ export function lockNotices(data, contacts) {
     }).join('');
 }
 
+/** 两种锁屏共用的抬头。时间和日期可以稍后再填。 */
+export function lockHero(clock = '', date = '', state = '') {
+    const [h, m] = (clock || ':').split(':');
+    return `<div class="lv-lockhero"><div class="lv-lockbrand">空明手札<i></i>BLUEPRINT LIVE</div><div class="lv-lockdate">${esc(date)}</div><div class="lv-time">${esc(h)}<span>:</span>${esc(m)}</div>${state ? `<div class="lv-lockstate">${icon('lock', 15)}${state}</div>` : ''}</div>`;
+}
+
 export function lock(el, ctx) {
     const { data, ui } = ctx;
-    const prefs = ctx.theme.prefs;
     const clockState = ui.clockState?.() ?? data.getClockState?.();
     const t = formatClockDisplay(clockState, ui.storyNow());
     const contacts = data.getContacts();
     const people = contacts.filter(c => c.kind !== 'group');
     const first = people.find(c => data.isContactInCurrentChat?.(c.id)) ?? people[0];
     const notices = lockNotices(data, contacts);
-    const [hh, mm] = (t.clock || '00:00').split(':');
-    const dateLine = [t.date || '手札', t.weekday, t.festival].filter(Boolean).join(' · ');
+    // 今年的只写月日；别的年份（剧情里的日子）照原样。
+    const day = String(t.date || '手札').replace(/^(\d{4})\s*年\s*(\d+)\s*月\s*(\d+)\s*日$/, (all, y, m, d) => (Number(y) === new Date().getFullYear() ? `${m}月${d}日` : all));
+    const dateLine = [day, t.weekday, t.festival].filter(Boolean).join('　');
     const presenceLabel = first ? (STATUS_TEXT[first.presence] ?? '在线') : '';
     const anniv = clockState?.upcomingAnniversaries?.[0];
-    el.innerHTML = `<div class="lv-lock lv-scroll"><div class="lv-lockhead">${label('空明手札　 /　 蓝图 LIVE')}${icon('lock', 17)}</div><div class="lv-time">${esc(hh)}<span>:</span>${esc(mm)}</div><div class="lv-lockdate">${esc(dateLine)}${anniv ? ` · ${esc(anniv.title)}（${esc(anniv.label)}）` : ''}</div>`
-        + `<div class="lv-lockprint"><div class="lv-print">${picture(prefs.wall)}</div>${prefs.wall === 'leaf' ? '<div class="lv-printcap"><b>银杏</b><span>Ginkgo biloba</span></div>' : ''}</div>`
-        + (first ? `<div class="lv-nowline"><span class="lv-dot"></span><div>${label(`TA 此刻 · ${esc(first.remark || first.name)} · ${esc(presenceLabel)}`)}<p>${esc(first.doing || '还没有写下此刻在做什么')}</p></div></div>` : '')
-        + `<div class="lv-notices">${notices || '<p class="lv-quiet">暂无未读消息。</p>'}</div>${go('home', `打开主屏 ${icon('arrow', 16)}`, 'lv-unlock')}</div>`;
+    el.innerHTML = `<div class="lv-lock lv-scroll">${lockHero(t.clock || '00:00', dateLine + (anniv ? `　${anniv.title}（${anniv.label}）` : ''))}`
+        + `<div class="lv-notices">${notices}</div>`
+        + (first ? `<div class="lv-nowline"><span class="lv-dot"></span><div><small>${esc(first.remark || first.name)} · ${esc(presenceLabel)}</small><p>${esc(first.doing || '还没有写下此刻在做什么')}</p></div></div>` : '')
+        + `${go('home', `打开主屏 ${icon('arrow', 18)}`, 'lv-unlock')}</div>`;
     wire(el, {});
 }

@@ -353,7 +353,7 @@ export function createFloorApi(ctx) {
     }
 
     function storyAt(rows, index, rules = {}) {
-        return readStoryContext(rows.slice(0, index + 1), { ...rules, megaTail: '' });
+        return readStoryContext(rows.slice(0, index + 1), { ...rules, clean: host.cleanStory, megaTail: '' });
     }
     const fallbackClock = () => clockText(clock.now(), offsetMinutes);
     /** 本层剧情时间：摘要时间 → 上一层 → 现实时钟兜底；同层聊了几轮就顺延几分钟。 */
@@ -373,7 +373,7 @@ export function createFloorApi(ctx) {
         const index = viewIndexOf(loc);
         const time = timeAt(rows, index).text;
         if (index === loc.rows.length - 1 && story.time === time) return story;
-        const past = readStoryContext(rows.slice(0, index + 1), { megaTail: '' });
+        const past = readStoryContext(rows.slice(0, index + 1), { clean: host.cleanStory, megaTail: '' });
         return { ...story, latest: past.latest, recent: past.recent, time, plot: past.plot, anchor: past.anchor, scene: past.scene };
     }
 
@@ -869,7 +869,7 @@ export function createFloorApi(ctx) {
         const before = floorMemory(session.read({ through: loc.snapshot.floorIndex }), [id, ...(id === loc.mainThreadId ? [loc.dmId] : [])]);
         const after = structuredClone(before);
         const at = clock.now();
-        applyNotebookEdit(after, action, input, at);
+        applyNotebookEdit(after, action, input, at, getSettings().notebook);
         const memory = { at };
         for (const key of ['relationNow', 'knowsUser', 'autoNotes']) {
             if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) memory[key] = after[key];

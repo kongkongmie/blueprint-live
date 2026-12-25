@@ -2,7 +2,7 @@ import brainTemplates from '../../prompts/modules/brain.js';
 import { createContact, createDefaultPhoneState, createThread, makeId } from '../storage/schema.js';
 import { parseReply, stripThinking } from '../memory/line-protocol.js';
 import { messageLine } from '../memory/message-format.js';
-import { categories, knownText, rankNotes, recentQuery } from '../memory/notebook.js';
+import { categories, knownText, noteLines, rankNotes, recentQuery } from '../memory/notebook.js';
 import { labeled, promptAmount, promptLabel, resolvePrompt } from '../memory/prompts.js';
 import { assembleRequest } from '../memory/request.js';
 import { fillNames } from '../memory/macros.js';
@@ -174,7 +174,7 @@ export function createBrain(ctx) {
         const key = JSON.stringify([chatId, rows.length, last?.swipe_id, last?.mes?.length, host.getUserName?.()]);
         if (wallMemo.key !== key) {
             const raw = rows.length ? host.getCardRawSources?.() : null;
-            const story = readFullStory(rows, { chatId, metadata: chatId == null ? null : host.getChatMetadata?.(chatId) });
+            const story = readFullStory(rows, { chatId, metadata: chatId == null ? null : host.getChatMetadata?.(chatId), clean: host.cleanStory });
             const card = (raw?.fields ?? []).filter(f => ['char_desc', 'char_personality', 'char_scenario'].includes(f.id)).map(f => `${f.label}：${f.content}`).join('\n');
             wallMemo = { key, value: { ...story, card, title: raw?.charName || host.getHomeChatRef?.()?.charName || '', tokens: estimateTokens(story.summary + story.text + card) } };
         }
@@ -227,7 +227,7 @@ export function createBrain(ctx) {
             ...self(),
             identity: tpl => tpl('brain_identity'),
             soft_summaries: () => labeled(settings, 'softSummaries', diary, '\n'),
-            notebook_recall: tpl => notes.length && tpl('notebook_recall', { content: notes.map(note => `- ${note.category}｜${note.text}`).join('\n') }),
+            notebook_recall: tpl => notes.length && tpl('notebook_recall', { content: noteLines(notes) }),
             brain_archives: tpl => archives.length && tpl('brain_archives', { lives: archives.join('\n') }),
             brain_story: tpl => wall?.ready && tpl('brain_story', { storyName: wall.title || '未命名', floors: wall.floors, storyUser: storyUser || '用户',
                 storyPersona: inStory(ctx.host.getUserPersona?.()).trim() || '（没写）', storyCard: inStory(wall.card) || '（没写）',

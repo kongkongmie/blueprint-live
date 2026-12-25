@@ -80,18 +80,24 @@ export function baseTokens(seeds, mode = 'day') {
 export const colorUtils = { get, mix, legible };
 
 export const APPEARANCE_DEFAULTS = Object.freeze({
-    mode: 'follow', theme: 'blueprint', blueprint: 'empty', wall: 'leaf', bubble: 'soft', font: 'A', text: 'm', dynamicSky: true, onlineAssets: true, icons: 'tile', photo: '', colors: { day: {}, night: {} },
+    mode: 'follow', theme: 'blueprint', blueprint: 'empty', bubble: 'soft', font: 'A', text: 'm', dynamicSky: true, onlineAssets: true, icons: 'tile', photo: '', colors: { day: {}, night: {} },
 });
 export const APPEARANCE_OPTIONS = Object.freeze({
     mode: ['follow', 'day', 'night'], theme: ['blueprint', 'fern', 'plum', 'custom'], blueprint: ['empty', 'tide'],
-    wall: ['leaf', 'rail', 'plain'], bubble: ['soft', 'line', 'solid'], font: ['A', 'B', 'C', 'D'], text: ['s', 'm', 'l', 'xl'], dynamicSky: [true, false], onlineAssets: [true, false], icons: ['tile', 'line'],
+    bubble: ['soft', 'line', 'solid'], font: ['A', 'B', 'C', 'D', 'E'], text: ['s', 'm', 'l', 'xl'], dynamicSky: [true, false], onlineAssets: [true, false], icons: ['tile', 'line'],
 });
+
+/** 用户自己导入的字体，只认存进本机用户文件夹的那种。 */
+export const FONT_FILE = /^\/user\/files\/bp-live-font-[a-z0-9-]+\.(?:ttf|otf|woff2?)$/;
 
 /** 外观偏好校验：未知值回默认；自定义色只收 #rrggbb。 */
 export function validAppearance(raw) {
     const v = structuredClone(APPEARANCE_DEFAULTS);
     v.backgrounds = cleanBackgrounds(raw?.backgrounds);
     for (const [k, allowed] of Object.entries(APPEARANCE_OPTIONS)) if (allowed.includes(raw?.[k])) v[k] = raw[k];
+    const own = raw?.fontFile;
+    v.fontFile = FONT_FILE.test(own?.path) ? { path: own.path, name: String(own.name ?? '').slice(0, 60) } : null;
+    if (v.font === 'E' && !v.fontFile) v.font = 'A';
     for (const m of ['day', 'night']) v.colors[m] = cleanSeeds(raw?.colors?.[m]);
     return v;
 }

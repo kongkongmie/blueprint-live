@@ -1,5 +1,6 @@
 // 存档层最底下的几个小函数，不引用任何文件；memory / realtime 里只要编号或夹范围的都从这里拿，免得和 schema 绕成一圈。
-export const STORY_HISTORY_DEFAULTS = { enabled: true, historyFloors: 8, maxHistoryChars: 2800 };
+// summaryFloors 楼摘要 + 最近 historyFloors 次回复的全文（连同后面你说的话）。
+export const STORY_HISTORY_DEFAULTS = { enabled: true, summaryFloors: 8, historyFloors: 1, maxHistoryChars: 6000 };
 
 export function normalizePhoneHistoryLimit(value) {
     const n = Math.trunc(Number(value));
@@ -13,9 +14,18 @@ export function normalizeStoryHistory(raw) {
     };
     return {
         enabled: raw?.enabled !== false,
+        summaryFloors: clamp(raw?.summaryFloors, 1, 30, STORY_HISTORY_DEFAULTS.summaryFloors),
         historyFloors: clamp(raw?.historyFloors, 1, 30, STORY_HISTORY_DEFAULTS.historyFloors),
-        maxHistoryChars: clamp(raw?.maxHistoryChars, 500, 8000, STORY_HISTORY_DEFAULTS.maxHistoryChars),
+        maxHistoryChars: clamp(raw?.maxHistoryChars, 500, 20000, STORY_HISTORY_DEFAULTS.maxHistoryChars),
     };
+}
+
+/** 0.3.26 前默认带 8 楼原文、共 2800 字。没动过的换成新默认，自己改过的留着。 */
+export function migrateStoryHistory(raw, migrated) {
+    const old = { ...raw };
+    if (!migrated && Number(old.historyFloors) === 8) delete old.historyFloors;
+    if (!migrated && Number(old.maxHistoryChars) === 2800) delete old.maxHistoryChars;
+    return normalizeStoryHistory(old);
 }
 
 let counter = 0;

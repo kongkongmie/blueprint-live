@@ -25,6 +25,7 @@ import { composeState } from './state-view.js';
 import { createRegistry } from './registry.js';
 import { createIdentity, createIdentityApi } from './identity.js';
 import { createNotebookApi } from './api-notebook.js';
+import { createFontApi } from './api-font.js';
 import { createSavesApi } from './api-saves.js';
 import { createContactsApi } from './api-contacts.js';
 import { createDraftsApi } from './api-drafts.js';
@@ -33,6 +34,7 @@ import { createShareApi } from './api-share.js';
 import { createStickerLibrary } from '../stickers/library.js';
 import { createSearchService } from '../media/search.js';
 import { createMessagesApi } from './api-messages.js';
+import { createPaymentsApi } from './api-payments.js';
 import { createFeedService } from '../social/feed-service.js';
 import { createPeekService } from '../peek/peek-service.js';
 import { createPromptsApi } from './api-prompts.js';
@@ -155,7 +157,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         const chatId = host.getChatId?.();
         const rows = store.getLifeId() == null ? host.getChat?.() ?? [] : [];
         const story = readStoryContext(rows, {
-            ...getSettings().rules.storyHistory, chatId, summaryMetadata: store.getLifeId() == null ? host.getChatMetadata?.(chatId) : null,
+            ...getSettings().rules.storyHistory, clean: host.cleanStory, chatId, summaryMetadata: store.getLifeId() == null ? host.getChatMetadata?.(chatId) : null,
         });
         return floorApi ? floorApi.adjustStory(story, rows) : story;
     };
@@ -429,8 +431,10 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         ...createContactsApi(ctx),
         ...createSavesApi(ctx),
         ...createNotebookApi(ctx),
+        ...createFontApi(ctx),
         ...createIdentityApi(ctx),
         ...createMessagesApi(ctx),
+        ...createPaymentsApi(ctx),
         ...retractions.api,
         feed: ctx.social.api,
         peek: ctx.peek.api,

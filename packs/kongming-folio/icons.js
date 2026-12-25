@@ -30,6 +30,7 @@ const strokes = {
   apps: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6m-3-3h6',
   book: 'M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14',
   meet: 'M11 4h8v16h-8M3 12h12l-4-4m4 4-4 4',
+  erase: 'M8 5h13v14H8l-6-7ZM11 9l6 6m0-6-6 6',
   arrow: 'M3 12h17l-7-7m7 7-7 7', back: 'M20 12H4l7-7m-7 7 7 7',
   right: 'M9 5l7 7-7 7', down: 'M5 9l7 7 7-7',
   sun: 'M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',

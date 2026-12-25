@@ -8,10 +8,10 @@ const full = n => Number(n).toLocaleString('en-US');
 const about = exact => (exact ? '' : '约 ');
 
 /** 每轮最后一条回信下面那行小字。 */
-export const roundLine = (msgId, mark) => (mark ? btn('round:' + msgId, `${about(mark.exact)}${short(mark.input)} token${mark.recall ? ` · 想起 ${mark.recall} 件事` : ''}`, 'lv-roundline', '看这一轮带了什么') : '');
+export const roundLine = (msgId, mark) => (mark ? btn('round:' + msgId, `${about(mark.exact)}${short(mark.input)} token${mark.recall ? ` · 小本本 ${mark.recall} 条` : ''}`, 'lv-roundline', '看这一轮带了什么') : '');
 
 /** 长按菜单最上面的一条。 */
-export const roundEntry = round => (round ? btn('open-round', `<span><small>这一轮</small><b>${about(round.exact)}${full(round.input)} token</b></span><em>${round.recall.length ? `想起 ${round.recall.length} 件事` : '看看带了什么'}</em>${icon('right', 15)}`, 'lv-roundentry') : '');
+export const roundEntry = round => (round ? btn('open-round', `<span><small>这一轮</small><b>${about(round.exact)}${full(round.input)} token</b></span><em>${round.recall.length ? `小本本 ${round.recall.length} 条` : '看看带了什么'}</em>${icon('right', 15)}`, 'lv-roundentry') : '');
 
 export function openRound(ctx, id, msgId, { editable = true, onChange = () => {} } = {}) {
     const { data, ui } = ctx;
@@ -43,7 +43,7 @@ export function openRound(ctx, id, msgId, { editable = true, onChange = () => {}
         <p class="lv-roundtotal"><span><small>带过去</small><b>${about(round.exact)}${full(round.input)}</b></span><span><small>回过来</small><b>${about(round.exactOutput)}${full(round.output)}</b></span><i>token</i></p>
         <ul class="lv-roundparts">${round.parts.map(p => `<li><span>${esc(p.title)}</span><i aria-hidden="true"><u style="width:${Math.max(1, Math.round(p.share * 100))}%"></u></i><b>${full(p.tokens)}</b></li>`).join('')}</ul>
         ${round.exact ? '<p class="lv-note">总数是线路报的实际用量，分项是估算。</p>' : ''}
-        ${group ? '' : `<h3>想起的事</h3>${recall ? `<ul class="lv-roundnotes">${recall}</ul>` : `<p class="lv-note">这一轮没用到小本本。${book.notes.length ? '' : '小本本还空着。'}</p>`}`}
+        ${group ? '' : `<h3>小本本</h3>${recall ? `<ul class="lv-roundnotes">${recall}</ul>` : round.whole ? `<p class="lv-note">整本都带上了，共 ${round.whole} 条。</p>` : `<p class="lv-note">这一轮没用到小本本。${book.notes.length ? '' : '小本本还空着。'}</p>`}`}
         ${round.extra.length ? `<h3>还带上了</h3><p class="lv-roundextra">${round.extra.map(x => `<span>${esc(x.title)}${x.count > 1 ? ` <b>${x.count}</b>` : ''}</span>`).join('')}</p>` : ''}
         ${sw('round-show', '每轮都写在气泡下面', '不想看就关掉，长按仍能查', on)}
         <div class="lv-sheetactions">${group ? '' : btn('round-book', '翻小本本', 'lv-paperbtn')}${btn('close', '完成', 'lv-primary')}</div></div>`, {

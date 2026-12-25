@@ -89,13 +89,13 @@ export function createFloorRich({ ctx, session, status, scope, aliasOf, toPhoneM
         const message = messagesOf(s).find(m => m.id === messageId);
         const packet = message?.kind === 'redpacket';
         if (!message || message.from === 'me' || !(packet || message.kind === 'transfer')
-            || !['accept', 'return'].includes(action) || (packet && action === 'return')) throw reject('这条消息不能这样操作');
+            || !['accept', 'return'].includes(action)) throw reject('这条消息不能这样操作');
         if (message.status !== 'pending') throw reject(packet ? '这个红包已经领过了' : '这笔转账已经处理过了');
         const next = action === 'return' ? 'returned' : 'accepted';
         await patch(s, messageId, { status: next }, [{
             id: uuid(), threadId: s.thread.id, settle: { targetId: messageId, status: next, by: host.getUserName?.() || '用户' },
         }]);
-        if (packet) bus.emit('feats:did', { act: 'packet' });
+        if (packet && action === 'accept') bus.emit('feats:did', { act: 'packet' });
         return { ok: true, status: next };
     }
 

@@ -6,7 +6,7 @@ import { intro, showError, sw, wire } from './shared.js';
 const MODES = [
     ['story_attached', '跟着剧情走', '用正文里的时间，TA 不会自己来找你，最省额度。'],
     ['co_world', '跟现实同步', '用现实里的星期和钟点，会过节、有天气，TA 能主动来找你。'],
-    ['parallel', '自己过日子', 'TA 有自己的时间，见面只带你允许的纪事，不使用现实时间。'],
+    ['parallel', '自定义时间', 'TA 有自己的时间，见面只带你允许的纪事，不使用现实时间。'],
 ];
 
 export function wizard(el, ctx) {
@@ -54,7 +54,7 @@ export function wizard(el, ctx) {
                 + `<div class="lv-rule"><h3>回复节奏</h3></div><div class="lv-wizard-cards">${[['realistic', '拟真节奏', '忙线或睡着时先留着，点发送整批提交，可点「戳一戳」'], ['instant', '随时秒回', '手写点发送后随时即时回复，无视忙线或夜间睡着限制']].map(([k, t, d]) => btn(`pick-cadence:${k}`, `<b>${esc(t)}</b><small>${esc(d)}</small>`, `lv-choice ${draft.replyCadence === k ? 'lv-selected' : ''}`)).join('')}</div>`;
         } else {
             body = draft.worldMode === 'parallel'
-                ? `<h2>准备就绪</h2><p class="lv-note">自己过日子时不读取现实城市与天气，只在聊天和见面时呈现你勾进正文的片段。</p>`
+                ? `<h2>准备就绪</h2><p class="lv-note">自定义时间时不读取现实城市与天气，只在聊天和见面时呈现你勾进正文的片段。</p>`
                 : `<h2>你的所在地（可选）</h2><p class="lv-note">只保存城市名用于 Open-Meteo 天气对照，不保存经纬度。以后也可随时在设置或天气页修改。</p><label class="lv-field">所在城市<input name="wizardCity" maxlength="40" value="${esc(draft.city)}" placeholder="例如：上海、杭州、京都"></label>`;
         }
 

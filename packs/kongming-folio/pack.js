@@ -120,16 +120,15 @@ function renderShell(el) {
 
 export const kongmingFolio = {
     id: 'kongming-folio', name: '空明手札', version: '1.0.0', apiVersion: 1, author: 'KKM', description: '蓝晒封面、银杏、纸页风格的小手机。',
-    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'home.css', 'home-items.css', 'meet.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css'],
+    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'lock.css', 'home.css', 'home-items.css', 'meet.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css'],
     capabilities: {
         palettes: ['fern', 'plum'].map(id => ({ id, name: id === 'fern' ? '月台青' : '梅子灰', kind: 'builtin', day: seedsFor(id, 'day'), night: seedsFor(id, 'night') })),
-        wallpapers: [{ id: 'leaf', name: '银杏蓝晒' }, { id: 'rail', name: '双城站台' }, { id: 'plain', name: '素纸' }],
         bubbles: [{ id: 'soft', name: '柔墨' }, { id: 'line', name: '细线' }, { id: 'solid', name: '实色' }],
         fonts,
         iconStyles: [{ id: 'tile', name: '底板图标' }, { id: 'line', name: '线条图标' }],
         homeEditMode: 'grid',
     },
-    defaults: { theme: 'blueprint', blueprint: 'empty', wall: 'leaf', bubble: 'soft', font: 'A', icons: 'tile', layout: DEFAULT_LAYOUT },
+    defaults: { theme: 'blueprint', blueprint: 'empty', bubble: 'soft', font: 'A', icons: 'tile', layout: DEFAULT_LAYOUT },
     deriveTokens, renderShell, applyAppearance, onOpen: ensureFirstContact,
     openPrompts: (el, ctx, options) => openWorkshop(el, ctx, '', options),
     unmountShell(el) { releaseMaterials(el); el.replaceChildren(); },

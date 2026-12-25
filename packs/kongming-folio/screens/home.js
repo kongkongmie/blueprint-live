@@ -150,7 +150,7 @@ export function home(el, ctx) {
         'switch-phone': () => {
             if (settings.realtime?.phonesTold) return crossOver();
             ui.sheet(`<h2>你有两部手机</h2><dl class="lv-twophones">${[here, there].map(key => `<div data-phone="${key}"><dt>${PHONES[key][0]}${key === here ? '<small>现在这部</small>' : ''}</dt><dd>${PHONES[key][1]}</dd></div>`).join('')}</dl>
-                <p class="lv-note">看最上面那条就分得清：剧情里的手机，顶栏整条上了色，写着第几楼。</p>
+                <p class="lv-note">看小手机顶部区分：剧情同层手机，顶栏整条上色，标明第几楼。</p>
                 <div class="lv-sheetactions">${btn('close', '先不去', 'lv-paperbtn')}${btn('cross', '知道了，过去', 'lv-primary')}</div>`, {
                 ariaLabel: '两部手机', wire: (sheet, close) => wire(sheet, { cross: async () => {
                     close();

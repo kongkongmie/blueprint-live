@@ -5,6 +5,7 @@ export const fonts = [
     { id: 'B', name: '思源宋体 Light', dir: 'folio-light', family: 'LiveFolioLight' },
     { id: 'C', name: '朱雀仿宋', dir: 'folio-fang', family: 'LiveFolioFang' },
     { id: 'D', name: '系统自带黑体' },
+    { id: 'E', name: '导入的字体' },
 ];
 const prints = ['ridge', 'cat', 'sprig', 'book', 'lute', 'crane', 'lamp', 'fish'];
 const scenes = ['ferry', 'cape', 'islet', 'sails'];
@@ -24,6 +25,7 @@ export function materialUrl(key, online) {
 export function fontPlan(prefs, enabled, local = false) {
     const online = enabled && prefs.onlineAssets !== false;
     const id = prefs.font;
+    if (id === 'E' && prefs.fontFile) return { online, family: 'LiveOwn', own: prefs.fontFile.path };
     if (id === 'D') return { online, family: local ? 'LiveVivoLocal' : 'sans' };
     if (!online) return { online, family: 'system' };
     const face = fonts.find(f => f.dir && f.id === id) || fonts[0];
@@ -56,6 +58,13 @@ async function loadFont(root, state, prefs, enabled) {
     }
     root.dataset.typeface = plan.family;
     if (plan.family === 'LiveVivoLocal') state.style.textContent = `@font-face{font-family:LiveVivoLocal;src:${vivo};font-display:swap}`;
+    if (plan.own) {
+        state.style.textContent = `@font-face{font-family:LiveOwn;src:url("${plan.own}");font-weight:100 900;font-display:swap}`;
+        let ok = false;
+        try { ok = (await doc.fonts.load('16px LiveOwn', '字')).length > 0; } catch { /* 文件没了或坏了 */ }
+        if (!ok && current()) root.dataset.typeface = 'sans';
+        return;
+    }
     if (!plan.base) return;
     try {
         const response = await fetch(plan.base + 'font.css', { signal: state.abort.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
@@ -81,7 +90,7 @@ export function applyAppearance(root, prefs, enabled, api) {
     const doc = root.ownerDocument;
     if (!doc?.defaultView) return;
     const online = enabled && prefs.onlineAssets !== false && doc.defaultView.navigator.onLine !== false;
-    const key = `${online}:${prefs.font}`;
+    const key = `${online}:${prefs.font}:${prefs.fontFile?.path ?? ''}`;
     const old = sessions.get(root);
     if (old?.key === key && old.doc === doc) return;
     releaseMaterials(root);

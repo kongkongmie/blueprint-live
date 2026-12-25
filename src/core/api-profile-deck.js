@@ -76,8 +76,8 @@ export function createProfileDeckApi(ctx) {
         const rows = (host.getChat?.() ?? []).filter(row => row?.chatId == null || String(row.chatId) === String(chatId));
         const metadata = host.getChatMetadata?.(chatId);
         if (currentChatId() !== chatId) return [];
-        const { chatHistory } = readStoryContext(rows, { ...history, floors: 0, enabled: true });
-        const summary = readStorySummaries(rows, metadata, chatId, history.maxHistoryChars);
+        const { chatHistory } = readStoryContext(rows, { ...history, clean: host.cleanStory, floors: 0, enabled: true });
+        const summary = readStorySummaries(rows, metadata, chatId, history.maxHistoryChars, host.cleanStory);
         return [
             { type: 'story_history', title: `正文节选（最近 ${chatHistory.length} 楼）`, content: chatHistory.map(row => `${row.speaker}：${row.text}`).join('\n') },
             { type: 'story_summary', title: '正文大总结', content: summary },

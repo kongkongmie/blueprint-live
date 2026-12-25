@@ -150,6 +150,10 @@ export function modelSettings(env) {
     const showSync = !v.api.preferBlueprintSubApi || v.api.forceConnection || !v.api.followAntiReview || v.api.requestTimeoutMs != null;
     const saveApi = patch => async () => { try { await data.updateSettings({ api: patch }); ui.refresh(); } catch (e) { showError(ctx, e); } };
     const images = v.api.modelImages;
+    // 能直接看图的线路也会有看不了的时候，配一个兜底。
+    const visionCard = () => (vision.mode === 'off'
+        ? `<section class="lv-recommend"><small>强烈推荐</small><b>配一个免费的识图助手兜底</b><p>聊天模型看不了图时，由智谱先把图片认成文字再告诉 TA。key 免费，两分钟配好。</p>${btn('vision-settings', '去配智谱', 'lv-primary')}</section>`
+        : `<section class="lv-recommend lv-done"><small>识图助手</small><b>${vision.mode === 'profile' ? '用酒馆连接配置' : esc(vision.model || '已配好')}</b><p>聊天模型看不了图时由它转述。</p>${btn('vision-settings', '改一改', 'lv-paperbtn')}</section>`);
     return {
         pages: {
             model: { title: '接模型', note: '用哪个模型回信', html: () => lineRow(ctx, 'settings/model').replace(/<button[^>]*data-act="go:settings\/model".*?<\/button>/, '')
@@ -158,12 +162,13 @@ export function modelSettings(env) {
                     + `<p class="${t.configured ? 'lv-note' : 'lv-warning'}" data-transport>${t.configured ? `现在用：${ROUTE_NAMES[t.route]}` : '还没有接好，发消息会提示未送达。请选一个连接配置'}</p>`
                     + (!t.backgroundAllowed ? '<p class="lv-note">TA 主动找你、动态和日程要用上面这两种之一，现在还没有。</p>' : '')
                     + (t.route === 'connection' && v.api.preferBlueprintSubApi ? `<p class="lv-note">${v.api.forceConnection ? '已经改成直接走酒馆连接配置' : '蓝图主脑那边还没配好，先用了酒馆连接配置'}</p>` : ''))
+                + (local || vision.mode !== 'off' ? '' : visionCard())
                 + `<div class="lv-options">${go('settings/images', '让 TA 看你发的图', 'lv-paperbtn')}${go('settings/trouble', '回信出问题时', 'lv-paperbtn')}</div>` },
-            images: { title: '图片', note: 'TA 看不看得见你发的图，TA 的照片要不要画出来', html: () => (data.draw?.available ? go('draw', `<span><b>生图</b><small>${data.draw.settings().enabled ? '开着，TA 的照片会画出来' : '用 NovelAI 把 TA 的照片画出来'}</small></span>${icon('right', 16)}`, 'lv-setlink') : '') + sw('toggle-model-images', '把图发给模型看', '图片只在发出的那一轮带上，之后靠文字记着', images.enabled)
+            images: { title: '图片', note: 'TA 看不看得见你发的图，TA 的照片要不要画出来', html: () => (data.draw?.available ? go('draw', `<span><b>生图</b><small>${data.draw.settings().enabled ? '开着，TA 的照片会画出来' : '用 NovelAI 把 TA 的照片画出来'}</small></span>${icon('right', 16)}`, 'lv-setlink') : '') + sw('toggle-model-images', '把图发给模型看', '图片先压小，只在发出的那一轮带上，之后靠文字记着', images.enabled)
+                + (images.enabled && !local ? visionCard() : '')
                 + (images.enabled ? `<label class="lv-field">你的聊天模型能直接看图吗？
                     <select name="directImageMode">${[['auto', '不确定，自动判断'], ['yes', '能'], ['no', '不能']].map(([value, name]) => option(value, name, images.directMode)).join('')}</select>
-                    </label><p class="lv-note">不确定就点「测一下」。看不了也没关系，可以另配一个识图助手（如智谱免费模型）帮它看。</p>${btn('test-chat-vision', '测一下', 'lv-paperbtn')}
-                    ${local ? '' : btn('vision-settings', `识图助手 · ${vision.mode === 'off' ? '没配' : vision.mode === 'profile' ? '酒馆连接配置' : '单独的接口'}`, 'lv-paperbtn')}
+                    </label><p class="lv-note">不确定就点「测一下」。看不了时由识图助手转述。</p>${btn('test-chat-vision', '测一下', 'lv-paperbtn')}
                     <form class="lv-inlineform" data-form="model-images"><label>每轮最多几张 <input type="number" name="maxCount" min="1" max="4" required value="${images.maxCount}"></label><label>每张多大（KiB） <input type="number" name="maxKiB" min="32" max="512" required value="${images.maxKiB}"></label><button class="lv-paperbtn">保存</button></form>` : '') },
             trouble: { title: '回信出问题时', note: '超时、空白、报错时来这里查', html: () => sw('toggle-low-reasoning', '让模型少想一会儿', '回得更快。线路报「参数错误」时关掉它', v.api.lowReasoning !== false)
                 + (local ? '' : `<label class="lv-field">最多等多久 <output data-timeout>${timeoutSec} 秒</output><input type="range" min="15" max="600" step="5" value="${timeoutSec}" name="timeoutSec" data-setting></label>`

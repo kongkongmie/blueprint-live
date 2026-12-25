@@ -200,7 +200,7 @@ export function chat(el, ctx, route) {
         const people = c.kind === 'group' ? groupSpeakers(data, lifeGroup ? data.getContacts().map(p => p.id) : c.participantIds) : null;
         // 群聊不放经历胶囊：约定与见面都是私下的记录。
         experiences = v.floor && c.kind !== 'group' ? data.experiences?.list(c.id) ?? [] : [];
-        const canSettle = v.enabled && !!v.floor && !v.floor.generating && !locked();
+        const canSettle = v.enabled && (!v.floor || (!v.floor.generating && !v.floor.readOnly && !v.floor.historical)) && !locked();
         const slots = placeExperiences(v.items, experiences);
         const capsuleAt = at => slots.has(at) ? experienceCapsule(experiences[slots.get(at)], slots.get(at)) : '';
         const messageHTML = it => {
@@ -247,7 +247,9 @@ export function chat(el, ctx, route) {
         else if (f?.generating) floorBar = '<div class="lv-note lv-chatnote lv-floornote" role="status">正文生成中 · 现在发的消息先存为草稿，本层写完后自动发出</div>';
         else if (f?.round) {
             const r = f.round, i = r.replyIds.indexOf(r.selectedReplyId);
-            floorBar = `<div class="lv-chatnote lv-floorround" role="group" aria-label="本楼最后一轮手机回复">${i <= 0 ? btn('floor-prev', '‹', 'lv-link', '上一组回复').replace('<button ', '<button disabled ') : btn('floor-prev', '‹', 'lv-link', '上一组回复')}<small>${i + 1} / ${r.replyIds.length}</small>${i < 0 || i + 1 >= r.replyIds.length ? btn('floor-next', '›', 'lv-link', '下一组回复').replace('<button ', '<button disabled ') : btn('floor-next', '›', 'lv-link', '下一组回复')}${btn('floor-regen', '整轮重生成', 'lv-link')}</div>`;
+            const step = (act, text, title, off) => btn(act, text, 'lv-link', title).replace('<button ', off ? '<button disabled ' : '<button ');
+            const pager = r.replyIds.length > 1 ? step('floor-prev', '‹', '上一组回复', i <= 0) + `<small>${i + 1} / ${r.replyIds.length}</small>` + step('floor-next', '›', '下一组回复', i < 0 || i + 1 >= r.replyIds.length) : '';
+            floorBar = `<div class="lv-chatnote lv-floorround" role="group" aria-label="本楼最后一轮手机回复">${pager}${btn('floor-regen', icon('refresh', 14) + '整轮重生成', 'lv-link')}</div>`;
         }
         return floorBar + (v.draftCount && !locked()
             ? `<div class="lv-delivery lv-chatnote lv-draftbar" role="status"><span>待发送 ${v.draftCount} 条${batching() ? ' · 点发送一起发出' : ''}</span>${btn('commit', '立即发送', 'lv-link')}</div>`
@@ -255,7 +257,6 @@ export function chat(el, ctx, route) {
     };
     const v0 = ctl.view(), body0 = bodyHTML(v0);
     el.innerHTML = `<div data-region="body" style="display:contents">${body0}</div><div class="lv-composewrap" data-region="compose"><div data-region="note">${noteHTML(v0)}</div><div data-region="quote"></div><div data-region="feed-post"></div><div data-region="select"></div><div class="lv-plus-panel" hidden>${panel}</div><form class="lv-compose" data-form="message"><button type="button" class="lv-btn lv-plus" data-act="plus" aria-expanded="false" aria-label="更多消息" ${v0.canSend ? '' : 'disabled'}>${icon('add', 23)}</button><input name="text" aria-label="消息内容" placeholder="写消息…" maxlength="1000" autocomplete="off" ${v0.canSend ? '' : 'disabled'}><button type="button" class="lv-send" data-act="commit" aria-label="发送消息" ${v0.canCommit ? '' : 'disabled'}>${icon('send', 21)}<i class="lv-sendbadge" data-send-badge ${v0.draftCount ? '' : 'hidden'}>${v0.draftCount || ''}</i></button></form><div data-region="wall">${id === 'brain' ? wallBar(ctx, body0.includes('lv-brain-welcome')) : ''}</div></div>`;
-    if (batching()) el.querySelector('input[name="text"]')?.addEventListener?.('focus', () => ui.toast('回车先攒着，点发送一起发'), { once: true });
     const bodyEl = el.querySelector('[data-region=body]');
     const noteEl = el.querySelector('[data-region=note]');
     const input = el.querySelector('.lv-compose input');
@@ -400,7 +401,7 @@ export function chat(el, ctx, route) {
             const opts = toggleBtn || recordBtn ? `<div class="lv-options">${toggleBtn}${recordBtn}</div>` : '';
             return `<section class="lv-chronicle"><small>${esc(c.storyTime || '')} ${c.status === 'active' ? '' : '已停用'}${storyTag ? `<span class="lv-chr-tag">${storyTag}</span>` : ''}</small><p>${esc(c.text)}</p>${opts}</section>`;
         }).join('');
-        ui.sheet(`<h2>约定账本</h2>${v.ledger.map(a => `<section class="lv-chronicle"><small>${{ active: '有效', fulfilled: '已兑现', cancelled: '已取消' }[a.state] ?? a.state}</small><p>${esc(a.text)}</p>${a.meta ? `<small>${esc(a.meta)}</small>` : ''}${a.history.map(h => `<small>${esc({ rescheduled: '改期前', cancelled: '取消前', fulfilled: '兑现前' }[h.reason] ?? '')}：${esc(h.text)}</small>`).join('')}${a.state === 'active' && !readOnly ? `<div class="lv-options">${v.floor ? btn(`edit-agreement:${a.id}`, '修改一句', 'lv-paperbtn') : ''}${btn(`fulfill:${a.id}`, '已兑现', 'lv-paperbtn')}${btn(`voidag:${a.id}`, '取消约定', 'lv-paperbtn')}</div>` : ''}</section>`).join('') || empty({ title: '暂无约定', desc: '确认过的约定会留在这里。' })}<h2>手机纪事</h2>${v.isParallel ? '<p class="lv-note">自己过日子时：勾选允许后，该条才会带进「去见面」。</p>' : ''}${v.recordableCount && !readOnly ? `<p class="lv-note">「记入剧情」会在正文末尾写一条只有你们俩知道的旁白；之后喵喵大总结整理到它，就算收录了。关掉 Live 也不会忘。</p><div class="lv-options">${btn('record-story-all', `全部记入剧情（${v.recordableCount} 条）`, 'lv-paperbtn')}</div>` : ''}${chrHTML || '<p class="lv-note">还没有纪事。确认约定、改期或散场后会自动记一条。</p>'}${btn('close', '完成', 'lv-primary')}`, {
+        ui.sheet(`<h2>约定账本</h2>${v.ledger.map(a => `<section class="lv-chronicle"><small>${{ active: '有效', fulfilled: '已兑现', cancelled: '已取消' }[a.state] ?? a.state}</small><p>${esc(a.text)}</p>${a.meta ? `<small>${esc(a.meta)}</small>` : ''}${a.history.map(h => `<small>${esc({ rescheduled: '改期前', cancelled: '取消前', fulfilled: '兑现前' }[h.reason] ?? '')}：${esc(h.text)}</small>`).join('')}${a.state === 'active' && !readOnly ? `<div class="lv-options">${v.floor ? btn(`edit-agreement:${a.id}`, '修改一句', 'lv-paperbtn') : ''}${btn(`fulfill:${a.id}`, '已兑现', 'lv-paperbtn')}${btn(`voidag:${a.id}`, '取消约定', 'lv-paperbtn')}</div>` : ''}</section>`).join('') || empty({ title: '暂无约定', desc: '确认过的约定会留在这里。' })}<h2>手机纪事</h2>${v.isParallel ? '<p class="lv-note">自定义时间时：勾选允许后，该条才会带进「去见面」。</p>' : ''}${v.recordableCount && !readOnly ? `<p class="lv-note">「记入剧情」会在正文末尾写一条只有你们俩知道的旁白；之后喵喵大总结整理到它，就算收录了。关掉 Live 也不会忘。</p><div class="lv-options">${btn('record-story-all', `全部记入剧情（${v.recordableCount} 条）`, 'lv-paperbtn')}</div>` : ''}${chrHTML || '<p class="lv-note">还没有纪事。确认约定、改期或散场后会自动记一条。</p>'}${btn('close', '完成', 'lv-primary')}`, {
             ariaLabel: '约定账本与手机纪事',
             wire: s => wire(s, {
                 'edit-agreement': a => editAgreement(a, ledger),
@@ -650,11 +651,24 @@ export function chat(el, ctx, route) {
                 wire: (sheet, close) => wire(sheet, { 'pat-member': i => { close(); return send(names[Number(i)]); } }),
             });
         },
-        settle: async (arg, button) => {
-            const at = arg.indexOf(':');
-            button.disabled = true;
-            await run(ctx, ctl.act('settle', arg.slice(at + 1), arg.slice(0, at)));
-            button.disabled = false;
+        'open-payment': msgId => {
+            const v = ctl.view();
+            const target = v.items.find(it => it.msg?.id === msgId)?.msg;
+            if (!target || target.from === 'me' || !['redpacket', 'transfer'].includes(target.kind)) return;
+            const pending = target.status == null || target.status === 'pending';
+            const canSettle = v.enabled && !target.archived && (!v.floor || (!v.floor.generating && !v.floor.readOnly && !v.floor.historical)) && !locked();
+            const result = pending ? '待处理' : target.status === 'returned' ? '已退回' : '已收下';
+            const title = target.kind === 'redpacket' ? '红包' : '转账';
+            const actions = pending && canSettle ? btn('payment:accept', '收下', 'lv-primary') + btn('payment:return', '退回', 'lv-paperbtn') : '';
+            ui.sheet(`<div class="lv-payslip">${icon(target.kind, 30)}<h2>${title}</h2><strong>${target.amount ? `¥ ${esc(target.amount)}` : '没写金额'}</strong>${target.note ? `<p>${esc(target.note)}</p>` : ''}${pending ? '' : `<small>${result}</small>`}</div><div class="lv-sheetactions">${actions}${btn('close', '关闭', 'lv-paperbtn')}</div>`, {
+                ariaLabel: title + '详情', wire: (sheet, close) => wire(sheet, {
+                    payment: async (action, button) => {
+                        button.disabled = true;
+                        const done = await run(ctx, ctl.act('settle', msgId, action));
+                        if (done?.ok) close(); else button.disabled = false;
+                    },
+                }),
+            });
         },
         visit: msgId => {
             const target = ctl.view().items.find(it => it.msg?.id === msgId)?.msg;

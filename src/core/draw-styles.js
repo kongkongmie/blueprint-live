@@ -1,6 +1,7 @@
 // 画风：内置两套 + 用户自己的画师串。字怎么写的就怎么发，只有 {画面} 会换成这张图的内容。
-import { DRAW_MODELS } from '../transport/adapters/novelai.js';
+import { DRAW_MODELS, DRAW_SAMPLERS, DRAW_SCHEDULES } from '../transport/adapters/novelai.js';
 import { makeId } from '../storage/basics.js';
+import { isMiao, readMiao } from './draw-import.js';
 
 const REAL_NEGATIVE = 'lowres, artistic error, worst quality, bad quality, jpeg artifacts, very displeasing, logo, too many watermarks, blank page, multiple views, '
     + 'anime, illustration, painting, sketch, lineart, flat color, cartoon, 3d, cel shading, high contrast, oversaturated, vignetting, dramatic lighting';
@@ -27,6 +28,8 @@ export function cleanStyle(raw) {
         name: text(raw.name).slice(0, 24) || '没起名的画风', positive: text(raw.positive), negative: text(raw.negative),
         model: DRAW_MODELS.some(model => model.id === raw.model) ? raw.model : '',
         ...(scale !== undefined && { scale }), ...(rescale !== undefined && { rescale }),
+        ...(Object.hasOwn(DRAW_SAMPLERS, raw.sampler ?? '') && { sampler: raw.sampler }), ...(Object.hasOwn(DRAW_SCHEDULES, raw.scheduler ?? '') && { scheduler: raw.scheduler }),
+        ...((raw.variety === true || raw.variety === 'on') && { variety: true }),
     };
 }
 
@@ -46,7 +49,8 @@ export function drawSettings(raw) {
         feed: s.feed !== false,
         relay: s.relay === true, // 有本机 key 也让酒馆代发
         model: DRAW_MODELS.some(model => model.id === s.model) ? s.model : DRAW_MODELS[0].id,
-        daily: Math.trunc(number(s.daily, 1, 200) ?? 20),
+        daily: s.dailyLimitMigrated !== true && Number(s.daily) === 20 ? null : (s.daily == null || s.daily === '' ? null : Math.trunc(number(s.daily, 1, 200) ?? 1)),
+        dailyLimitMigrated: true,
         scene: known(s.scene) ? s.scene : 'photo',
         people: known(s.people) ? s.people : 'plain',
         styles,
@@ -59,11 +63,20 @@ export const styleOf = (settings, id, fallback) => listStyles(settings).find(sty
 
 const KIND = 'blueprint-live-draw-styles';
 export const exportStyles = styles => JSON.stringify({ kind: KIND, version: 1, styles: styles.map(({ id, ...rest }) => rest) }, null, 2);
-export function importStyles(json) {
+/** 收我们自己导出的，也收喵喵文生图导出的（单个、整包）。→ { styles, bad, moved } */
+export function importStyles(json, taken = []) {
     let doc;
-    try { doc = JSON.parse(String(json ?? '')); } catch { throw new Error('这不是画风文件'); }
-    if (doc?.kind !== KIND || !Array.isArray(doc.styles)) throw new Error('这不是画风文件');
-    const styles = doc.styles.slice(0, MAX_STYLES).map(item => cleanStyle({ ...item, id: undefined })).filter(Boolean);
+    try { doc = JSON.parse(String(json ?? '').replace(/^\uFEFF/, '')); } catch { throw new Error('这不是画风文件'); }
+    const ours = doc?.kind === KIND && Array.isArray(doc.styles);
+    if (!ours && !isMiao(doc)) throw new Error('这不是画风文件，认得的是这里导出的和喵喵文生图导出的');
+    const found = ours ? { styles: doc.styles, bad: [], moved: [] } : readMiao(doc);
+    const names = new Set(taken);
+    const styles = found.styles.slice(0, MAX_STYLES).map(item => cleanStyle({ ...item, id: undefined })).filter(Boolean).map(style => {
+        let { name } = style;
+        for (let n = 2; names.has(name); n++) name = `${style.name.slice(0, 20)} ${n}`;
+        names.add(name);
+        return { ...style, name };
+    });
     if (!styles.length) throw new Error('文件里没有能用的画风');
-    return styles;
+    return { ...found, styles };
 }

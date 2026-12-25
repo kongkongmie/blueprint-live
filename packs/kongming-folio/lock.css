@@ -1,0 +1,52 @@
+/* 锁屏：银杏铺满整屏，顶栏融进画里；有密码、没密码同一副样子，日夜只换底图和墨色。 */
+@font-face {font-family:LiveClock;src:url("media/clock.woff2") format("woff2");font-display:block;}
+#bp-live-root .lv-screen:has(.lv-lock) {--lv-lock-key:color-mix(in srgb,#fff 78%,transparent);--lv-lock-line:color-mix(in srgb,var(--lv-ink) 13%,transparent);--lv-lock-go:#2f5578;--lv-lock-on:#fff;--lv-lock-ink:#22344b;--lv-lock-soft:#52677d;--lv-lock-face:"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;color:var(--lv-lock-ink);background:#eff3f4 url("media/lock-day.webp") top center/cover no-repeat;}
+#bp-live-root[data-mode="night"] .lv-screen:has(.lv-lock) {--lv-lock-key:color-mix(in srgb,#8fa6bd 17%,transparent);--lv-lock-line:color-mix(in srgb,#b9cfe4 22%,transparent);--lv-lock-go:#a9cde8;--lv-lock-on:#10243a;--lv-lock-ink:#eaf2f9;--lv-lock-soft:#a3b8cc;background:#041326 url("media/lock-night.webp") top center/cover no-repeat;}
+#bp-live-root .lv-device .lv-screen:has(.lv-lock) :is(.lv-status,.lv-status[data-phone],.lv-chin) {background:none;color:var(--lv-lock-ink);}
+#bp-live-root .lv-screen:has(.lv-lock) .lv-status :is(button,b,i,span) {color:inherit;}
+#bp-live-root .lv-screen:has(.lv-lock) .lv-status :is(.lv-clock,.lv-floortag,.lv-statuslock) {display:none;}
+#bp-live-root .lv-screen:has(.lv-lock) .lv-chin i {background:var(--lv-lock-soft);}
+
+#bp-live-root .lv-lock {display:flex;flex-direction:column;gap:0;padding:clamp(12px,3.4cqh,30px) 26px 10px;color:var(--lv-lock-ink);background:none;}
+#bp-live-root .lv-lockhero {display:grid;flex:none;justify-items:start;gap:clamp(8px,1.6cqh,16px);}
+#bp-live-root .lv-lockbrand {display:flex;align-items:center;gap:8px;color:var(--lv-lock-soft);font:600 calc(11px*var(--lv-fs))/1.5 var(--lv-lock-face);letter-spacing:.1em;}
+#bp-live-root .lv-lockbrand i {width:4px;height:4px;border-radius:50%;background:currentColor;}
+#bp-live-root .lv-lock .lv-lockdate {max-width:62%;margin:clamp(2px,1cqh,10px) 0 0;color:inherit;font:400 calc(16px*var(--lv-fs))/1.45 var(--lv-lock-face);letter-spacing:.03em;text-align:left;text-wrap:balance;}
+#bp-live-root .lv-lock .lv-time {margin:0 0 0 -3px;color:inherit;font:400 clamp(60px,12.5cqh,96px)/1 LiveClock,var(--lv-font-num);letter-spacing:-.03em;text-align:left;}
+#bp-live-root .lv-lock .lv-time span {color:inherit;}
+#bp-live-root .lv-lockstate {display:inline-flex;align-items:center;gap:8px;color:var(--lv-lock-soft);font:400 calc(12.5px*var(--lv-fs))/1.5 var(--lv-lock-face);}
+
+#bp-live-root .lv-lock .lv-notices {display:grid;flex:none;gap:8px;margin-top:16px;}
+#bp-live-root .lv-lock .lv-notices:empty {display:none;}
+#bp-live-root .lv-lock .lv-notice {width:100%;margin:0;padding:10px 14px;border:1px solid var(--lv-lock-line);border-radius:18px;background:var(--lv-lock-key);color:inherit;font-size:calc(13px*var(--lv-fs));backdrop-filter:blur(16px);}
+#bp-live-root .lv-lock .lv-notice :is(em,small) {color:var(--lv-lock-soft);}
+#bp-live-root .lv-lock .lv-nowline {margin-top:auto;padding:0 2px 4px;}
+#bp-live-root .lv-lock .lv-nowline small {color:var(--lv-lock-soft);font:400 calc(12px*var(--lv-fs))/1.5 var(--lv-lock-face);}
+#bp-live-root .lv-lock .lv-unlock {flex:none;min-height:52px;margin-top:18px;border:0;border-radius:26px;background:var(--lv-lock-go);color:var(--lv-lock-on);font:600 calc(15px*var(--lv-fs)) var(--lv-lock-face);}
+
+#bp-live-root .lv-pin-form {display:grid;flex:none;justify-items:center;width:min(100%,290px);margin:auto auto 0;padding:14px 0 0;border:0;background:none;outline:0;}
+#bp-live-root .lv-pin-form h2 {margin:0;font:600 calc(19px*var(--lv-fs))/1.4 var(--lv-lock-face);letter-spacing:.02em;}
+#bp-live-root .lv-pin-form header {display:grid;justify-items:center;gap:3px;}
+#bp-live-root .lv-pin-form header span {color:var(--lv-lock-soft);font:400 calc(13px*var(--lv-fs))/1.5 var(--lv-lock-face);}
+#bp-live-root .lv-pin-dots {display:flex;gap:15px;margin:clamp(8px,1.7cqh,16px) 0;}
+#bp-live-root .lv-pin-dots i {box-sizing:border-box;width:9px;height:9px;border:1px solid var(--lv-lock-soft);border-radius:50%;}
+#bp-live-root .lv-pin-dots i.lv-filled {border-color:currentColor;background:currentColor;}
+#bp-live-root .lv-lock .lv-pin-feedback {margin:0 0 8px;color:var(--lv-danger);font-size:calc(13px*var(--lv-fs));text-align:center;}
+#bp-live-root .lv-pin-grid {display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(7px,1.2cqh,11px) 13px;width:100%;}
+#bp-live-root .lv-pin-form .lv-pin-key {display:flex;align-items:center;justify-content:center;gap:7px;min-height:clamp(46px,7.2cqh,64px);padding:0;border:1px solid var(--lv-lock-line);border-radius:26px;background:var(--lv-lock-key);color:inherit;font:300 27px/1 "Segoe UI Light","Segoe UI","HarmonyOS Sans SC","PingFang SC",system-ui,sans-serif;transition:background .12s;}
+#bp-live-root .lv-pin-form .lv-pin-key:active {background:color-mix(in srgb,var(--lv-lock-go) 32%,var(--lv-lock-key));}
+#bp-live-root .lv-pin-form [data-act="pin-key:delete"] {flex-direction:column;gap:3px;border-color:transparent;background:none;color:var(--lv-lock-soft);font:400 calc(12.5px*var(--lv-fs))/1.3 var(--lv-lock-face);}
+#bp-live-root .lv-pin-form .lv-pin-enter {border-color:transparent;background:var(--lv-lock-go);color:var(--lv-lock-on);font:600 calc(15px*var(--lv-fs)) var(--lv-lock-face);}
+#bp-live-root .lv-pin-form .lv-pin-key:disabled {opacity:.45;}
+#bp-live-root .lv-forgot-pin {flex:none;margin-top:clamp(6px,1.6cqh,18px);color:var(--lv-lock-soft);font:400 calc(13px*var(--lv-fs))/1.65 var(--lv-lock-face);text-align:center;}
+#bp-live-root .lv-forgot-pin summary {display:inline-flex;align-items:center;gap:6px;min-height:32px;color:inherit;cursor:pointer;list-style:none;}
+#bp-live-root .lv-forgot-pin summary::-webkit-details-marker {display:none;}
+#bp-live-root .lv-forgot-pin p {margin:4px 0 8px;text-wrap:pretty;}
+#bp-live-root .lv-forgot-pin form {padding:14px;border:1px solid var(--lv-lock-line);border-radius:18px;background:var(--lv-sheet);color:var(--lv-ink);text-align:left;}
+#bp-live-root .lv-recovery-code {display:block;padding:12px;border:1px solid var(--lv-border);border-radius:8px;color:var(--lv-accent-ink);font-family:var(--lv-font-num);overflow-wrap:anywhere;user-select:all;}
+#bp-live-root .lv-recovery-form {margin-block-start:6px;}
+#bp-live-root .lv-recovery-check {display:flex;align-items:center;gap:8px;}
+#bp-live-root .lv-page:has(> .lv-lock) {container-type:size;}
+/* 外观页的预览，用同一张银杏 */
+#bp-live-root .lv-previewart {background:url("media/lock-day.webp") 60% 12%/125% auto no-repeat;}
+#bp-live-root[data-mode="night"] .lv-previewart {background-image:url("media/lock-night.webp");}

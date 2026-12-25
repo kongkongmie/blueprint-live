@@ -6,16 +6,20 @@ const ENDPOINT = 'https://image.novelai.net/ai/generate-image';
 export const DRAW_TIMEOUT_MS = 120_000;
 const MAX_BYTES = 24 * 1024 * 1024;
 
+// 28 步是 Opus 会员免费的最高一档，两代模型都是。
 export const DRAW_MODELS = Object.freeze([
     { id: 'nai-diffusion-4-5-full', name: 'V4.5 Full', steps: 28, scale: 5, rescale: 0 },
     { id: 'nai-diffusion-4-5-curated', name: 'V4.5 Curated', steps: 28, scale: 5, rescale: 0 },
-    { id: 'nai-diffusion-5-full', name: 'V5 Full', steps: 23, scale: 5, rescale: 0 },
-    { id: 'nai-diffusion-5-curated', name: 'V5 Curated', steps: 23, scale: 5, rescale: 0 },
+    { id: 'nai-diffusion-5-full', name: 'V5 Full', steps: 28, scale: 5, rescale: 0 },
+    { id: 'nai-diffusion-5-curated', name: 'V5 Curated', steps: 28, scale: 5, rescale: 0 },
 ]);
 export const drawModel = id => DRAW_MODELS.find(model => model.id === id) ?? DRAW_MODELS[0];
 
 /** 三种尺寸都不超过一百万像素，Opus 会员的免费额度内。 */
 export const DRAW_SIZES = Object.freeze({ tall: [832, 1216], wide: [1216, 832], square: [1024, 1024] });
+
+export const DRAW_SAMPLERS = Object.freeze({ k_euler_ancestral: 'Euler Ancestral', k_euler: 'Euler', k_dpmpp_2m: 'DPM++ 2M', k_dpmpp_2s_ancestral: 'DPM++ 2S Ancestral', k_dpmpp_2m_sde: 'DPM++ 2M SDE', k_dpmpp_sde: 'DPM++ SDE' });
+export const DRAW_SCHEDULES = Object.freeze({ karras: 'Karras', native: 'Native', exponential: 'Exponential', polyexponential: 'Polyexponential' });
 
 const join = parts => parts.map(part => String(part ?? '').trim().replace(/^[,，\s]+|[,，\s]+$/g, '')).filter(Boolean).join(', ');
 
@@ -23,7 +27,7 @@ const join = parts => parts.map(part => String(part ?? '').trim().replace(/^[,�
 export const composePrompt = (positive, scene) => /\{画面\}/.test(positive)
     ? join(positive.split(/\{画面\}/).flatMap((part, i) => i ? [scene, part] : [part])) : join([positive, scene]);
 
-/** style = { positive, negative, model, scale, rescale }；prompt = { scene, people:[英文], size }。 */
+/** style = { positive, negative, model, scale, rescale, sampler, scheduler, variety }；prompt = { scene, people:[英文], size }。 */
 export function drawPlan({ model, style, prompt, seed }) {
     const chosen = drawModel(style.model || model);
     const v5 = chosen.id.startsWith('nai-diffusion-5');
@@ -31,6 +35,8 @@ export function drawPlan({ model, style, prompt, seed }) {
     return {
         model: chosen.id, width, height, steps: chosen.steps, seed,
         scale: style.scale ?? chosen.scale, rescale: (v5 ? style.rescaleV5 : undefined) ?? style.rescale ?? chosen.rescale,
+        sampler: style.sampler || 'k_euler_ancestral', scheduler: style.scheduler || 'karras',
+        variety: style.variety === true && chosen.id.startsWith('nai-diffusion-4-5'), // V5 没有这一项
         prompt: composePrompt(style.positive, prompt.scene), people: prompt.people ?? [],
         negative: join(['nsfw', style.negative]), // 每张都带
     };
@@ -41,11 +47,11 @@ export function novelaiBody(plan) {
     return {
         action: 'generate', input: plan.prompt, model: plan.model,
         parameters: {
-            params_version: 3, width: plan.width, height: plan.height, scale: plan.scale, sampler: 'k_euler_ancestral', steps: plan.steps,
-            n_samples: 1, seed: plan.seed, noise_schedule: 'karras', negative_prompt: plan.negative, ucPreset: 0, qualityToggle: false,
+            params_version: 3, width: plan.width, height: plan.height, scale: plan.scale, sampler: plan.sampler, steps: plan.steps,
+            n_samples: 1, seed: plan.seed, noise_schedule: plan.scheduler, negative_prompt: plan.negative, ucPreset: 0, qualityToggle: false,
             sm: false, sm_dyn: false, dynamic_thresholding: false, legacy: false, legacy_v3_extend: false, add_original_image: false,
             controlnet_strength: 1, prefer_brownian: true, deliberate_euler_ancestral_bug: false, cfg_rescale: plan.rescale, uncond_scale: 1,
-            skip_cfg_above_sigma: null, use_coords: false,
+            skip_cfg_above_sigma: plan.variety ? Math.sqrt(plan.width * plan.height / 1011712) * 58 : null, use_coords: false,
             characterPrompts: plan.people.map(prompt => ({ prompt, uc: '', center: { x: 0.5, y: 0.5 }, enabled: true })),
             v4_prompt: { caption: { base_caption: plan.prompt, char_captions: captions() }, use_coords: false, use_order: true },
             v4_negative_prompt: { caption: { base_caption: plan.negative, char_captions: captions('') } },
@@ -62,7 +68,7 @@ const REASONS = {
 };
 export function drawFailure(status) {
     const [kind, message] = REASONS[status] ?? (status === 403 ? REASONS[401] : ['server', `NovelAI 暂时画不了（${status}）`]);
-    return Object.assign(new LiveError(kind, message), { status });
+    return Object.assign(new LiveError(kind, message), { status, busy: status === 429 });
 }
 
 const kindOf = bytes => bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg'
@@ -90,7 +96,7 @@ export async function drawDirect(plan, { key, fetchImpl, signal }) {
 /** 酒馆代发只收平铺的几个字段，人物那几段并进主提示词。 */
 export const relayBody = plan => ({
     prompt: join([plan.prompt, ...plan.people]), negative_prompt: plan.negative, model: plan.model, width: plan.width, height: plan.height,
-    scale: plan.scale, steps: plan.steps, sampler: 'k_euler_ancestral', scheduler: 'karras', seed: plan.seed,
+    scale: plan.scale, steps: plan.steps, sampler: plan.sampler, scheduler: plan.scheduler, seed: plan.seed, ...(plan.variety && { variety_boost: true }),
 });
 export async function drawRelay(plan, { relay, signal }) {
     const text = await relay(relayBody(plan), signal);
