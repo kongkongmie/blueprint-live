@@ -1,6 +1,6 @@
 // 手机聊天节奏器（cadence）的依赖装配：怎么拼请求（读正文 / 钟 / 天气 / 纪念日）、怎么落气泡与约定候选。
 // 请求构建严格按联系人所属正文（homeChat）取世界模式与楼层，跨卡时绝不拿当前聊天的楼层冒充对方。
-import { memoryWork, putNote, recentQuery } from '../memory/notebook.js';
+import { memoryWork, notesOn, putNote, recentQuery } from '../memory/notebook.js';
 import { recallNotes, saveEmbeddings } from '../memory/notebook-vector.js';
 import { createCadence } from '../transport/cadence.js';
 import { matchQuote } from '../memory/message-format.js';
@@ -71,7 +71,7 @@ export function createCadenceModule(ctx) {
                             saveEmbeddings(thread, turn.embeddingUpdates, getSettings().notebook);
                             turn.embeddingUpdates = null;
                         }
-                        if (thread.autoNotes && turn.promptMeta?.blocks.some(b => b.id === 'notebook_rules' && !b.empty)) {
+                        if (notesOn(thread) && turn.promptMeta?.blocks.some(b => b.id === 'notebook_rules' && !b.empty)) {
                             const source = turn.userMsgIds.at(-1) || 'story';
                             for (const note of turn.reply?.notes ?? []) putNote(thread, note, source, clock.now());
                         }

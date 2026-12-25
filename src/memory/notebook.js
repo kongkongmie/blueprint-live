@@ -3,6 +3,9 @@ import { makeId } from '../storage/basics.js';
 import { keywordScores } from './notebook-ranking.js';
 export { RECALL_LIMIT, noteLines, rankNotes, wholeBook } from './notebook-ranking.js';
 
+/** 自动记事：没动过开关就算开，只有自己关掉（存成 false）才停。 */
+export const notesOn = thread => thread?.autoNotes !== false;
+
 export const categories = ['喜好', '忌讳', '经历', '家人朋友', '工作学习', '约定与承诺', '身体与作息', '情绪雷点', '其它'];
 const clean = value => String(value ?? '').trim();
 const canon = value => clean(value).normalize('NFKC').toLowerCase().replace(/\s+|[。.!！]+$/gu, '');

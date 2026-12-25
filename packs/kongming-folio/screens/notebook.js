@@ -51,7 +51,7 @@ export function openNotebook(ctx, id, tab, back) {
         page('TA 的小本本', `<div class="lv-journal-tools">${btn('auto', book.auto ? '自动记事 · 开' : '自动记事 · 关', 'lv-paperbtn')}${btn('diagnostic', whole ? '怎么带、作废记录' : '检索诊断', 'lv-paperbtn')}${btn('add', '＋ 添加', 'lv-primary')}</div>`
             + (whole ? `<p class="lv-note">每次回信整本都带上${book.notes.length ? `，现在 ${book.notes.length} 条` : ''}。</p>` : `<div class="lv-journal-recall"><b>这一轮想起了</b>${recalled.map(n => `<p>${esc(n.text)}</p>`).join('') || '<p>还没有相关记忆</p>'}</div>`)
             + `<div class="lv-journal-tabs">${filters.map(cat => btn('filter:' + cat, esc(cat || '全部'), cat === category ? 'lv-choice lv-selected' : 'lv-choice')).join('')}</div>`
-            + (notes.map(row).join('') || '<p class="lv-note">这里还空着。开启自动记事，或手动写下第一条。</p>')
+            + (notes.map(row).join('') || `<p class="lv-note">${book.auto ? '这里还空着。聊到以后用得着的事，TA 会自己记下，你也可以先写一条。' : '这里还空着。自动记事关着，可以打开，或手动写下第一条。'}</p>`)
             + `<div class="lv-sheetactions">${btn('journal-back', '返回档案')}</div>`, () => ({
             diagnostic: () => diagnostic(book),
             filter: value => { category = value; paint(); },

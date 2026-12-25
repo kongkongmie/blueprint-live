@@ -1,7 +1,7 @@
 import { isBlankNote, tokenize } from './output-protocol.js';
 // 手机软小结：每满约 40 条新消息或跨日满 10 条时，只把上次游标之后的新消息压成日记体小结，并可顺带抽出剧情相关纪事。
 // 遵循三层可见性裁剪与外部可管理提示词；仅在存在副 API 时运行，绝不偷用主 API。
-import { categories, memoryWork, putNote, setRelation, parseNote } from './notebook.js';
+import { categories, memoryWork, notesOn, putNote, setRelation, parseNote } from './notebook.js';
 import { selectVisibleContext } from '../core/visibility.js';
 import { feedAudience, feedMemories, visiblePosts } from '../social/feed-store.js';
 import { reserveBudget } from '../realtime/budget.js';
@@ -106,8 +106,8 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
     const memories = feedMemories(posts, thread.softSummaries?.at(-1)?.createdAt).map(m => m.text);
     const messagesText = [...delta.map(m => messageLine(m, m.speaker || name, view.user?.displayName || undefined)), ...memories].join('\n');
     const t0 = latest.threads[threadId];
-    const remember = t0.kind !== 'group' && t0.autoNotes && settings.prompts?.layouts?.dm?.some(b => b.id === 'notebook_rules' && b.enabled);
-    const relation = t0.kind !== 'group' && (t0.relationNow || t0.autoNotes) && !t0.relationNow?.locked
+    const remember = t0.kind !== 'group' && notesOn(t0) && settings.prompts?.layouts?.dm?.some(b => b.id === 'notebook_rules' && b.enabled);
+    const relation = t0.kind !== 'group' && (t0.relationNow || notesOn(t0)) && !t0.relationNow?.locked
         && settings.prompts?.layouts?.dm?.some(b => b.id === 'relation_now' && b.enabled);
     const { messages } = buildSummaryRequest(settings, { charName: name, userName: view.user?.displayName, dateText: today, messagesText, group: t0.kind === 'group', relation, current: t0.relationNow?.text, remember });
 
@@ -128,7 +128,7 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
         if (relation && parsed.change && t.relationNow?.text === t0.relationNow?.text) {
             setRelation(t, parsed.change.text, now, parsed.change.reason);
         }
-        if (remember && t.autoNotes) {
+        if (remember && notesOn(t)) {
             const source = delta.findLast(m => m.from === 'me')?.id;
             if (source) for (const note of parsed.notes ?? []) putNote(t, note, source, now);
         }

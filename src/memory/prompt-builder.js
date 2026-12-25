@@ -2,7 +2,7 @@
 // 默认不设 token 上限，设定卡与近聊窗口完整保留；4000 只是轻快参考线，超出时给温和引导。
 // 只有调用方传入正数 budget，或用户在设置里定了 sendBudget 时才按优先级裁剪。数据都先经 selectVisibleContext 裁过可见范围。
 import { matchLocalCardBook } from './card-book.js';
-import { RECALL_LIMIT, categories, knownText, noteLines, personaOf, rankNotes, recentQuery, wholeBook } from './notebook.js';
+import { RECALL_LIMIT, categories, knownText, noteLines, notesOn, personaOf, rankNotes, recentQuery, wholeBook } from './notebook.js';
 import { normalizePhoneHistoryLimit, normalizeStoryHistory } from '../storage/basics.js';
 import { altKeysFor, feedAudience, feedContext, feedSettings } from '../social/feed-store.js';
 import { limitStoryHistory } from './context-reader.js';
@@ -298,7 +298,7 @@ export function buildChatMessages(opts) {
             group_actions: tpl => tpl('floor_group_rich', { stickers: known || '暂无' }),
             share_rules: tpl => tpl('chat_share_rules', { searchLine: allowSearch && feedCandidates.length ? feedBlock(feedCandidates, settings) : '' }),
             inner_voice_rules: tpl => contact.perspective === true && tpl('chat_inner_voice_rules'),
-            notebook_rules: tpl => thread?.autoNotes && tpl('notebook_rules', { categories: categories.join('、') }),
+            notebook_rules: tpl => notesOn(thread) && tpl('notebook_rules', { categories: categories.join('、') }),
             feed_rules: tpl => due && feedTaskBlock(tpl, { ...settings, feed: limitsFeed }, 'chat_feed_rules', { altOwner: canAlt ? contact.name : '', floor: opts.floorPhone }),
             mail_rules: tpl => opts.canMail && tpl('mail_chat_rules'),
             voice: () => {

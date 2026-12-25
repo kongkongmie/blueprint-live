@@ -1,7 +1,7 @@
 import { agreementNotes } from '../core/floor-agreements.js';
 import { feedNotes } from '../core/floor-feed.js';
 import { describeMessagePlain } from './message-format.js';
-import { putNote } from './notebook.js';
+import { notesOn, putNote } from './notebook.js';
 import { richSentence, settlementNotes } from './rich-sentence.js';
 
 // 约定类原话：取消、改期、说定。
@@ -100,11 +100,11 @@ export function floorChronicle(replay, index, userName) {
 }
 
 export function floorMemory(replay, ids) {
-    const thread = { notebook: [], relationNow: {}, knowsUser: {}, autoNotes: false };
+    const thread = { notebook: [], relationNow: {}, knowsUser: {} }; // 这条路径上没动过「自动记事」就不带 autoNotes，沿用联系人原来的
     for (const { memory, threadId, floorIndex, swipeId, replyId } of replay.events) {
         if (!memory || !ids.includes(threadId)) continue;
         const origin = { floorIndex, swipeId: swipeId ?? null, replyId: replyId ?? null };
-        if (memory.notes && thread.autoNotes) {
+        if (memory.notes && notesOn(thread)) {
             for (const note of memory.notes) {
                 try {
                     const item = putNote(thread, note, 'phone', memory.at);

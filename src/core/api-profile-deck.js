@@ -525,7 +525,6 @@ export function createProfileDeckApi(ctx) {
             if (userMemory && thread && c.homeChat?.chatId === contact.homeChat?.chatId && !prompt.skipLlm) {
                 if (!thread.relationNow) setRelation(thread, parsed.relationNow, now);
                 if (!thread.knowsUser && parsed.knowsUser) thread.knowsUser = { text: parsed.knowsUser };
-                if (parsed.relationNow || parsed.knowsUser) thread.autoNotes ??= true;
             }
             c.profileDeck = deck;
             c.loreAuto = false;

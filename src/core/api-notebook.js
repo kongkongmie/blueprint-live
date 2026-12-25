@@ -1,5 +1,5 @@
 import { recallNotes, saveEmbeddings, removeNoteVectors } from '../memory/notebook-vector.js';
-import { decideNote, invalidateNote, RECALL_LIMIT, memoryWork, categories, highlights, knownText, personaOf, putNote, setRelation, wholeBook } from '../memory/notebook.js';
+import { decideNote, invalidateNote, RECALL_LIMIT, memoryWork, categories, highlights, knownText, notesOn, personaOf, putNote, setRelation, wholeBook } from '../memory/notebook.js';
 import { createThread } from '../storage/schema.js';
 
 export function applyNotebookEdit(t, action, input, now, options) {
@@ -72,7 +72,7 @@ export function createNotebookApi(ctx) {
             const notes = (t?.notebook ?? []).filter(n => !n.deleted);
             const deleted = (t?.notebook ?? []).filter(n => n.deleted);
             return structuredClone({ saveId: p.contacts[id]?.homeChat?.chatId, categories: [...new Set([...categories, ...notes.map(n => n.category)])],
-                notes, deleted, trace: t?.recallTrace, recalled: t?.recalled ?? [], auto: !!t?.autoNotes, relation: t?.relationNow ?? {}, known: t?.knowsUser ?? {},
+                notes, deleted, trace: t?.recallTrace, recalled: t?.recalled ?? [], auto: notesOn(t), relation: t?.relationNow ?? {}, known: t?.knowsUser ?? {},
                 summary: knownText(t), highlights: t?.knowsUser?.locked ? t.knowsUser.frozen : highlights(t) });
         },
         async rebuildNotebook(id, saveId) {

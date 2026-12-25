@@ -2,7 +2,7 @@ import brainTemplates from '../../prompts/modules/brain.js';
 import { createContact, createDefaultPhoneState, createThread, makeId } from '../storage/schema.js';
 import { parseReply, stripThinking } from '../memory/line-protocol.js';
 import { messageLine } from '../memory/message-format.js';
-import { categories, knownText, noteLines, rankNotes, recentQuery } from '../memory/notebook.js';
+import { categories, knownText, noteLines, notesOn, rankNotes, recentQuery } from '../memory/notebook.js';
 import { labeled, promptAmount, promptLabel, resolvePrompt } from '../memory/prompts.js';
 import { assembleRequest } from '../memory/request.js';
 import { fillNames } from '../memory/macros.js';
@@ -242,7 +242,7 @@ export function createBrain(ctx) {
                 knownStickers: known ? `已知表情：${known}` : '当前没有可用表情' }),
             brain_wall: tpl => wall?.ready && tpl('brain_wall', { storyUser: storyUser || '用户' }),
             inner_voice_rules: tpl => contact.perspective && tpl('chat_inner_voice_rules'),
-            notebook_rules: tpl => thread.autoNotes && tpl('notebook_rules', { categories: categories.join('、') }),
+            notebook_rules: tpl => notesOn(thread) && tpl('notebook_rules', { categories: categories.join('、') }),
             brain_later: tpl => profile.later && tpl('brain_later', zone),
             input: tpl => signal.length ? [promptLabel(settings, 'signalOpen'), signal.map(line).join('\n'), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n')
                 : turn.poked ? tpl('brain_opener') : '（请继续）',
