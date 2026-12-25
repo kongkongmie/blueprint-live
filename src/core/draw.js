@@ -9,7 +9,10 @@ import { DRAW_MODELS, DRAW_SAMPLERS, DRAW_SCHEDULES, DRAW_SIZES, DRAW_TIMEOUT_MS
 import { ownedByUser } from '../social/feed-alts.js';
 import { prepareChatImage, prepareLifeDrawImage } from './avatar-upload.js';
 import { OWNED_NAME } from './image-cleanup/refs.js';
-import { cleanStyle, drawSettings, exportStyles, importStyles, listStyles, styleOf } from './draw-styles.js';
+import { createDrawLine } from './draw-line.js';
+import { syncMiao } from './draw-miao/sync.js';
+import { cleanQueueUrl } from '../transport/draw-queue/address.js';
+import { MAX_STYLES, cleanStyle, drawSettings, exportStyles, importStyles, listStyles, styleOf } from './draw-styles.js';
 import { LiveError, makeAbortReason } from './errors.js';
 
 const GAP = [2000, 2000];          // 歇 2 到 4 秒
@@ -17,7 +20,7 @@ const FRESH_MS = 10 * 60_000;      // 动态只画刚发出来的
 const BUSY = [15_000, 40_000];     // 同一把 key 正在别处画图时
 const KEEP = 3;                    // 每张照片留最近几版
 const MAX_WAITING = 40;
-const STOP = new Set(['auth', 'payment', 'ratelimit', 'unconfigured', 'network', 'daily']); // 再画下一张也是一样的结果
+const STOP = new Set(['auth', 'payment', 'ratelimit', 'unconfigured', 'network', 'daily', 'queue']); // 再画下一张也是一样的结果
 const reject = message => { throw new LiveError('rejected', message); };
 
 export const drawText = desc => String(desc ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000);
@@ -41,6 +44,8 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
     let queue = [], timer = null, current = null, offs = [];
 
     const config = () => getSettings().draw;
+    const fetchOut = () => ctx.fetchImpl ?? host.fetch ?? host.window.fetch.bind(host.window);
+    const line = createDrawLine({ host, kernel, config, fetchImpl: fetchOut });
     const on = () => kernel.isEnabled() && config().enabled && !!keys;
     const slot = (lifeId, key) => `${lifeId ?? ''}|${key}`;
     const phoneOf = lifeId => store.scoped(lifeId).getPhoneState();
@@ -133,12 +138,23 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
         const style = prompt.people.length ? styleOf(settings, contact?.drawStyle || settings.people, 'plain') : styleOf(settings, settings.scene, 'photo');
         const seed = Math.floor(random() * 4294967295);
         const plan = drawPlan({ model: settings.model, style, prompt, seed });
-        await store.mutateSettings(s => {
+        const count = () => store.mutateSettings(s => {
             const date = today();
             s.draw.used = { date, count: (s.draw.used.date === date ? s.draw.used.count : 0) + 1 };
         });
-        signal.throwIfAborted();
-        const src = await send(plan, route, signal, lifeId);
+        const shoot = ms => send(plan, route, signal, ms);
+        let blob;
+        if (line.on()) {
+            blob = await line.run({ route, signal, timeoutMs: DRAW_TIMEOUT_MS, shoot,
+                onWait: ({ ahead, cooldown }) => mark(job, 'waiting', cooldown ? '大家歇一会儿' : `前面 ${ahead} 张`),
+                ready: async () => { await count(); mark(job, 'drawing'); } });
+        } else {
+            await count();
+            signal.throwIfAborted();
+            blob = await shoot(DRAW_TIMEOUT_MS);
+        }
+        const src = usable(await convert(blob, lifeId));
+        if (!src) throw new LiveError('storage', '画好了，但图片没存上，再试会重新画一张');
         signal.throwIfAborted();
         drafts.delete(slot(lifeId, key));
         await store.scoped(lifeId).mutatePhone((phone, all) => {
@@ -160,18 +176,15 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
         throw new LiveError('unconfigured', '还没填 NovelAI 的 key');
     }
 
-    async function send(plan, route, signal, lifeId) {
+    async function send(plan, route, signal, ms) {
         const controller = new AbortController();
         const stop = () => controller.abort(signal.reason);
         signal.addEventListener('abort', stop, { once: true });
         let late = false;
-        const wait = kernel.timers.setTimeout(() => { late = true; controller.abort(makeAbortReason('TimeoutError', '等太久了')); }, DRAW_TIMEOUT_MS);
+        const wait = kernel.timers.setTimeout(() => { late = true; controller.abort(makeAbortReason('TimeoutError', '等太久了')); }, ms);
         try {
-            const blob = route.relay ? await drawRelay(plan, { relay: (body, stop) => keys.send(body, stop), signal: controller.signal })
-                : await drawDirect(plan, { key: route.key, fetchImpl: ctx.fetchImpl ?? host.fetch ?? host.window.fetch.bind(host.window), signal: controller.signal });
-            const src = usable(await convert(blob, lifeId));
-            if (!src) throw new LiveError('storage', '画好了，但图片没存上，再试会重新画一张');
-            return src;
+            return route.relay ? await drawRelay(plan, { relay: (body, stop) => keys.send(body, stop), signal: controller.signal })
+                : await drawDirect(plan, { key: route.key, fetchImpl: fetchOut(), signal: controller.signal });
         } catch (error) {
             if (late) throw new LiveError('timeout', '等太久了没有回音。可能已经画了、也扣了点，要不要再试你来定');
             throw error;
@@ -253,8 +266,9 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
         models: DRAW_MODELS.map(({ id, name }) => ({ id, name })), samplers: DRAW_SAMPLERS, schedules: DRAW_SCHEDULES, sizes: Object.keys(DRAW_SIZES),
         settings: () => ({ ...structuredClone(config()), styles: structuredClone(styles()), usedToday: used() }),
         update: next => patch(() => {
-            const { enabled, feed, relay, model, daily, scene, people } = next;
-            return Object.fromEntries(Object.entries({ enabled, feed, relay, model, daily, scene, people }).filter(([, value]) => value !== undefined));
+            const { enabled, feed, relay, model, daily, scene, people, cloudQueue, queueUrl } = next;
+            if (queueUrl && !cleanQueueUrl(queueUrl)) reject('排队地址要以 https:// 开头，后面不带参数');
+            return Object.fromEntries(Object.entries({ enabled, feed, relay, model, daily, scene, people, cloudQueue, queueUrl }).filter(([, value]) => value !== undefined));
         }),
         /** 一句描述现在画成什么样了。 */
         of(desc) {
@@ -307,12 +321,17 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
             },
             async forget() { kernel.guard(); await keys.forget(); bus.emit('draw:changed', { settings: true }); },
         },
+        queue: {
+            address: line.address,
+            /** 只看排队服务在不在，不排队也不画。 */
+            async check() { kernel.guard(); await line.check(); },
+        },
         styles: {
             async save(raw) {
-                const style = cleanStyle(raw) ?? reject('画师串不能空着');
+                const style = cleanStyle({ ...raw, miao: config().styles.find(item => item.id === raw?.id)?.miao }) ?? reject('画师串不能空着');
                 await patch(s => {
                     const at = s.styles.findIndex(item => item.id === style.id);
-                    if (at < 0 && s.styles.length >= 60) reject('最多存 60 套画风');
+                    if (at < 0 && s.styles.length >= MAX_STYLES) reject(`最多存 ${MAX_STYLES} 套画风`);
                     return { styles: at < 0 ? [...s.styles, style] : s.styles.with(at, style) };
                 });
                 return style.id;
@@ -321,9 +340,18 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
             export: ids => exportStyles(config().styles.filter(style => !ids || ids.includes(style.id))),
             async import(json) {
                 const { styles: added, bad, moved } = importStyles(json, styles().map(style => style.name));
-                if (config().styles.length + added.length > 60) reject('最多存 60 套画风，先删掉几套');
+                if (config().styles.length + added.length > MAX_STYLES) reject(`最多存 ${MAX_STYLES} 套画风，先删掉几套`);
                 await patch(s => ({ styles: [...s.styles, ...added] }));
                 return { count: added.length, bad, moved };
+            },
+            /** 同一个酒馆里的喵喵文生图存着几套。 */
+            miaoCount: () => host.miao?.profiles().length ?? 0,
+            async syncMiao() {
+                const profiles = host.miao?.profiles() ?? [];
+                if (!profiles.length) reject('这个酒馆里没有喵喵文生图的画师串');
+                let result;
+                await patch(s => { const { styles: next, ...rest } = syncMiao(profiles, s.styles); result = rest; return { styles: next }; });
+                return result;
             },
         },
         /** 联系人的长相和专用画风。 */

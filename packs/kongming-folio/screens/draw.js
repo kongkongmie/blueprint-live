@@ -26,7 +26,7 @@ export function openPhoto(ctx, photo) {
         const failed = now.phase === 'failed' ? `<p class="lv-warning" role="status">${esc(now.message)}</p>` : '';
         const versions = kept?.versions.length > 1 ? `<div class="lv-drawversions" role="group" aria-label="最近几版">${kept.versions.map((src, i) =>
             btn('version:' + i, `<img alt="第 ${i + 1} 版" src="${esc(src)}">`, src === kept.src ? 'lv-selected' : '', `换成第 ${i + 1} 版`)).join('')}</div>` : '';
-        const actions = !now.on ? '' : busy ? '<p class="lv-note" role="status">正在画，画好会自己换上</p>'
+        const actions = !now.on ? '' : busy ? `<p class="lv-note" role="status">${now.message ? `在排队，${esc(now.message)}` : '正在画，画好会自己换上'}</p>`
             : `<div class="lv-drawactions">${btn('again', icon('refresh', 16) + (kept ? '再画一张' : '再试一次'), 'lv-primary')}${kept ? btn('edit', icon('pen', 16) + '改画面', 'lv-paperbtn') : ''}</div>`;
         off?.();
         sheet = ui.sheet(`${now.src ? `<img class="lv-drawbig" alt="${esc(photo.desc)}" src="${esc(now.src)}">` : '<h2>这张没画成</h2>'}${failed}
@@ -136,6 +136,15 @@ function importSheet(ctx, done) {
     });
 }
 
+function syncResult(ctx, { added, updated, kept, bad, moved, full }) {
+    const done = [added && `新加 ${added} 套`, updated && `更新 ${updated} 套`].filter(Boolean).join('，') || '都是最新的';
+    if (!kept.length && !bad.length && !moved.length && !full) return ctx.ui.toast(done);
+    const list = names => esc(names.join('、'));
+    ctx.ui.sheet(`<h2>${done}</h2>${kept.length ? `<p class="lv-note">这几套你在手机里改过，没有动：${list(kept)}。想换成喵喵那边的，先删掉再同步。</p>` : ''}
+        ${bad.length ? `<p class="lv-warning">没有画师串，没收：${list(bad)}</p>` : ''}${moved.length ? `<p class="lv-note">${list(moved)} 用的模型这里没有，改成跟着生图设置走。</p>` : ''}
+        ${full ? `<p class="lv-warning">存满了，还有 ${full} 套没放下。</p>` : ''}${btn('close', '知道了', 'lv-primary')}`, { ariaLabel: '同步结果', wire: sheet => wire(sheet, {}) });
+}
+
 export function drawScreen(el, ctx) {
     const { data, ui } = ctx, { draw } = data;
     let gone = false, key = null;
@@ -168,9 +177,12 @@ export function drawScreen(el, ctx) {
                 + sw('feed', '动态的配图也画', '朋友圈和微博新刷出来的图', s.feed)
                 + `<p class="lv-note">今天画了 ${s.usedToday} 张。</p><label class="lv-field">每日张数上限（留空不限）<input type="number" name="daily" min="1" max="200" value="${s.daily ?? ''}"></label>
                 <p class="lv-note">一张一张画，中间歇两三秒。Opus 会员画这个尺寸不扣点，其他会员每张大约二十点。</p>`
+                + sw('cloudQueue', '和别人轮流画', '几个人合用一把 key，或者喵喵文生图也在画时打开', s.cloudQueue)
+                + (s.cloudQueue ? `<label class="lv-field">排队地址（空着用下面这个）<input name="queueUrl" inputmode="url" autocomplete="off" spellcheck="false" value="${esc(s.queueUrl)}" placeholder="${esc(draw.queue.address())}"></label>
+                <p class="lv-note">和喵喵文生图排同一条队。合用的人都要打开，地址也要一样。排队服务只收到 key 的指纹，收不到 key、画面和图片。</p>${btn('check-queue', '试试连不连得上', 'lv-paperbtn')}` : '')
                 + sub('画师串', btn('new-style', icon('add', 14) + '新建', 'lv-link'))
                 + `<div class="lv-drawstyles">${s.styles.map(style => btn('style:' + style.id, `<span><b>${esc(style.name)}</b><small>${esc(style.builtin ? style.note : style.positive)}</small></span><i>${style.builtin ? '复制来改' : '改'}</i>`)).join('')}</div>
-                <div class="lv-options">${btn('import', '导入', 'lv-paperbtn')}${s.styles.some(style => !style.builtin) ? btn('export', '复制导出内容', 'lv-paperbtn') : ''}</div>` : '')
+                <div class="lv-options">${draw.styles.miaoCount() ? btn('sync-miao', '同步喵喵文生图', 'lv-paperbtn') : ''}${btn('import', '导入', 'lv-paperbtn')}${s.styles.some(style => !style.builtin) ? btn('export', '复制导出内容', 'lv-paperbtn') : ''}</div>` : '')
             + '</div>';
         el.querySelector('.lv-folio').scrollTop = top;
     };
@@ -183,6 +195,15 @@ export function drawScreen(el, ctx) {
         relay: () => set({ relay: !draw.settings().relay }),
         feed: () => set({ feed: !draw.settings().feed }),
         forget: async () => { try { await draw.key.forget(); ui.toast('已忘掉'); } catch (error) { showError(ctx, error); } void load(); },
+        cloudQueue: () => set({ cloudQueue: !draw.settings().cloudQueue }),
+        'check-queue': async () => {
+            try { await withBusy(ctx, '正在找排队服务…', () => draw.queue.check()); ui.toast('连得上，可以排队'); }
+            catch (error) { showError(ctx, error); }
+        },
+        'sync-miao': async () => {
+            try { const got = await draw.styles.syncMiao(); paint(); syncResult(ctx, got); }
+            catch (error) { showError(ctx, error); }
+        },
         'new-style': () => editStyle(ctx, {}, paint),
         style: id => editStyle(ctx, draw.settings().styles.find(style => style.id === id), paint),
         import: () => importSheet(ctx, paint),
@@ -194,6 +215,7 @@ export function drawScreen(el, ctx) {
     }, {
         change: ({ target }) => {
             if (['model', 'scene', 'people'].includes(target.name)) return set({ [target.name]: target.value });
+            if (target.name === 'queueUrl') return set({ queueUrl: target.value.trim() });
             if (target.name === 'daily') return set({ daily: target.value === '' ? null : Number(target.value) });
         },
         submit: async event => {

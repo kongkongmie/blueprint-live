@@ -4,6 +4,7 @@ import { isOlder } from './update-st.js';
 import { npcFace, changeNpc } from '../media/npc.js';
 import { createTavernSave } from './save-st.js';
 import { createTavernDrawKey } from './draw-key.js';
+import { createMiaoReader } from './draw-miao/host-st.js';
 import { createLifeMeetHost } from './host-life-meet.js';
 import { createStoryChat } from './host-st/story-chat.js';
 import { createStoryTurn } from './host-st/story-turn.js';
@@ -29,6 +30,7 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
         capabilities: { floor: true, storyInjection: true, preset: true, connectionProfiles: true, dedicatedMeet: true, localNovel: true },
         window: win,
         drawKey: createTavernDrawKey({ win, headers: () => ctx().getRequestHeaders?.() ?? {} }),
+        miao: createMiaoReader(ctx),
         npcFace: (name, sex, style) => npcFace(ctx(), win, name, sex, style),
         changeNpc: (...args) => changeNpc(ctx(), win, ...args),
         eventTypes: new Proxy({}, { get: (_, k) => ctx().eventTypes?.[k] }),

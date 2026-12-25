@@ -1,6 +1,7 @@
 // 画风：内置两套 + 用户自己的画师串。字怎么写的就怎么发，只有 {画面} 会换成这张图的内容。
 import { DRAW_MODELS, DRAW_SAMPLERS, DRAW_SCHEDULES } from '../transport/adapters/novelai.js';
 import { makeId } from '../storage/basics.js';
+import { cleanQueueUrl } from '../transport/draw-queue/address.js';
 import { isMiao, readMiao } from './draw-import.js';
 
 const REAL_NEGATIVE = 'lowres, artistic error, worst quality, bad quality, jpeg artifacts, very displeasing, logo, too many watermarks, blank page, multiple views, '
@@ -15,7 +16,8 @@ export const BUILTIN_STYLES = Object.freeze([
         negative: 'lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, dithering, halftone, screentone, multiple views, logo, too many watermarks, negative space, blank page' }),
 ]);
 
-const MAX_STYLES = 60, MAX_TEXT = 6000;
+export const MAX_STYLES = 200;
+const MAX_TEXT = 6000;
 const plain = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const number = (value, min, max) => value === '' || value == null || !Number.isFinite(Number(value)) ? undefined : Math.min(max, Math.max(min, Number(value)));
 const text = value => typeof value === 'string' ? value.trim().slice(0, MAX_TEXT) : '';
@@ -30,6 +32,7 @@ export function cleanStyle(raw) {
         ...(scale !== undefined && { scale }), ...(rescale !== undefined && { rescale }),
         ...(Object.hasOwn(DRAW_SAMPLERS, raw.sampler ?? '') && { sampler: raw.sampler }), ...(Object.hasOwn(DRAW_SCHEDULES, raw.scheduler ?? '') && { scheduler: raw.scheduler }),
         ...((raw.variety === true || raw.variety === 'on') && { variety: true }),
+        ...(plain(raw.miao) && ['id', 'from', 'mark'].every(key => typeof raw.miao[key] === 'string') && { miao: { id: raw.miao.id.slice(0, 100), from: raw.miao.from.slice(0, 64), mark: raw.miao.mark.slice(0, 64) } }), // 从喵喵同步来的，见 draw-miao/sync.js
     };
 }
 
@@ -48,6 +51,8 @@ export function drawSettings(raw) {
         enabled: s.enabled === true,
         feed: s.feed !== false,
         relay: s.relay === true, // 有本机 key 也让酒馆代发
+        cloudQueue: s.cloudQueue === true, // 合用 key 的人轮流画，见 draw-line.js
+        queueUrl: cleanQueueUrl(s.queueUrl), // 空着就跟喵喵文生图或默认的走
         model: DRAW_MODELS.some(model => model.id === s.model) ? s.model : DRAW_MODELS[0].id,
         daily: s.dailyLimitMigrated !== true && Number(s.daily) === 20 ? null : (s.daily == null || s.daily === '' ? null : Math.trunc(number(s.daily, 1, 200) ?? 1)),
         dailyLimitMigrated: true,
@@ -62,7 +67,13 @@ export const listStyles = settings => [...BUILTIN_STYLES, ...settings.styles];
 export const styleOf = (settings, id, fallback) => listStyles(settings).find(style => style.id === id) ?? BUILTIN_STYLES.find(style => style.id === fallback);
 
 const KIND = 'blueprint-live-draw-styles';
-export const exportStyles = styles => JSON.stringify({ kind: KIND, version: 1, styles: styles.map(({ id, ...rest }) => rest) }, null, 2);
+export const exportStyles = styles => JSON.stringify({ kind: KIND, version: 1, styles: styles.map(({ id, miao, ...rest }) => rest) }, null, 2);
+/** 重名就加序号。 */
+export function freeName(base, names) {
+    let name = base;
+    for (let n = 2; names.has(name); n++) name = `${base.slice(0, 20)} ${n}`;
+    return name;
+}
 /** 收我们自己导出的，也收喵喵文生图导出的（单个、整包）。→ { styles, bad, moved } */
 export function importStyles(json, taken = []) {
     let doc;
@@ -71,9 +82,8 @@ export function importStyles(json, taken = []) {
     if (!ours && !isMiao(doc)) throw new Error('这不是画风文件，认得的是这里导出的和喵喵文生图导出的');
     const found = ours ? { styles: doc.styles, bad: [], moved: [] } : readMiao(doc);
     const names = new Set(taken);
-    const styles = found.styles.slice(0, MAX_STYLES).map(item => cleanStyle({ ...item, id: undefined })).filter(Boolean).map(style => {
-        let { name } = style;
-        for (let n = 2; names.has(name); n++) name = `${style.name.slice(0, 20)} ${n}`;
+    const styles = found.styles.slice(0, MAX_STYLES).map(item => cleanStyle({ ...item, id: undefined, miao: undefined })).filter(Boolean).map(style => {
+        const name = freeName(style.name, names);
         names.add(name);
         return { ...style, name };
     });

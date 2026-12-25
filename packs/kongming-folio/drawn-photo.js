@@ -10,7 +10,7 @@ export const photoAct = (desc, contactId = '', place = 'chat') => 'photo:' + [pl
 export function drawnPhoto(draw, { desc = '', cls = '', contactId = '', place = 'chat' } = {}) {
     const now = draw?.available && desc ? draw.of(desc) : null, act = photoAct(desc, contactId, place);
     const busy = now && PHASES[now.phase];
-    const tag = busy ? `<span class="lv-drawtag" role="status">${busy}</span>`
+    const tag = busy ? `<span class="lv-drawtag" role="status">${esc(now.message || busy)}</span>`
         : now?.on && now.phase === 'failed' ? btn(act, icon('refresh', 13) + '没画成', 'lv-drawtag', '没画成，看看原因') : '';
     if (now?.src) return `<figure class="lv-drawn ${cls}">${btn(act, `<img loading="lazy" src="${esc(now.src)}" alt="${esc(desc)}">`, 'lv-drawnimg', '看大图')}${tag}${photoNote(desc)}</figure>`;
     const start = now?.on && !tag ? btn(act, icon('pen', 13) + '画出来', 'lv-drawtag', '把这张照片画出来') : tag;

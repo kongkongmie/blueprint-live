@@ -1,5 +1,8 @@
 // NovelAI 的 key 放哪：写进酒馆自己的密钥库；勾了「记住」再在这台设备的浏览器里留一份，方便直接连 NovelAI。
+// 另外留一份 key 的指纹（SHA-256），由酒馆代发又要云端排队时用。
 // 不进扩展设置、备份、日志和诊断。同一台设备换了酒馆账号，各用各的。
+import { keyPrint } from '../transport/draw-queue/index.js';
+
 const DB = 'blueprint-live-device', STORE = 'keys', SECRET = 'api_key_novel';
 
 function openStore(win) {
@@ -48,9 +51,20 @@ export function createTavernDrawKey({ win, headers }) {
             if (!res.ok) throw new Error('酒馆没存上这把 key，请重试');
             memory = key;
             saved = true;
+            const { id = '' } = await res.json().catch(() => null) ?? {};
             const name = await slotName();
+            await access(win, 'readwrite', store => store.put({ id, hash: keyPrint(key) }, 'print:' + name)).catch(() => {}); // 没留成只是排不了队
             await access(win, 'readwrite', store => remember ? store.put(key, name) : store.delete(name))
                 .catch(() => { if (remember) throw new Error('key 已存进酒馆，但这个浏览器不让记住它'); });
+        },
+        /** 酒馆现在用的那把 key 的指纹；在别处换过 key 就认不得了，交回空串。 */
+        async print() {
+            try {
+                const name = await slotName();
+                const kept = await access(win, 'readonly', store => store.get('print:' + name)), res = await post('/api/secrets/read', {});
+                const state = (await res.json())?.[SECRET], active = Array.isArray(state) ? state.find(item => item.active)?.id : '';
+                return kept && kept.id === (active ?? '') ? kept.hash : '';
+            } catch { return ''; }
         },
         /** 只忘掉这台设备上的，酒馆里的留给酒馆管。 */
         async forget() {
