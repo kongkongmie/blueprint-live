@@ -7,6 +7,7 @@ import { feedSettings } from './settings-feed.js';
 import { apiDetour, modelSettings } from './settings-model.js';
 import { moreSettings } from './settings-more.js';
 import { saveSettings } from './settings-save.js';
+import { soundSettings } from './settings-sound.js';
 import { intro, showError, sw, wire } from './shared.js';
 
 const ADVANCED = ['save', 'usage', 'me', 'time', 'chat', 'images', 'stickers', 'trouble'];
@@ -32,7 +33,7 @@ export function settings(el, ctx, route) {
         } catch (e) { showError(ctx, e); }
     }
     const env = { ctx, v, local, el, saveSection, refreshInPlace };
-    const model = modelSettings(env), parts = [model, feedSettings(env), moreSettings(env), saveSettings(env)];
+    const model = modelSettings(env), sound = soundSettings(env), parts = [model, sound, feedSettings(env), moreSettings(env), saveSettings(env)];
     const pages = Object.assign({}, ...parts.map(part => part.pages));
 
     // ———— 第一层
@@ -50,6 +51,7 @@ export function settings(el, ctx, route) {
             <section class="lv-setblock"><h3>回信快慢</h3>${choice('cadence', [['realistic', '像真人', '在忙、睡着时晚点回'], ['instant', '马上回', '什么时候都立刻回']], v.rules.replyCadence)}
                 ${sw('toggle-queue', '攒几句一起发', v.rules.sendMode === 'queue' ? '回车先攒着，点发送才一起发出去' : '现在按回车就发出去', v.rules.sendMode === 'queue')}</section>
             <section class="lv-setblock"><h3>动态</h3>${sw('toggle-feed', 'TA 会发朋友圈和微博', '跟着聊天一起更新', data.getSettings().feed.enabled)}${go('settings/feed', '频率、小号和路人', 'lv-link')}</section>
+            ${sound.row()}
             <section class="lv-setblock"><h3>外观</h3>${go('diy', `<span><b>配色、字体、壁纸</b><small>主屏上长按空白处，可以自己摆图标</small></span>${icon('right', 16)}`, 'lv-setlink')}</section>
             ${data.privacyLock ? `<section class="lv-setblock"><h3>锁屏</h3>${go('settings/lock', `<span><b>锁屏密码</b><small>${data.privacyLock.status().hasPasscode ? '开着 · 点进去可以取消' : '没有设，打开就能用'}</small></span>${icon('right', 16)}`, 'lv-setlink')}</section>` : ''}
             <section class="lv-setblock"><h3>接模型</h3>${lineRow(ctx, 'settings/model')}</section>

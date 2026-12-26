@@ -3,6 +3,7 @@ import { openGallery } from './backgrounds.js';
 import { btn, esc, heading, label } from '../parts.js';
 import { fonts } from '../materials.js';
 import { openOwnFont, ownFontName } from './own-font.js';
+import { playOpening } from '../opening.js';
 import { dock, unreadOf, wire, sw } from './shared.js';
 
 const SIZES = [['s', '小'], ['m', '标准'], ['l', '大'], ['xl', '特大']];
@@ -40,10 +41,11 @@ export function diy(el, ctx) {
         + (p.theme === 'blueprint' ? `<div class="lv-options lv-subopts">${choices('blueprint', [['empty', '空明'], ['tide', '汐光']])}</div>` : '') + '</section>'
         + row('聊天气泡', choices('bubble', [['soft', '柔墨'], ['line', '细线'], ['solid', '实色']]))
         + row('图标', choices('icons', [['tile', '底板图标'], ['line', '线条图标']]))
-        + `<p class="lv-note">主屏默认是星环，壁纸里能换。</p></div>${dock('diy', unreadOf(ctx))}`;
+        + `<p class="lv-note">主屏默认是星环，壁纸里能换。</p>${btn('opening', '再看一次开场', 'lv-paperbtn')}</div>${dock('diy', unreadOf(ctx))}`;
     wire(el, {
         'own-font': () => openOwnFont(ctx),
         gallery: target => openGallery(ctx, target),
+        opening: () => { ctx.ui.navigate('home'); if (!playOpening(ctx, { again: true })) ctx.ui.toast('开场要联网，也要开着动态背景才能放'); },
         motion: () => theme.updateAppearance({ dynamicSky: p.dynamicSky === false }),
         online: () => theme.updateAppearance({ onlineAssets: p.onlineAssets === false }),
         text: id => theme.updateAppearance({ text: id }),

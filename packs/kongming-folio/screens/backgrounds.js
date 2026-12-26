@@ -4,6 +4,7 @@ import { btn, esc, icon } from '../parts.js';
 import { wire } from './shared.js';
 import { keepOrbit } from '../orbit.js';
 import { keepSky } from '../sky-motion.js';
+import { playOpening } from '../opening.js';
 import { SKIES, skyShelf, stockSkies } from './meet-sky.js';
 
 // 版式包自己画的主屏底子。没挑过壁纸就是星环。
@@ -29,6 +30,7 @@ export function homeBackdrop(ctx) {
     return drawn(bg.source) ? `<div class="lv-homescene" data-scene="${bg.source.slice(5)}" aria-hidden="true"></div>` : layer(bg, false);
 }
 export function mountHome(el, ctx) {
+    playOpening(ctx);
     const slot = el.querySelector?.('.lv-homescene[data-scene=orbit],.lv-backdrop[data-sky]');
     const root = slot?.closest?.('#bp-live-root');
     if (!root) return;

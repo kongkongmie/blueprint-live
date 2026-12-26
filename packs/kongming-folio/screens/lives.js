@@ -7,6 +7,7 @@ import { callMeInput, clearDraftIdentity, draftIdentity, openIdentity, saveCallM
 import { lineRow, testLine } from './line-check.js';
 import { openBrain, showError, wire } from './shared.js';
 import { createOrbit, orbitTokens } from '../orbit.js';
+import { playOpening } from '../opening.js';
 
 const CARD_LIMIT = 60;
 const fail = (ctx, error) => ctx.ui.toast(lifeErrorText(error));
@@ -68,6 +69,7 @@ export function start(el, ctx, route) {
             <section>${head('选择你的起点', 'Start a life')}${ways.map(way).join('')}</section>
             <section class="lv-start-me">${head('我的身份', 'Profile')}${data.brain ? `<label class="lv-start-name"><span><b>怎么称呼你</b><small>你本人，不是故事里的角色</small></span>${callMeInput(data.brain.get().callMe)}</label>` : ''}${btn('identity', `${portrait('me', '', who.avatar || '')}<span><b>${esc(who.name || '还没有名字')}</b><small>这段人生里的我，点开可改</small></span>${icon('right', 17)}`, 'lv-life-me', '我的身份')}</section></div>`;
         if (orbit) el.querySelector('.lv-startscene').append(orbit); // 改身份会重画页面，画布接着用，不重翻
+        playOpening(ctx);
     };
     const me = () => draftIdentity(data) ?? data.tavernIdentity();
     const create = async card => {

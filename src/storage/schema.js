@@ -5,6 +5,7 @@ import { emptyFeed, feedSettings } from '../social/feed-store.js';
 import { drawSettings } from '../core/draw-styles.js';
 import { normalizePrivacyLock } from '../core/privacy-lock.js';
 import { modelImageSettings } from '../media/model-image.js';
+import { chimeSettings } from '../ui/chime/tones.js';
 import { visionSettings } from '../transport/adapters/vision.js';
 import { STORY_HISTORY_DEFAULTS, makeId, normalizePhoneHistoryLimit, normalizeStoryHistory } from './basics.js';
 
@@ -84,6 +85,8 @@ export function createDefaultSettings() {
             statusPresets: ['上班', '摸鱼', '加班中', '失眠', '委屈', '出门在外', '放假'],
         },
         appearance: { activePackId: 'kongming-folio', themePack: null },
+        chime: chimeSettings(),
+        opening: { seen: false, tried: false }, // 开场动画：放过没有、头一回是不是没等到
         feed: feedSettings(),
         draw: drawSettings(),
         privacyLock: normalizePrivacyLock(),
@@ -205,6 +208,8 @@ export function normalizeSettings(raw) {
     if (s.api.requestTimeoutMs != null) {
         s.api.requestTimeoutMs = Math.min(600_000, Math.max(15_000, Math.trunc(Number(s.api.requestTimeoutMs) || 300_000)));
     }
+    s.chime = chimeSettings(s.chime);
+    s.opening = { seen: s.opening?.seen === true, tried: s.opening?.tried === true };
     s.feed = feedSettings(s.feed);
     s.draw = drawSettings(raw?.draw);
     s.privacyLock = normalizePrivacyLock(s.privacyLock);

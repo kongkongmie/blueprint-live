@@ -7,7 +7,7 @@ export function parsePath(path) {
     return { id: main, contact: main === 'chat' || main === 'meet' ? (next ?? '') : '' };
 }
 
-export function createRouting({ api, privacy, registry, live, hostWin, story, state }, { appearance, overlay, notices, getDisplay }) {
+export function createRouting({ api, privacy, registry, live, hostWin, story, state, chime }, { appearance, overlay, notices, getDisplay }) {
     const { applyTheme, savePrefs, homeLayout, saveHomeLayout } = appearance;
     const { closeSheet, sheetOpen, sheet } = overlay;
     const { toast, busy, phoneOpened } = notices;
@@ -93,7 +93,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
                 onLeave: fn => { pageCleanups.push(fn); }, onRefresh: fn => { refreshHandler = fn; }, refresh: render,
                 get route() { return state.route; }, apps: () => registry.listApps(), widgets: () => registry.listWidgets(), homeLayout: { get: homeLayout, save: saveHomeLayout },
                 storyNow: api.getStoryNow, clockState: () => api.getClockState?.() ?? null,
-                displaySettings: getDisplay().displaySettings, life: lifeUi(), download,
+                displaySettings: getDisplay().displaySettings, chime: chime.ui, life: lifeUi(), download,
                 brainPreview() {
                     const last = live.store.scoped('brain').getPhoneState()?.threads.brain?.hotMessages.findLast(m => !m.displayHidden);
                     return last && { kind: last.kind, text: last.text, createdAt: last.createdAt };

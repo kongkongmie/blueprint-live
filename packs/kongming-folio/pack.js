@@ -9,6 +9,7 @@ import { DEFAULT_LAYOUT, layoutCodec } from './home-pages.js';
 import { screens } from './screens.js';
 import { btn } from './parts.js';
 import { wire } from './screens/shared.js';
+import { attachOpening, detachOpening, playOpening } from './opening.js';
 
 const opening = new WeakSet();
 const guided = new WeakSet();
@@ -111,13 +112,14 @@ function openFloorInfo({ data, ui }) {
 function renderShell(el) {
     el.innerHTML = `<div class="lv-handset"><section class="lv-device" aria-label="蓝图 Live 虚拟手机"><div class="lv-screen"><div class="lv-status"><span><button type="button" class="lv-btn lv-statusback" data-act="collapse" aria-label="收起手机，回到正文">${icon('back', 14)}收起</button><b class="lv-clock"></b></span><div class="lv-sensor"></div><span class="lv-window-controls"><button type="button" class="lv-floortag" hidden></button><button type="button" class="lv-btn lv-statuslock" data-act="lock" aria-label="锁屏" title="锁屏" hidden>${icon('lock', 14)}</button><i class="lv-signal">${icon('signal', 13)}</i> ${icon('battery', 19)}</span></div><div class="lv-page"></div><div class="lv-overlay"></div><div class="lv-toast" role="status"></div><div class="lv-chin"><i></i></div></div></section></div>`
         + `<button type="button" class="lv-btn lv-capsule" data-act="expand" aria-label="打开手机"></button>`;
+    attachOpening(el);
     const q = s => el.querySelector(s);
     return { statusEl: q('.lv-status'), windowControlsEl: q('.lv-window-controls'), pageEl: q('.lv-page'), overlayEl: q('.lv-overlay'), toastEl: q('.lv-toast'), capsuleEl: q('.lv-capsule') };
 }
 
 export const kongmingFolio = {
     id: 'kongming-folio', name: '空明手札', version: '1.0.0', apiVersion: 1, author: 'KKM', description: '蓝晒封面、银杏、纸页风格的小手机。',
-    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'link-card.css', 'feed-follow.css', 'chat-header.css'],
+    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'link-card.css', 'feed-follow.css', 'chat-header.css', 'opening.css'],
     capabilities: {
         palettes: ['fern', 'plum'].map(id => ({ id, name: id === 'fern' ? '月台青' : '梅子灰', kind: 'builtin', day: seedsFor(id, 'day'), night: seedsFor(id, 'night') })),
         bubbles: [{ id: 'soft', name: '柔墨' }, { id: 'line', name: '细线' }, { id: 'solid', name: '实色' }],
@@ -126,9 +128,9 @@ export const kongmingFolio = {
         homeEditMode: 'grid',
     },
     defaults: { theme: 'blueprint', blueprint: 'empty', bubble: 'soft', font: 'A', icons: 'tile', layout: DEFAULT_LAYOUT },
-    deriveTokens, renderShell, applyAppearance, onOpen: ensureFirstContact,
+    deriveTokens, renderShell, applyAppearance, onOpen(ctx) { playOpening(ctx, { opened: true }); return ensureFirstContact(ctx); },
     openPrompts: (el, ctx, options) => openWorkshop(el, ctx, '', options),
-    unmountShell(el) { releaseMaterials(el); el.replaceChildren(); },
+    unmountShell(el) { detachOpening(); releaseMaterials(el); el.replaceChildren(); },
     renderStatus(el, ctx) {
         const lockButton = el.querySelector('.lv-statuslock');
         if (lockButton) lockButton.hidden = !ctx.canLock;

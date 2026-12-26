@@ -11,6 +11,7 @@ import { createCapsule } from './shell/capsule.js';
 import { createInputEvents } from './shell/input-events.js';
 import { createLockEvents } from './shell/lock-events.js';
 import { createDisplay } from './shell/display.js';
+import { createChime } from './chime/index.js';
 
 export { SHELL_OPS } from './shell/input-events.js';
 export { parsePath } from './shell/routing.js';
@@ -39,7 +40,9 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
     };
     const $ = sel => state.root?.querySelector(sel);
     const isMounted = () => !!state.root;
-    const ctx = { $, api, privacy, registry, live, hostDoc, hostWin, baseUrl, query, story, state };
+    const chime = createChime({ api, store: live.store, win: hostWin,
+        route: () => ({ open: !!state.root && state.root.dataset.collapsed !== 'yes' && state.route.id === 'chat', contact: state.route.contact }) });
+    const ctx = { $, chime, api, privacy, registry, live, hostDoc, hostWin, baseUrl, query, story, state };
     const getDisplay = () => display;
     const appearance = createAppearance(ctx, () => routing.render());
     const overlay = createOverlay(ctx);
@@ -128,6 +131,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
         observer.observe(state.doc.documentElement, { attributes: true, attributeFilter: ['data-bp-mode'] });
         const sc = api.scope();
         offEvents = [() => sc.dispose()];
+        chime.start();
         const progress = new Map();
         sc.on('memory:busy', ({ id, kind }) => {
             const labels = { rebuild: '正在重建本档索引…', remove: '正在移除记忆索引…', clean: '正在整理初识印象…', summary: '正在整理小结与记忆…', recall: '正在翻找小本本…' };
@@ -180,6 +184,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
     }
     function unmount() {
         if (!state.root) return;
+        chime.stop();
         pip.close();
         cancelHold();
         closeCapsuleMenu();
