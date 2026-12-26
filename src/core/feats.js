@@ -146,7 +146,7 @@ function countPast(settings, zoneOf) {
 
 export function createFeats(ctx) {
     const { store, kernel, bus, clock, host, getSettings, offsetMinutes, logger = console } = ctx;
-    const zoneOf = at => resolveZoneParts(at, { timezone: getSettings().location?.timezone, offsetMinutes });
+    const zoneOf = at => resolveZoneParts(at, { offsetMinutes });
     const today = () => zoneOf(clock.now()).dateStr;
     const recording = () => kernel.isEnabled() && !host.storage?.readOnly;
     let queue = [];          // 还没写进账本的几笔：feats => void

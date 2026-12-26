@@ -12,7 +12,7 @@ export function createLifeWriter(ctx, { purpose, changed }) {
     const { store, kernel, clock, subApi, me, getSettings, budgetTokens, logger = console } = ctx;
     const running = new Map(); // `${lifeId}:${contactId}:${kind}` → AbortController
     const keyOf = (lifeId, contactId, kind) => `${lifeId}:${contactId}:${kind}`;
-    const offset = () => resolveZoneParts(clock.now(), { timezone: getSettings().location?.timezone || 'Asia/Shanghai', offsetMinutes: ctx.offsetMinutes }).offsetMinutes;
+    const offset = () => resolveZoneParts(clock.now(), { offsetMinutes: ctx.offsetMinutes }).offsetMinutes;
     const inLife = id => id != null && id !== 'brain';
     const phoneNow = () => inLife(store.getLifeId()) ? store.getPhoneState() : null;
 
@@ -48,7 +48,7 @@ export function createLifeWriter(ctx, { purpose, changed }) {
                 const { messages } = buildStageMessages({
                     ...rest, input: signal(userLabel), settings, chatState, contactId, userLabel, now: at, offsetMinutes: ctx.offsetMinutes, budget: budgetTokens, tavernPersona: who.tavernPersona,
                     clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now: at,
-                        timezone: settings.location?.timezone || 'Asia/Shanghai', offsetMinutes: ctx.offsetMinutes }),
+                        offsetMinutes: ctx.offsetMinutes }),
                 });
                 const result = await subApi.request({ messages, signal: controller.signal, purpose, priority: 'interactive', manual: false });
                 controller.signal.throwIfAborted();

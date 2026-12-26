@@ -41,7 +41,7 @@ export function createHeart(ctx, jobs, today, random) {
         const attached = story && view.worldMode === 'story_attached';
         return buildStageMessages({ mode: 'heart', settings, chatState: view, contactId, now, offsetMinutes, budget: budgetTokens,
             userLabel: who.name || '用户', tavernPersona: who.tavernPersona, story, whenText: attached ? story.time : '',
-            clockInfo: attached ? null : resolvePhoneClock({ worldMode: view.worldMode, calendarAnchor: view.calendarAnchor, now, timezone: settings.location?.timezone || 'Asia/Shanghai', offsetMinutes }),
+            clockInfo: attached ? null : resolvePhoneClock({ worldMode: view.worldMode, calendarAnchor: view.calendarAnchor, now, offsetMinutes }),
             mail: { past: past.map(item => '- ' + item.text.replace(/\n/g, ' ')) } }).messages;
     }
     return {

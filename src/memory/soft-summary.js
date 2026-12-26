@@ -27,7 +27,7 @@ export function getUnsummarizedMessages(thread) {
     return lastAt > 0 ? msgs.filter(m => (m.createdAt ?? 0) > lastAt) : msgs;
 }
 
-export function shouldSummarizeThread(thread, { threshold = 40, todayStr = '', offsetMinutes, timezone = 'Asia/Shanghai', force = false } = {}) {
+export function shouldSummarizeThread(thread, { threshold = 40, todayStr = '', offsetMinutes, force = false } = {}) {
     const delta = getUnsummarizedMessages(thread);
     if (!delta.length) return false;
     if (force) return delta.length >= 4;
@@ -36,7 +36,7 @@ export function shouldSummarizeThread(thread, { threshold = 40, todayStr = '', o
         const lastDate = thread?.softSummaryCursor?.lastSummaryDate;
         if (lastDate && lastDate !== todayStr) return true;
         if (!lastDate && Number.isFinite(delta[0]?.createdAt)) {
-            const firstDate = resolveZoneParts(delta[0].createdAt, { timezone, offsetMinutes }).dateStr;
+            const firstDate = resolveZoneParts(delta[0].createdAt, { offsetMinutes }).dateStr;
             if (firstDate && firstDate !== todayStr) return true;
         }
     }
@@ -75,9 +75,8 @@ export async function summarizeThread({ threadId, store, getState, subApi, kerne
 
 async function summarizeLocked({ threadId, store, getState, subApi, kernel, clock, getSettings, bus, dateStr, offsetMinutes, force, consumeBudget }) {
     const settings = getSettings();
-    const tz = settings.location?.timezone || 'Asia/Shanghai';
     const now = clock.now();
-    const today = dateStr || resolveZoneParts(now, { timezone: tz, offsetMinutes }).dateStr;
+    const today = dateStr || resolveZoneParts(now, { offsetMinutes }).dateStr;
     const view = getState();
     const vis = selectVisibleContext(view, { kind: 'dm', contactId: threadId });
     const contact = vis.contacts[threadId];
@@ -87,7 +86,7 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
     const switched = () => store.getPhoneState().contacts[threadId]?.homeChat?.chatId !== contact.homeChat?.chatId
         || store.getPhoneState().threads[threadId]?.branchId !== thread.branchId; // 小结途中换了聊天分支
     const threshold = settings.rules?.softSummaryEvery ?? 40;
-    if (!shouldSummarizeThread(thread, { threshold, todayStr: today, offsetMinutes, timezone: tz, force })) {
+    if (!shouldSummarizeThread(thread, { threshold, todayStr: today, offsetMinutes, force })) {
         return { summarized: false, reason: 'not_due' };
     }
 

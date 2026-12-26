@@ -15,7 +15,7 @@ export const purposeTitle = purpose => USAGE_GROUPS[GROUP[purpose] ?? 'chat'];
 const number = value => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
 
 export function createUsage({ store, clock, offsetMinutes, logger = console }) {
-    const dayOf = at => resolveZoneParts(at, { timezone: store.getSettings().location?.timezone || 'Asia/Shanghai', offsetMinutes }).dateStr;
+    const dayOf = at => resolveZoneParts(at, { offsetMinutes }).dateStr;
     const rowsOf = day => Object.entries(day ?? {}).filter(([key, row]) => USAGE_GROUPS[key] && Array.isArray(row));
 
     function sum(days) {

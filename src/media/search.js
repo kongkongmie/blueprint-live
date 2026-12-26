@@ -84,7 +84,7 @@ export function searchAllowed({ settings, contact }) {
 }
 
 export function createSearchService({ host, kernel, store, getSettings, clock, offsetMinutes, random = Math.random }) {
-    const today = () => resolveZoneParts(clock.now(), { timezone: getSettings().location?.timezone || 'Asia/Shanghai', offsetMinutes }).dateStr;
+    const today = () => resolveZoneParts(clock.now(), { offsetMinutes }).dateStr;
     const limit = () => Math.min(50, Math.max(0, Math.trunc(Number(getSettings().share?.dailySearchLimit ?? 10)) || 0));
     const gateOpen = () => { const s = getSettings().share ?? {}; return !!s.realSearch && s.consent === true; };
 

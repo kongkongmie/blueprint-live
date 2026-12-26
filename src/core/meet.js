@@ -137,7 +137,6 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
                     anchor,
                     lastMeetAt: s.lastMeet?.at ?? null,
                     now,
-                    timezone: settings.location?.timezone,
                     offsetMinutes,
                     weatherSummary: wxSummary,
                 });

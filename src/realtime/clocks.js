@@ -1,14 +1,14 @@
 // 三只钟与故事日历锚点：现实钟（发消息时机）、故事钟（正文时间）、手机展示（同世用故事日历日期 + 现实星期/时刻，防 2023 卡跳 2026）。
 // 另含自定义纪念日倒数与同世见面时间锚构建。
-import { DEFAULT_OFFSET_MIN, relativeTime } from '../memory/relative-time.js';
+import { relativeTime } from '../memory/relative-time.js';
 import { DAY_MS, addDaysToDateStr, diffDateStrDays, pad2, parseDateStr } from './date-str.js';
+import { deviceOffset } from './device-zone.js';
 import { festivalsOn } from './festivals.js';
 
 export const HOUR_MS = 3_600_000;
 export { DAY_MS, addDaysToDateStr, diffDateStrDays };
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-const EN_WEEKDAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
 export function periodOfHour(hour) {
     if (hour <= 4) return '深夜';
@@ -20,59 +20,23 @@ export function periodOfHour(hour) {
     return '晚上';
 }
 
-export function resolveZoneParts(nowMs, { timezone = 'Asia/Shanghai', offsetMinutes } = {}) {
+/** 现实时刻拆成年月日时分。不传 offsetMinutes 就按设备自己的时区。 */
+export function resolveZoneParts(nowMs, { offsetMinutes } = {}) {
     if (!Number.isFinite(nowMs)) throw new TypeError('无效时间戳');
-    if (Number.isFinite(offsetMinutes)) {
-        const d = new Date(nowMs + offsetMinutes * 60_000);
-        const year = d.getUTCFullYear();
-        const month = d.getUTCMonth() + 1;
-        const day = d.getUTCDate();
-        const hour = d.getUTCHours();
-        const minute = d.getUTCMinutes();
-        const w = d.getUTCDay();
-        return {
-            year, month, day, hour, minute,
-            dateStr: `${year}-${pad2(month)}-${pad2(day)}`,
-            clock: `${pad2(hour)}:${pad2(minute)}`,
-            weekday: WEEKDAYS[w],
-            dayIndex: Math.floor(Date.UTC(year, month - 1, day) / DAY_MS),
-            offsetMinutes,
-            period: periodOfHour(hour),
-        };
-    }
-
-    let fmt;
-    try {
-        fmt = new Intl.DateTimeFormat('en-CA', {
-            timeZone: timezone || 'Asia/Shanghai',
-            year: 'numeric', month: '2-digit', day: '2-digit',
-            hour: '2-digit', minute: '2-digit', weekday: 'short', hour12: false,
-        });
-    } catch {
-        fmt = new Intl.DateTimeFormat('en-CA', {
-            timeZone: 'Asia/Shanghai',
-            year: 'numeric', month: '2-digit', day: '2-digit',
-            hour: '2-digit', minute: '2-digit', weekday: 'short', hour12: false,
-        });
-    }
-    const map = {};
-    for (const p of fmt.formatToParts(nowMs)) map[p.type] = p.value;
-    const year = Number(map.year);
-    const month = Number(map.month);
-    const day = Number(map.day);
-    const rawHour = Number(map.hour);
-    const hour = rawHour === 24 ? 0 : rawHour;
-    const minute = Number(map.minute);
-    const localUtc = Date.UTC(year, month - 1, day, hour, minute);
-    const computedOffset = Math.round((localUtc - Math.floor(nowMs / 60_000) * 60_000) / 60_000);
-    const w = EN_WEEKDAYS[map.weekday] ?? new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    const offset = Number.isFinite(offsetMinutes) ? offsetMinutes : deviceOffset(nowMs);
+    const d = new Date(nowMs + offset * 60_000);
+    const year = d.getUTCFullYear();
+    const month = d.getUTCMonth() + 1;
+    const day = d.getUTCDate();
+    const hour = d.getUTCHours();
+    const minute = d.getUTCMinutes();
     return {
         year, month, day, hour, minute,
         dateStr: `${year}-${pad2(month)}-${pad2(day)}`,
         clock: `${pad2(hour)}:${pad2(minute)}`,
-        weekday: WEEKDAYS[w],
+        weekday: WEEKDAYS[d.getUTCDay()],
         dayIndex: Math.floor(Date.UTC(year, month - 1, day) / DAY_MS),
-        offsetMinutes: computedOffset,
+        offsetMinutes: offset,
         period: periodOfHour(hour),
     };
 }
@@ -85,19 +49,19 @@ export function extractStoryDate(text) {
     return `${y}-${pad2(mo)}-${pad2(d)}`;
 }
 
-export function ensureCalendarAnchor(existing, { storyTime, now, timezone = 'Asia/Shanghai', offsetMinutes } = {}) {
+export function ensureCalendarAnchor(existing, { storyTime, now, offsetMinutes } = {}) {
     if (existing?.realDate && existing?.storyDate && parseDateStr(existing.realDate) != null && parseDateStr(existing.storyDate) != null) {
         return { realDate: existing.realDate, storyDate: existing.storyDate };
     }
     const storyDate = extractStoryDate(storyTime);
     if (!storyDate) return null;
-    const realDate = resolveZoneParts(now, { timezone, offsetMinutes }).dateStr;
+    const realDate = resolveZoneParts(now, { offsetMinutes }).dateStr;
     return { realDate, storyDate };
 }
 
-export function computeStoryDate(anchor, now, { timezone = 'Asia/Shanghai', offsetMinutes } = {}) {
+export function computeStoryDate(anchor, now, { offsetMinutes } = {}) {
     if (!anchor?.realDate || !anchor?.storyDate) return null;
-    const realNow = resolveZoneParts(now, { timezone, offsetMinutes }).dateStr;
+    const realNow = resolveZoneParts(now, { offsetMinutes }).dateStr;
     return addDaysToDateStr(anchor.storyDate, diffDateStrDays(realNow, anchor.realDate));
 }
 
@@ -137,17 +101,17 @@ export function upcomingAnniversaries(list = [], refDateStr, windowDays = 7) {
 }
 
 /** 结合 dateStr + "HH:mm" 与偏移计算毫秒时间戳，供日程引擎排程使用。 */
-export function parseClockOnDate(hhmm, dateStr, offsetMinutes = DEFAULT_OFFSET_MIN) {
+export function parseClockOnDate(hhmm, dateStr, offsetMinutes) {
     const tm = /(\d{1,2})[:：](\d{2})/.exec(String(hhmm ?? ''));
     const baseUtc = parseDateStr(dateStr);
     if (!tm || baseUtc == null) return null;
     const h = Number(tm[1]), mi = Number(tm[2]);
     if (h > 23 || mi > 59) return null;
-    return baseUtc + (h * 60 + mi - offsetMinutes) * 60_000;
+    return baseUtc + (h * 60 + mi - (offsetMinutes ?? deviceOffset(baseUtc))) * 60_000;
 }
 
-export function resolvePhoneClock({ worldMode = 'story_attached', calendarAnchor = null, storyTime = '', now = Date.now(), timezone = 'Asia/Shanghai', offsetMinutes } = {}) {
-    const z = resolveZoneParts(now, { timezone, offsetMinutes });
+export function resolvePhoneClock({ worldMode = 'story_attached', calendarAnchor = null, storyTime = '', now = Date.now(), offsetMinutes } = {}) {
+    const z = resolveZoneParts(now, { offsetMinutes });
     if (worldMode === 'story_attached') {
         const sm = /(\d{1,2})[:：](\d{2})/.exec(String(storyTime ?? ''));
         let storyHour = sm ? Number(sm[1]) : 0;
@@ -173,7 +137,7 @@ export function resolvePhoneClock({ worldMode = 'story_attached', calendarAnchor
     let dateStr = z.dateStr;
     let isStoryCalendar = false;
     if (worldMode === 'co_world') {
-        const mapped = computeStoryDate(calendarAnchor, now, { timezone, offsetMinutes: z.offsetMinutes }) ?? extractStoryDate(storyTime);
+        const mapped = computeStoryDate(calendarAnchor, now, { offsetMinutes: z.offsetMinutes }) ?? extractStoryDate(storyTime);
         if (mapped) { dateStr = mapped; isStoryCalendar = true; }
     }
     const [, mo, d] = dateStr.split('-').map(Number);
@@ -192,9 +156,9 @@ export function resolvePhoneClock({ worldMode = 'story_attached', calendarAnchor
     };
 }
 
-export function buildMeetTimeAnchorLine({ worldMode, anchor, lastMeetAt = null, now = Date.now(), timezone = 'Asia/Shanghai', offsetMinutes, weatherSummary = '' } = {}) {
+export function buildMeetTimeAnchorLine({ worldMode, anchor, lastMeetAt = null, now = Date.now(), offsetMinutes, weatherSummary = '' } = {}) {
     if (worldMode !== 'co_world' || anchor !== 'real_now') return '';
-    const z = resolveZoneParts(now, { timezone, offsetMinutes });
+    const z = resolveZoneParts(now, { offsetMinutes });
     const parts = [];
     if (Number.isFinite(lastMeetAt) && lastMeetAt > 0 && lastMeetAt < now) {
         const span = relativeTime(lastMeetAt, now, { offsetMinutes: z.offsetMinutes });

@@ -50,7 +50,7 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
     const slot = (lifeId, key) => `${lifeId ?? ''}|${key}`;
     const phoneOf = lifeId => store.scoped(lifeId).getPhoneState();
     const record = (lifeId, key) => phoneOf(lifeId)?.drawings?.[key];
-    const today = () => resolveZoneParts(clock.now(), { timezone: getSettings().location?.timezone || 'Asia/Shanghai', offsetMinutes: ctx.offsetMinutes }).dateStr;
+    const today = () => resolveZoneParts(clock.now(), { offsetMinutes: ctx.offsetMinutes }).dateStr;
     const used = () => config().used.date === today() ? config().used.count : 0;
     const usable = src => chatImageSrc(src, true);
 

@@ -27,7 +27,7 @@ const personas = Object.entries(brainTemplates.templates)
     .map(([id, template]) => ({ id, name: template.persona, credit: template.credit }));
 const defaults = { persona: 'brain_persona_yuansheng', later: true, feats: true, archives: false, morning: false, personality: '', voice: '', amount: 'more' };
 function realTime(now, settings, offsetMinutes) {
-    const z = resolvePhoneClock({ worldMode: 'parallel', now, timezone: settings.location?.timezone, offsetMinutes });
+    const z = resolvePhoneClock({ worldMode: 'parallel', now, offsetMinutes });
     return { ...z, date: z.dateStr, offset: z.offsetMinutes };
 }
 

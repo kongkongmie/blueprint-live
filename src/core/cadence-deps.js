@@ -113,8 +113,7 @@ export function createCadenceModule(ctx) {
                 const worldMode = world.worldMode;
                 const anchor = world.calendarAnchor;
                 const now = clock.now();
-                const tz = settings.location?.timezone || 'Asia/Shanghai';
-                const clockInfo = resolvePhoneClock({ worldMode, calendarAnchor: anchor, storyTime: story?.time ?? '', now, timezone: tz, offsetMinutes });
+                const clockInfo = resolvePhoneClock({ worldMode, calendarAnchor: anchor, storyTime: story?.time ?? '', now, offsetMinutes });
                 const wx = (worldMode !== 'parallel' && (settings.location?.city || contact.city))
                     ? await weather.getDualWeather({ contact, world, story, storyOnly: true })
                     : { summary: '' };

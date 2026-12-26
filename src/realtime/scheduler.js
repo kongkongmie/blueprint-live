@@ -78,8 +78,7 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
         if (!Number.isFinite(now)) throw new TypeError('无效时钟');
 
         const settings = getSettings();
-        const tz = settings.location?.timezone || 'Asia/Shanghai';
-        const zone = resolveZoneParts(now, { timezone: tz, offsetMinutes });
+        const zone = resolveZoneParts(now, { offsetMinutes });
         const phone0 = scope.getPhoneState();
         const lastTickAt = phone0.realtime?.lastTickAt || 0;
         if (lastTickAt > 0 && now < lastTickAt) return { ...summary, skipped: 'clock_backwards' };
@@ -117,7 +116,7 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
         const threshold = settings.rules?.softSummaryEvery ?? 40;
         for (const [tid, thread] of Object.entries(latestView.threads ?? {})) {
             if (!latestView.contacts[tid]) continue;
-            if (!shouldSummarizeThread(thread, { threshold, todayStr: zone.dateStr, timezone: tz, offsetMinutes: zone.offsetMinutes })) continue;
+            if (!shouldSummarizeThread(thread, { threshold, todayStr: zone.dateStr, offsetMinutes: zone.offsetMinutes })) continue;
             try {
                 const sr = await summarizeThread({
                     threadId: tid, store: scope, getState: deps.getState, subApi, kernel, clock, getSettings, bus,

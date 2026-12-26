@@ -41,7 +41,7 @@ export function stageRequest({ store, clock, me, getSettings, offsetMinutes, bud
     const { messages } = buildStageMessages({
         settings, chatState, contactId, userLabel, now, offsetMinutes, budget: budgetTokens, tavernPersona: who.tavernPersona,
         clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now,
-            timezone: settings.location?.timezone || 'Asia/Shanghai', offsetMinutes }),
+            offsetMinutes }),
         ...extra,
     });
     return { messages, contact, userLabel };

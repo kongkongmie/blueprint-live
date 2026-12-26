@@ -32,7 +32,6 @@ export function buildBatchRequest(contact, view, worldInfo, zone, settings, { co
         calendarAnchor: worldInfo.calendarAnchor,
         storyTime: story?.time ?? '',
         now,
-        timezone: settings.location?.timezone,
         offsetMinutes: zone.offsetMinutes,
     });
     const name = contact.remark || contact.name;

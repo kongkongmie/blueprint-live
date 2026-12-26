@@ -74,7 +74,6 @@ export function buildPromptPreview(data, contactId, kind, pending = null) {
             calendarAnchor: cw.calendarAnchor,
             storyTime: story?.time ?? '',
             now: world.clock,
-            timezone: settings.location?.timezone || 'Asia/Shanghai',
             offsetMinutes: baseClock?.offsetMinutes,
         });
 

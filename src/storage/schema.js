@@ -62,7 +62,7 @@ export function createDefaultSettings() {
         schemaVersion: 1,
         enabled: false, // 新装默认关：关掉就是零，用户自己打开
         api: { preferBlueprintSubApi: true, connectionProfileId: null, allowMainApiFallback: false, followAntiReview: true, lowReasoning: true, requestTimeoutMs: null, forceConnection: false, modelImages: modelImageSettings(), vision: visionSettings() },
-        location: { city: '', timezone: 'Asia/Shanghai', source: 'unset' },
+        location: { city: '', source: 'unset' },
         rules: {
             onlyAddMetInStory: true,
             replyCadence: 'realistic',

@@ -20,7 +20,7 @@ export function buildSettingsView(data) {
         enabled: s.enabled,
         api: { ...s.api },
         rules: { ...s.rules, promptProfile: { ...(s.rules?.promptProfile ?? {}) } },
-        location: { ...(s.location ?? { city: '', timezone: 'Asia/Shanghai', source: 'unset' }) },
+        location: { ...(s.location ?? { city: '', source: 'unset' }) },
         realtime: { ...(s.realtime ?? {}) },
         prompts: {
             allowUserEdit: !!s.prompts?.allowUserEdit,

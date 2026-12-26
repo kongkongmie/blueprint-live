@@ -11,7 +11,8 @@ import { feedBlock as feedTaskBlock, labeled, promptAmount, promptLabel, renderT
 import { messageLine } from './message-format.js';
 import { STAY_KINDS } from './stay-format.js';
 import { groupRecent } from './group-recent.js';
-import { DEFAULT_OFFSET_MIN, clockText, timeLabel } from './relative-time.js';
+import { clockText, timeLabel } from './relative-time.js';
+import { deviceOffset } from '../realtime/device-zone.js';
 import { resolveContactProfile } from './card-cleaner.js';
 import { normalizeLayout } from './prompt-layout.js';
 import { assembleRequest, estimateTokens } from './request.js';
@@ -154,7 +155,7 @@ export function buildChatMessages(opts) {
         clockInfo = null, weatherSummary = '', anniversaries = [], poked = false, cadenceMode = '', allowSearch = false, feedCandidates = [],
         userName = '',
     } = opts;
-    const offsetMinutes = opts.offsetMinutes ?? DEFAULT_OFFSET_MIN;
+    const offsetMinutes = opts.offsetMinutes ?? deviceOffset(opts.now ?? Date.now());
     const wanted = opts.budget > 0 ? opts.budget : settings.rules?.sendBudget;
     const hasHardBudget = Number.isFinite(wanted) && wanted > 0;
     const budget = hasHardBudget ? wanted : null;

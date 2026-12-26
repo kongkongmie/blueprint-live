@@ -87,7 +87,7 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
             ...talk,
             tavernPersona: who.tavernPersona,
             clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now: session.at,
-                timezone: settings.location?.timezone || 'Asia/Shanghai', offsetMinutes }),
+                offsetMinutes }),
         });
         return { messages, contact, userLabel };
     }

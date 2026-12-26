@@ -16,10 +16,10 @@ export function weatherRecord(raw) {
     return { text, temp: Number(temp), hi: Number(hi), lo: Number(lo), icon };
 }
 
-export function contactWeatherSpec(contact, { worldMode = 'co_world', calendarAnchor, story, now, timezone, offsetMinutes } = {}) {
+export function contactWeatherSpec(contact, { worldMode = 'co_world', calendarAnchor, story, now, offsetMinutes } = {}) {
     const city = String(contact?.city ?? '').trim();
     if (!city) return null;
-    const phoneClock = resolvePhoneClock({ worldMode, calendarAnchor, storyTime: story?.time, now, timezone, offsetMinutes });
+    const phoneClock = resolvePhoneClock({ worldMode, calendarAnchor, storyTime: story?.time, now, offsetMinutes });
     // 非公历也允许按正文中明确出现的「某历…月…日」缓存。无日期时等正文补齐。
     const writtenDay = /^(.{1,32}?(?:\d{1,2}日|第[\d一二三四五六七八九十]+天))/.exec(String(story?.time ?? '').trim())?.[1];
     const day = phoneClock.storyDate ?? writtenDay ?? '';

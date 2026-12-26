@@ -28,7 +28,7 @@ export function moreSettings(env) {
             time: { title: '时间、地点和纪念日', note: 'TA 过哪种时间，你住在哪', html: () => `<label class="lv-field">时间怎么走<select name="worldMode" data-setting>${modes.some(([key]) => key === v.worldMode) ? '' : `<option value="" selected disabled>${v.worldMode === 'mixed' ? '每个人不一样' : '请选择'}</option>`}${modes.map(([key, [name]]) => `<option value="${key}" ${v.worldMode === key ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
                 <p class="lv-note">${v.worldMode === 'mixed' ? '这里一改，这段人生里的每个人都会跟着变。单独改一位，去 TA 的资料。' : MODES[v.worldMode]?.[1] ?? ''}</p>`
                 + (local || v.life ? '' : go('wizard', '再走一遍开机向导', 'lv-link'))
-                + sub('你在哪') + `<form class="lv-inlineform" data-form="city"><input name="city" maxlength="40" aria-label="所在地城市" value="${esc(v.location.city || '')}" placeholder="写城市名，例如上海、京都"><button class="lv-paperbtn">保存</button></form><div class="lv-options">${btn('locate-ip', '按网络估计城市', 'lv-paperbtn')}</div>`
+                + sub('你在哪') + `<form class="lv-inlineform" data-form="city"><input name="city" maxlength="40" aria-label="所在地城市" value="${esc(v.location.city || '')}" placeholder="写城市名，例如上海、京都"><button class="lv-paperbtn">保存</button></form><div class="lv-options">${btn('locate-ip', '按网络估计城市', 'lv-paperbtn')}</div><p class="lv-note">城市只用来看天气和算远近。现实时间一直跟着这台设备走，开不开代理都不影响。</p>`
                 + sub('纪念日') + annivList + '<form class="lv-inlineform" data-form="anniv"><input name="title" maxlength="40" aria-label="纪念日名称" placeholder="如：初遇纪念"><input name="date" maxlength="12" aria-label="纪念日日期" placeholder="2027-01-01 或 01-01"><button class="lv-paperbtn">添加</button></form>' },
             chat: { title: '聊天与记忆', note: '每次带多少旧消息、写法和提示词', html: () => btn('notebook-settings', 'TA 的小本本怎么带、怎么记', 'lv-paperbtn')
                 + `<label class="lv-field">每次回信带上最近多少条（50–300）<input type="number" name="phoneHistoryLimit" min="50" max="300" step="1" value="${v.rules.phoneHistoryLimit ?? 50}" data-setting></label>
@@ -58,7 +58,7 @@ export function moreSettings(env) {
                 try {
                     const preview = await data.detectUserCityByIp({ confirmed: false });
                     if (preview?.ok) {
-                        await data.setUserLocation({ city: preview.city, timezone: preview.timezone, source: 'ip' });
+                        await data.setUserLocation({ city: preview.city, source: 'ip' });
                         ui.toast(`已定位城市：${preview.city}`);
                         ui.refresh();
                         return;
@@ -70,7 +70,7 @@ export function moreSettings(env) {
                                 const r = await data.detectUserCityByIp({ confirmed: true });
                                 ui.closeSheet();
                                 if (r?.ok) {
-                                    await data.setUserLocation({ city: r.city, timezone: r.timezone, source: 'ip' });
+                                    await data.setUserLocation({ city: r.city, source: 'ip' });
                                     ui.toast(`认出的是 ${r.city}，不对就直接改`);
                                     ui.refresh();
                                 } else {

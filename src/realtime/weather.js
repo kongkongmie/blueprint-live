@@ -1,9 +1,10 @@
 // 天气与城市定位：Open-Meteo 免密钥双城天气（1 小时缓存）+ 浏览器定位 / 显式确认的 IP 粗定位。
-// 隐私铁律：只存城市名、时区与天气摘要；经纬度坐标仅在内存临时请求时使用，绝不落盘、绝不发给模型。
+// 隐私铁律：只存城市名、那座城市的时区与天气摘要；经纬度坐标仅在内存临时请求时使用，绝不落盘、绝不发给模型。
+import { deviceOffset, zoneOffset } from './device-zone.js';
 import { cityKey as normCity, contactWeatherSpec, createStoryWeather, describeWeather, weatherSnapshot } from './story-weather.js';
 
 export const WEATHER_CACHE_TTL_MS = 3_600_000;
-export const IP_LOCATE_NOTICE = '会向定位网站（geojs.io，不行再换 ip.sb、ipwho.is）发送你当前的网络 IP，只换回一个大致城市名，不存经纬度。开着代理时，认出来的是代理所在的城市。';
+export const IP_LOCATE_NOTICE = '会向定位网站（geojs.io，不行再换 ip.sb、ipwho.is）发送你当前的网络 IP，只换回一个大致城市名，不存经纬度。开着代理时认出来的可能是代理那边的城市，请直接写城市名。';
 
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
@@ -63,7 +64,7 @@ export function createWeatherService({ store, kernel, clock, getSettings, fetchI
     const params = ({ userCity = getSettings().location?.city ?? '', contact, contactCity, world, story } = {}) => ({
         userCity: String(userCity).trim(),
         spec: contactWeatherSpec(contact ?? (contactCity ? { city: contactCity } : null), {
-            ...world, story, now: clock.now(), timezone: getSettings().location?.timezone, offsetMinutes,
+            ...world, story, now: clock.now(), offsetMinutes,
         }),
     });
     function getCachedWeather(options) {
@@ -93,7 +94,7 @@ export function createWeatherService({ store, kernel, clock, getSettings, fetchI
             }
             const lat = Number(hit.latitude);
             const lon = Number(hit.longitude);
-            const tz = String(hit.timezone || getSettings().location?.timezone || 'Asia/Shanghai');
+            const tz = String(hit.timezone || 'auto');
 
             if (!kernel.isEnabled() || controller.signal.aborted) return cached;
             const wxRes = await doFetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=${encodeURIComponent(tz)}&forecast_days=2`, { signal: controller.signal });
@@ -157,7 +158,12 @@ export function createWeatherService({ store, kernel, clock, getSettings, fetchI
                 reached = true;
                 if (data?.success === false || !data?.city) continue;
                 const zone = typeof data.timezone === 'string' ? data.timezone : data.timezone?.id;
-                return { ok: true, city: String(data.city).slice(0, 40), timezone: String(zone || 'Asia/Shanghai'), source: 'ip' };
+                const city = String(data.city).slice(0, 40), there = zoneOffset(zone, clock.now());
+                // 网络那头的钟和设备对不上，多半是代理：城市也不能信，换一家问还是一样。
+                if (there != null && there !== (offsetMinutes ?? deviceOffset(clock.now()))) {
+                    return { ok: false, fallback: 'manual', message: `网络显示在 ${city}，和这台设备的时间对不上，多半开着代理。请直接写城市名` };
+                }
+                return { ok: true, city, source: 'ip' };
             } catch { /* 换下一家 */ }
         }
         return { ok: false, fallback: 'manual', message: reached ? '定位网站认不出你在哪座城市，请直接写城市名' : '三个定位网站都连不上，请直接写城市名' };

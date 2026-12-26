@@ -11,7 +11,6 @@ import { collectStoryPlaces } from '../memory/story-places.js';
 
 export function createWorldApi(ctx) {
     const { host, store, kernel, clock, bus, subApi, weather, scheduler, getSettings, getComposedState, storyNow, offsetMinutes } = ctx;
-    const tzOf = () => getSettings().location?.timezone || 'Asia/Shanghai';
 
     const foreignWeatherContext = new Map();
     function weatherContext(contactId) {
@@ -36,7 +35,6 @@ export function createWorldApi(ctx) {
             const lifeId = store.getLifeId();
             const chatId = host.getChatId?.();
             if (lifeId == null && chatId == null) throw new LiveError('rejected', '当前没有打开的聊天');
-            const tz = tzOf();
             const now = ctx.lifeMeet?.frozen(store.getLifeId()) ?? clock.now();
             const storyTime = storyNow().time;
             const out = await store.mutateChat(s => {
@@ -45,7 +43,7 @@ export function createWorldApi(ctx) {
                     if (patch[k] !== undefined) s[k] = structuredClone(patch[k]);
                 }
                 if (s.worldMode === 'co_world' && !s.calendarAnchor) {
-                    s.calendarAnchor = ensureCalendarAnchor(s.calendarAnchor, { storyTime, now, timezone: tz, offsetMinutes });
+                    s.calendarAnchor = ensureCalendarAnchor(s.calendarAnchor, { storyTime, now, offsetMinutes });
                 }
                 if (s.worldMode === 'story_attached' && patch.routineEnabled === undefined) s.routineEnabled = false;
                 return { worldMode: s.worldMode, routineEnabled: s.routineEnabled, calendarAnchor: s.calendarAnchor, modeChosen: s.modeChosen, lastMeetAnchor: s.lastMeetAnchor };
@@ -94,10 +92,10 @@ export function createWorldApi(ctx) {
             bus.emit('world:changed', { userStatus: clean });
             return clean;
         },
-        async setUserLocation({ city, timezone, source = 'manual' } = {}) {
-            const next = { ...getSettings().location };
+        async setUserLocation({ city, source = 'manual' } = {}) {
+            const { city: before = '', source: from = 'unset' } = getSettings().location ?? {};
+            const next = { city: before, source: from };
             if (city !== undefined) next.city = String(city ?? '').trim().slice(0, 40);
-            if (timezone !== undefined) next.timezone = String(timezone || 'Asia/Shanghai').trim();
             if (source) next.source = source;
             await store.patchSettings({ location: next });
             bus.emit('weather:changed', { city: next.city });
@@ -148,7 +146,7 @@ export function createWorldApi(ctx) {
             if (contact) world = resolveContactWorld(contact, v, chatId, store.getPhoneState());
             else if (chatId == null) world = { worldMode: 'co_world', calendarAnchor: null };
             const storyTime = world.worldMode === 'story_attached' ? storyNow().time : '';
-            const info = resolvePhoneClock({ worldMode: world.worldMode, calendarAnchor: world.calendarAnchor ?? null, storyTime, now: ctx.lifeMeet?.frozen(store.getLifeId()) ?? clock.now(), timezone: tzOf(), offsetMinutes });
+            const info = resolvePhoneClock({ worldMode: world.worldMode, calendarAnchor: world.calendarAnchor ?? null, storyTime, now: ctx.lifeMeet?.frozen(store.getLifeId()) ?? clock.now(), offsetMinutes });
             return { ...info, upcomingAnniversaries: upcomingAnniversaries(v.anniversaries, info.dateStr, 7), anniversaries: v.anniversaries };
         },
         async addAnniversary({ title, date } = {}) {
@@ -167,7 +165,7 @@ export function createWorldApi(ctx) {
         },
         tick: now => scheduler.tick(now),
         getBudgetStatus() {
-            const dateStr = resolveZoneParts(clock.now(), { timezone: tzOf(), offsetMinutes }).dateStr;
+            const dateStr = resolveZoneParts(clock.now(), { offsetMinutes }).dateStr;
             return getBudgetStatus({ phone: store.getPhoneState(), settings: getSettings(), dateStr });
         },
         getSchedule: contactId => store.getPhoneState().schedules?.[contactId] ?? null,

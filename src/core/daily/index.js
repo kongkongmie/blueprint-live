@@ -8,7 +8,7 @@ import { createRead } from './read.js';
 export function createDaily(ctx, { random } = {}) {
     const { bus, clock, getSettings, offsetMinutes } = ctx;
     const changed = () => bus.emit('daily:changed', {});
-    const today = () => resolveZoneParts(clock.now(), { timezone: getSettings().location?.timezone, offsetMinutes });
+    const today = () => resolveZoneParts(clock.now(), { offsetMinutes });
     const jobs = createJobs(ctx, changed);
     const parts = { read: createRead(ctx, jobs, today), heart: createHeart(ctx, jobs, today, random) };
 

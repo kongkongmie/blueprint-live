@@ -35,7 +35,7 @@ export function createMorning(ctx) {
     let running = null;    // { date, controller, done }
     let failed = null;     // { date, kind, message }
     let opened = '';       // 这次开着手机时翻过哪天的
-    const zone = (at = clock.now()) => resolveZoneParts(at, { timezone: getSettings().location?.timezone, offsetMinutes });
+    const zone = (at = clock.now()) => resolveZoneParts(at, { offsetMinutes });
     const saved = () => { const value = scope.getPhoneState()?.morning; return plain(value) ? value : {}; };
     const pages = () => (Array.isArray(saved().pages) ? saved().pages : []).filter(page => plain(page) && /^\d{4}-\d{2}-\d{2}$/.test(page.date));
     const find = date => pages().find(page => page.date === date);
@@ -45,8 +45,7 @@ export function createMorning(ctx) {
 
     // —— 页上印好的部分：全是现算的
     function lifeDays(chat, at) {
-        const { timezone } = getSettings().location ?? {};
-        const date = resolvePhoneClock({ worldMode: chat?.worldMode ?? 'parallel', calendarAnchor: chat?.calendarAnchor, now: at, timezone, offsetMinutes }).dateStr;
+        const date = resolvePhoneClock({ worldMode: chat?.worldMode ?? 'parallel', calendarAnchor: chat?.calendarAnchor, now: at, offsetMinutes }).dateStr;
         return { date, weekday: (zone(at).dayIndex + 4) % 7 };
     }
     const dayWord = (n, weekday) => ['今天', '明天', '后天'][n] ?? (n < 6 ? '周' + '日一二三四五六'[(weekday + n) % 7] : `${n} 天后`);
