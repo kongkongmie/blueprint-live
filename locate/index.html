@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>蓝图 Live · 定位</title>
+<style>
+:root { color-scheme: light dark; --paper:#faf7ef; --ink:#233d52; --blue:#285777 }
+@media(prefers-color-scheme:dark) {
+  :root { --paper:#16232e; --ink:#eee9dc; --blue:#a5cce6 }
+}
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.65 system-ui,sans-serif }
+main { width:min(80%,22rem); margin:30vh auto 2rem; border-top:1px solid var(--blue); text-wrap:balance }
+h1 { font:600 1.65rem/1.5 "Songti SC",SimSun,serif; color:var(--blue); margin:1.2rem 0 .4rem }
+p { margin:0 0 1.5rem; overflow-wrap:anywhere }
+button { font:inherit; background:var(--blue); color:var(--paper); padding:.65rem 1.4rem; border:0; border-radius:.4rem }
+</style>
+<main aria-live="polite">
+<h1>蓝图 Live 定位</h1>
+<p>从酒馆的「发送位置」打开这页，就能用手机定位，填写附近地名。</p>
+<button hidden></button>
+</main>
+<script>
+function localOrigin(origin) {
+    const host = new URL(origin).hostname;
+    if (host.startsWith('[')) return /^\[(?:::1\]|f[cd][\da-f]{2}:|fe[89ab][\da-f]:)/i.test(host);
+    const name = host.replace(/\.$/, '');
+    if (/^[\w-]+$/.test(name) || name.endsWith('.local')) return true;
+    if (!/^\d+\.\d+\.\d+\.\d+$/.test(name)) return false;
+    const [a,b] = name.split('.').map(Number);
+    return a === 10 || a === 127 || (a === 192 && b === 168)
+        || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);
+}
+
+if (window === top && window.opener) {
+    const peer = window.opener;
+    const button = document.querySelector('button');
+    function show(title, detail, action, callback) {
+        document.querySelector('h1').textContent = title;
+        document.querySelector('p').textContent = detail;
+        button.hidden = !callback;
+        button.textContent = action || '';
+        button.onclick = callback || null;
+    }
+    function handshake({source, origin, data}) {
+        if (source !== peer || !/^https?:\/\//.test(origin) || data?.type !== 'live-locate'
+            || typeof data.token !== 'string' || !/^[a-f0-9]{32}$/.test(data.token)) return;
+        window.removeEventListener('message', handshake);
+        const send = payload => peer.postMessage({ ...payload, token:data.token }, origin);
+        function locate() {
+            show('正在定位…', '如果浏览器询问位置权限，请选择允许。');
+            function success({coords:{latitude, longitude, accuracy}}) {
+                send({type:'live-position', latitude, longitude, accuracy});
+                show('已发出', '正在等待酒馆接收。');
+            }
+            function fail(code) {
+                const reason = code === 1 ? '请在系统和浏览器里允许使用位置。'
+                    : code === 3 ? '等了太久，试试走到窗边再定位。'
+                    : code === 0 ? '浏览器不支持定位，可以换个浏览器或回酒馆手填。'
+                    : '暂时找不到位置，请检查手机定位是否开启。';
+                show('没能定位', reason, '再试一次', locate);
+                send({type:'live-error'});
+            }
+            function get(high) {
+                if (!navigator.geolocation) return fail(0);
+                try {
+                    navigator.geolocation.getCurrentPosition(success, e =>
+                        high && e.code !== 1 ? get(false) : fail(e.code),
+                        {enableHighAccuracy:high, timeout:high ? 15000 : 8000, maximumAge:high ? 0 : 60000});
+                } catch { fail(1); }
+            }
+            get(true);
+        }
+        window.addEventListener('message', event => {
+            if (event.source !== peer || event.origin !== origin || event.data?.token !== data.token
+                || event.data.type !== 'live-received') return;
+            show('传好了', '回到酒馆后，还可以修改地名。');
+            setTimeout(() => window.close(), 1100);
+        });
+        if (localOrigin(origin)) locate();
+        else show('要把位置传给这个网站吗？', origin, '同意并定位', locate);
+    }
+    show('正在连接酒馆…', '如果没有反应，请关闭此页，回酒馆重试。');
+    window.addEventListener('message', handshake);
+    peer.postMessage({type:'live-ready'}, '*');
+}
+</script>
+</html>
