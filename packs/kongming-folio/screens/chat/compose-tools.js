@@ -113,7 +113,8 @@ export function openStickerPicker(page) {
                         }),
                         'pick-sticker': async sid => {
                             close();
-                            if ((await run(ctx, ctl.act('queueSticker', sid)))?.ok !== false) await flow.sendQueued();
+                            const from = flow.place();
+                            if ((await run(ctx, ctl.act('queueSticker', sid)))?.ok !== false) await flow.sendQueued(from);
                         },
                     }, {
                         input: e => {

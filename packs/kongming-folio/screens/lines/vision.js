@@ -21,6 +21,7 @@ function zhipuSheet(ctx, done) {
         + `<div class="lv-sheetactions">${btn('close', '关上', 'lv-link')}<button class="lv-primary">保存并测试</button></div></form>`, {
         ariaLabel: '配智谱', wire: sheet => wire(sheet, {}, { submit: async event => {
             const form = event.target, out = form.querySelector('[data-zhipu-result]'), button = form.querySelector('.lv-primary');
+            if (button.disabled) return;
             const key = new FormData(form).get('zhipuKey');
             form.reset();
             button.disabled = true;
@@ -52,8 +53,9 @@ function editSheet(ctx, line, done) {
         ariaLabel: line ? '改识图线路' : '加识图线路', wire: (sheet, close) => wire(sheet, {
             remove: async (_, button) => {
                 if (!sure(button)) return;
+                button.disabled = true;
                 try { await data.visionLines.remove(line.id, { confirm: true }); close(); done(); }
-                catch (error) { showError(ctx, error); }
+                catch (error) { button.disabled = false; showError(ctx, error); }
             },
         }, {
             change: ({ target }) => {
@@ -74,12 +76,16 @@ function editSheet(ctx, line, done) {
                 const cleaned = visionSettings(input);
                 if (input.mode === 'profile' && !input.profileId) return ui.toast('请选择酒馆视觉模型连接配置');
                 if (input.mode === 'endpoint' && !(cleaned.url && cleaned.model)) return ui.toast('请填写模型名和 HTTPS 接口地址，本机地址可用 HTTP');
+                const button = event.target.querySelector('.lv-primary');
+                if (button.disabled) return;
+                button.disabled = true;
                 try {
                     await data.visionLines.save({ ...input, clearKey: fd.has('clearKey') }, { id: line?.id ?? '', use: !line });
                     if (fd.has('enableImages')) await data.updateSettings({ api: { modelImages: { enabled: true } } });
                     close();
                     done();
                 } catch (error) { showError(ctx, error); }
+                finally { button.disabled = false; }
             },
         }),
     });

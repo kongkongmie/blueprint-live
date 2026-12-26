@@ -1,3 +1,4 @@
+import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
 import { storyChatKey } from '../core/story-chat-key.js';
 import { isBlankNote, tokenize } from './output-protocol.js';
 // 手机软小结：每满约 40 条新消息或跨日满 10 条时，只把上次游标之后的新消息压成日记体小结，并可顺带抽出剧情相关纪事。
@@ -61,6 +62,7 @@ export function parseSoftSummaryReply(raw) {
     return { ...(notes.length && { notes }), ...(change && { change }), diaryText: diaryLines.join(' ').trim(), chronicleText: chrLines.join(' ').trim() };
 }
 
+const truncatedDays = new WeakMap();
 const inflight = new Set(); // 同一线程同时只跑一次小结（自动 tick 与手动「整理」撞车会重复总结同一段）
 
 export async function summarizeThread({ threadId, store, getState, subApi, kernel, clock, getSettings, bus, dateStr = '', offsetMinutes, force = false, consumeBudget = true, current = () => true } = {}) {
@@ -90,6 +92,11 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
     if (!shouldSummarizeThread(thread, { threshold, todayStr: today, offsetMinutes, force })) {
         return { summarized: false, reason: 'not_due' };
     }
+
+    const key = JSON.stringify([store.getLifeId?.(), threadId, storyChatKey(contact.homeChat), thread.branchId]);
+    let blocked = truncatedDays.get(kernel);
+    if (blocked?.date !== today) truncatedDays.set(kernel, blocked = { date: today, threads: new Set() });
+    if (!force && blocked.threads.has(key)) return { summarized: false, reason: 'truncated_today' };
 
     if (consumeBudget) {
         const b = await reserveBudget({ store, getSettings, subApi, kernel, dateStr: today });
@@ -122,6 +129,10 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
     }
     if (!kernel.isEnabled()) return { summarized: false, reason: 'disabled' };
     if (switched()) return { summarized: false, reason: 'switched' };
+    if (/^(length|max_tokens)$/i.test(readReplyMetadata(res).finishReason ?? '')) {
+        blocked.threads.add(key);
+        return { summarized: false, reason: 'truncated' };
+    }
     const parsed = parseSoftSummaryReply(res.text);
     if (!parsed.diaryText) return { summarized: false, reason: 'empty' };
 

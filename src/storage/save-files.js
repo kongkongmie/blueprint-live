@@ -1,13 +1,6 @@
-// 酒馆版存档：写进用户文件目录（user/files），不进 settings.json。
-// 一份索引（bp-live-save.json）指着若干分块文件：设置、剧情手机、主脑、卡库、每段人生各一块。
-// - 每次只写改过的分块，用新文件名写完再写索引；中途断掉，旧索引指着的旧分块还在。
-// - 索引带戳（stamp）。写之前先对一次：别的设备写过，就取回来逐项并在一起；同一处两边都改过，听线上的，
-//   这边的那份整套留进「自动备份」，不悄悄丢。
-// - 两台设备在同一瞬间写，后写的索引会盖掉先写的。索引里的 line 记着来历：线上那份不是从我这份长出来的，就退回共同的那一步
-//   重新合并；写完过一会儿还会再看一眼。换下来的分块先进 trash，过一阵才删，免得别的设备正指着它。
-// - 每天第一次保存前、换版本后第一次保存前，把旧索引记进 past。
-// - 读不出来（断网、登录过期）就抛错，绝不拿空白存档顶上去。
-// io：get(name) → 文本或 null（确认不存在）；put(name, 文本)；remove(name)。
+// 酒馆存档先写分块再换索引；读不出来就中止，避免空档覆盖。
+// 索引的 line 用来找共同基线；让掉的版本和换下的分块分别进 past 和 trash。
+// io：get(name) 返回文本或 null；put(name, text) 和 remove(name) 写用户文件。
 import { createSaveOwner } from './save-owner.js';
 import { recoverBackup, recoverJournal } from './save-recovery.js';
 import { validSavePart } from './schema.js';
@@ -35,7 +28,8 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
     function assertWritable() {
         if (restoring) throw fail('SAVE_RESTORING', '正在换回备份，请等恢复完成后再试。');
     }
-    let recoveredJournal = null;
+    let recovered = [], ownSlot, held = false;
+    let journalConflicts = [], journalRoots = [];
     const removed = new Set();
     const archiveRefs = new Map();
     const locked = task => io.lock ? io.lock(task) : task();
@@ -111,7 +105,9 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
         const waiting = { ...Object.fromEntries([...old, ...stray].map(file => [file, at])), ...from?.trash };
         const trash = {}, drop = [];
         for (const [file, since] of Object.entries(waiting)) if (!used.has(file)) { if (at - since > TRASH_MS) drop.push(file); else trash[file] = since; }
-        const doc = { kind: KIND, version: FORMAT, id: from?.id ?? random() + random(), stamp, line: [stamp, ...(from?.line ?? [])].slice(0, KEEP_LINE), at, app: version, parts: ordered, past, trash,
+        // 首次落盘前，参加建档的页面可能又留下一个更新的版本。
+        const roots = from ? from.journalRoots ?? [] : [...new Set([...journalRoots, ...(journal?.page ? [journal.page] : [])])];
+        const doc = { ...(roots.length && { journalRoots: roots }), kind: KIND, version: FORMAT, id: from?.id ?? random() + random(), stamp, line: [stamp, ...(from?.line ?? [])].slice(0, KEEP_LINE), at, app: version, parts: ordered, past, trash,
             archiveTrash: archiveTrash(from?.archiveTrash, base, parts, at, removed) };
         if ((await readIndex())?.stamp !== from?.stamp) throw fail('SAVE_MOVED', '存档刚在别处更新过，稍后重试');
         if (!from) firstWrite = { id: doc.id, stamp, parts };
@@ -149,7 +145,7 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
         const common = known.has(index?.stamp) ? base : steps.find(step => known.has(step.stamp))?.parts;
         if (!common) {
             if (!same(mine, base)) lost ??= mine;
-            const keepOff = recoveredJournal && value?.enabled === false;
+            const keepOff = (recovered.length || held) && value?.enabled === false;
             value = joinSave(theirs);
             if (keepOff) value.enabled = false;
             adopt(remote, theirs);
@@ -160,7 +156,7 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
         if (clash.length) lost ??= mine;
         // 我刚写的那版被别人盖掉了：线上索引不认识那几块，记下来随下次保存清掉
         if (index && !known.has(index.stamp)) stray.push(...Object.values(index.parts));
-        const keepOff = recoveredJournal && value?.enabled === false;
+        const keepOff = (recovered.length || held) && value?.enabled === false;
         value = joinSave(parts);
         if (keepOff) value.enabled = false;
         adopt(remote, theirs);
@@ -175,10 +171,9 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
             dirty = false;
             const from = index, past = pastOf(from), parts = splitSave(value);
             try {
-                if (lost) {
-                    // 这边被让掉的那份整套存进备份
+                for (const conflict of [...journalConflicts, ...(lost ? [lost] : [])]) {
                     const files = {};
-                    for (const [key, text] of Object.entries(lost)) {
+                    for (const [key, text] of Object.entries(conflict)) {
                         if (base[key] === text) { files[key] = from.parts[key]; continue; }
                         files[key] = claim(key);
                         await io.put(files[key], text);
@@ -186,9 +181,9 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
                     past.unshift({ at: now(), app: version, clash: true, parts: files });
                     past.length = Math.min(past.length, KEEP_PAST);
                 }
-                const still = from && !lost && !repair && same(parts, base);
+                const still = from && !lost && !journalConflicts.length && !repair && same(parts, base);
                 if (!still) await commit(parts, past, from);
-                lost = null;
+                lost = null; journalConflicts = [];
             } catch (cause) { dirty = true; throw cause; }
         }
     }
@@ -205,8 +200,8 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
         running = (async () => {
             try {
                 await locked(save);
-                if (recoveredJournal && same(journal?.read(), recoveredJournal)) journal.clear();
-                recoveredJournal = null;
+                journal?.clear(ownSlot ? [...recovered, ownSlot] : recovered);
+                recovered = []; ownSlot = undefined; held = false;
                 if (error) onNotice({ type: 'recovered' });
                 error = null; failures = 0;
             } catch (cause) {
@@ -247,18 +242,10 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
             let doc = await readIndex();
             owner.bind(doc);
             const left = journal?.read();
-            if (!doc) {
-                const mine = recoverJournal(left, null, {});
-                if (!mine) return { fresh: true };
-                value = joinSave(mine.parts);
-                recoveredJournal = left;
-                dirty = repair = true;
-                schedule();
-                return { restored: null };
-            }
+            if (!doc && !left?.size) return { fresh: true };
             let used = null;
-            stray.push(...journal?.writing() ?? []); // 上次关页面时写到一半的
-            try {
+            if (doc) stray.push(...journal?.writing() ?? []); // 上次关页面时写到一半的
+            if (doc) try {
                 try { adopt(doc, await readParts(doc.parts)); }
                 catch (cause) {
                     // 正好撞上别的设备在保存：换成新索引再读一次
@@ -278,17 +265,15 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
                 dirty = repair = true;
                 logger.warn?.('[蓝图Live] 最新存档坏了，已用自动备份', cause);
             }
-            value = joinSave(base);
             const mine = recoverJournal(left, doc, base);
-            if (mine) {
-                value = joinSave(mine.parts);
-                lost = mine.lost;
-                if (lost) onNotice({ type: 'clash' });
-                recoveredJournal = left;
-                dirty = repair = true;
-            }
+            if (!mine.parts.main) return { fresh: true };
+            value = joinSave(mine.parts);
+            recovered = mine.keys; journalRoots = mine.roots;
+            journalConflicts = mine.conflicts;
+            if (recovered.length) dirty = repair = true;
+            if (journalConflicts.length) onNotice({ type: 'clash' });
             if (dirty) schedule();
-            return { restored: used ? used.at : null, ...(lost ? { journalClash: true } : {}) };
+            return { restored: used ? used.at : null, ...(journalConflicts.length ? { journalClash: true } : {}) };
         },
         /** 回到前台时看一眼别的设备有没有写过，写过就取回来。 */
         async refresh() {
@@ -305,14 +290,14 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
             const parts = Object.fromEntries(Object.entries(mine).filter(([key, text]) => text !== base[key]));
             const gone = Object.keys(base).filter(key => !(key in mine));
             if (Object.keys(parts).length || gone.length || lost) {
-                recoveredJournal = {
+                held = true;
+                ownSlot = journal.write({
                     id: index?.id ?? null, base: index?.stamp ?? null, parts, gone,
                     before: Object.fromEntries([...Object.keys(parts), ...gone]
                         .filter(key => key in base).map(key => [key, base[key]])),
                     clash: lost,
                     first: firstWrite && { id: firstWrite.id, stamp: firstWrite.stamp },
-                };
-                journal.write(recoveredJournal);
+                }) ?? ownSlot;
                 repair = true;
             }
         },
@@ -380,9 +365,10 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
             const texts = [...Object.values(base), ...await Promise.all([...names].map(name => io.get(name).catch(() => '')))];
             for (const text of texts) for (const [, name] of String(text ?? '').matchAll(/\/user\/files\/(bp-live-[\w.-]+\.(?:json|png|jpg|webp|gif))/g)) names.add(name);
             if ((await readIndex().catch(giveUp))?.stamp !== doc?.stamp) giveUp(fail('SAVE_MOVED', '存档刚在别处更新过，请重试'));
+            const slots = journal?.read();
             if (doc) await io.remove(INDEX_FILE).catch(giveUp);
             dirty = false;
-            journal?.clear(); journal?.writing([]);
+            journal?.clear(slots.keys()); journal?.writing([]);
             index = null; base = {}; steps = []; value = undefined;
             const results = await Promise.allSettled([...names].map(name => io.remove(name)));
             return { files: names.size, left: results.filter(item => item.status === 'rejected').length };

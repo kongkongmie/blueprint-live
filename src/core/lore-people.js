@@ -135,9 +135,10 @@ export function createLorePeople(ctx, rootStore) {
         try { return store.getChatState(host.getChatId?.())?.appData?.storyPeople ?? []; } catch { return []; }
     }
     /** 整理设定后存下主要人物：世界书里写了姓名的用原文，其余用模型归纳的一句。 */
-    async function remember(parsed, { except = [] } = {}) {
+    async function remember(parsed, { except = [], expectedHome = host.getHomeChatRef?.() } = {}) {
         if (!inStory()) return 0;
-        const home = host.getHomeChatRef?.();
+        const home = expectedHome;
+        if (!sameStoryChat(home, host.getHomeChatRef?.())) return 0;
         const lore = (await readPeople()).filter(looksLikePerson);
         const skip = new Set([...except, host.getUserName?.(), '我', '用户'].filter(Boolean));
         const next = new Map();
@@ -150,13 +151,15 @@ export function createLorePeople(ctx, rootStore) {
         }
         const people = [...next.values()].filter(p => !skip.has(p.name) && !p.aliases.some(a => skip.has(a))).slice(0, MAX_PEOPLE);
         if (!people.length || !sameStoryChat(home, host.getHomeChatRef?.())) return 0;
-        await store.mutateChat(s => {
+        const written = await store.mutateChat(s => {
             if (!sameStoryChat(home, host.getHomeChatRef?.())) return;
             const old = s.appData?.storyPeople ?? [];
             const merged = new Map(old.map(p => [p.name, p]));
             for (const p of people) merged.set(p.name, { ...p, ...(merged.get(p.name)?.dismissed && { dismissed: true }) });
             s.appData = { ...s.appData, storyPeople: [...merged.values()].slice(0, MAX_PEOPLE * 2) };
+            return true;
         }, home.chatId);
+        if (!written) return 0;
         bus.emit('contact:changed', { source: 'lore' });
         return people.length;
     }

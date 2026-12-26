@@ -12,7 +12,9 @@ function addSheet(ctx, done) {
         <p class="lv-note">${relay ? 'key 会存进酒馆的密钥库。' : ''}不进备份，也不进日志。</p>
         <div class="lv-sheetactions">${btn('close', '取消', 'lv-link')}<button class="lv-primary">保存</button></div></form>`, {
         ariaLabel: '加一把 key', wire: (sheet, close) => wire(sheet, {}, { submit: async event => {
-            const form = event.target, fd = new FormData(form);
+            const form = event.target, fd = new FormData(form), button = form.querySelector('.lv-primary');
+            if (button.disabled) return;
+            button.disabled = true;
             form.reset();
             try {
                 await withBusy(ctx, '正在保存 key…', () => data.draw.key.save(fd.get('key'), { remember: fd.has('remember'), name: fd.get('name') }));
@@ -20,6 +22,7 @@ function addSheet(ctx, done) {
                 close();
                 done();
             } catch (error) { showError(ctx, error); }
+            finally { button.disabled = false; }
         } }),
     });
 }
@@ -32,12 +35,17 @@ function editSheet(ctx, item, done) {
         ariaLabel: '改 key', wire: (sheet, close) => wire(sheet, {
             remove: async (_, button) => {
                 if (!sure(button, data.draw.relay ? '再点一次，从酒馆里删' : '再点一次就删')) return;
+                button.disabled = true;
                 try { await data.draw.key.remove(item.id, { confirm: true }); close(); done(); }
-                catch (error) { showError(ctx, error); }
+                catch (error) { button.disabled = false; showError(ctx, error); }
             },
         }, { submit: async event => {
+            const button = event.target.querySelector('.lv-primary');
+            if (button.disabled) return;
+            button.disabled = true;
             try { await data.draw.key.rename(item.id, new FormData(event.target).get('name')); close(); done(); }
             catch (error) { showError(ctx, error); }
+            finally { button.disabled = false; }
         } }),
     });
 }

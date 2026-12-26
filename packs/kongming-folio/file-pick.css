@@ -1,0 +1,4 @@
+/* 选文件的入口：input 看不见但 Tab 停得到，回车 / 空格打开选择器；display 要写明，酒馆全局把文件框藏了。用法：<label><input type="file" class="lv-filepick">。 */
+#bp-live-root label:has(> .lv-filepick) {position:relative;}
+#bp-live-root label > input[type="file"].lv-filepick {display:block;position:absolute;left:0;bottom:0;width:1px;height:1px;min-width:0;min-height:0;margin:0;padding:0;border:0;opacity:0;overflow:hidden;pointer-events:none;}
+#bp-live-root label:has(> .lv-filepick:focus-visible) {outline:2px solid var(--lv-gold);outline-offset:2px;}

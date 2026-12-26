@@ -145,7 +145,7 @@ export function lives(el, ctx) {
         const rows = others.map(life => `<div class="lv-life-row">${btn(`switch:${life.lifeId}`, `<b>${esc(life.name)}</b><small>${meta(life)}</small>`, 'lv-life-open')}${manage(life)}${resume(life)}</div>`).join('');
         const brain = data.brain ? brainEntry(ctx) : '';
         el.innerHTML = `${heading({ title: '人生列表', mode: ctx.theme.mode })}<div class="lv-folio lv-scroll lv-life-list">${brain}${data.capabilities?.localTools ? '<div class="lv-life-actions"><button class="lv-btn lv-paperbtn" data-local-book="cards">角色卡库</button><button class="lv-btn lv-paperbtn" data-local-book="backup">整机备份</button></div>' : ''}${hero}${rows}${all.length ? '' : '<div class="lv-life-state"><p>还没有人生</p></div>'}`
-            + `<div class="lv-life-actions">${btn('new', `${icon('plus', 15)} 新的人生`, 'lv-primary')}<label class="lv-btn lv-paperbtn">${data.capabilities?.localTools ? '导入单段人生' : '导入备份'}<input type="file" accept=".json,application/json" data-life-import hidden></label></div></div>`;
+            + `<div class="lv-life-actions">${btn('new', `${icon('plus', 15)} 新的人生`, 'lv-primary')}<label class="lv-btn lv-paperbtn">${data.capabilities?.localTools ? '导入单段人生' : '导入备份'}<input type="file" accept=".json,application/json" data-life-import class="lv-filepick"></label></div></div>`;
     };
 
     const run = async (text, task) => {

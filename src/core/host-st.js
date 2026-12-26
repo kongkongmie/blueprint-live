@@ -35,9 +35,10 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
         npcFace: (name, sex, style, salt) => npcFace(ctx(), win, name, sex, style, salt),
         changeNpc: (name, chat, action, value) => changeNpc(ctx(), win, name, chat, action, value, host.saveCurrentChat),
         eventTypes: new Proxy({}, { get: (_, k) => ctx().eventTypes?.[k] }),
-        on(eventName, fn) {
+        on(eventName, fn, { first = false } = {}) {
             const { eventSource } = ctx();
-            eventSource.on(eventName, fn);
+            if (first && typeof eventSource.makeFirst === 'function') eventSource.makeFirst(eventName, fn);
+            else eventSource.on(eventName, fn);
             return () => eventSource.removeListener(eventName, fn);
         },
         ...createStoryChat(context, cleanStory),

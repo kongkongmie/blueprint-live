@@ -25,14 +25,15 @@ export const same = (x, y) => x === y || JSON.stringify(x) === JSON.stringify(y)
 const listed = v => Array.isArray(v) && v.every(item => plain(item) && typeof item.id === 'string');
 
 /** 逐项三方合并。两边各加各的都留下；同一处两边都改了听线上的，文字和说不清的列表记一笔 clash。 */
-function merge3(b, m, t, note, strict) {
+function merge3(b, m, t, note, strict, path = '') {
     if (same(m, b) || same(m, t)) return t;
     if (same(t, b)) return m;
+    if (path === 'main.visionLines.item' || path === 'main.api.vision') { note(); return t; }
     if (m === undefined || t === undefined) { if (strict) note(); return t ?? m; } // 一边删了、一边还在改：留着
     if (plain(m) && plain(t)) {
         const out = {};
         for (const key of new Set([...Object.keys(t), ...Object.keys(m)])) {
-            const next = merge3(plain(b) ? b[key] : undefined, m[key], t[key], note, strict);
+            const next = merge3(plain(b) ? b[key] : undefined, m[key], t[key], note, strict, path + '.' + key);
             if (next !== undefined) out[key] = next;
         }
         return out;
@@ -41,7 +42,7 @@ function merge3(b, m, t, note, strict) {
         const [before, mine, theirs] = [listed(b) ? b : [], m, t].map(list => new Map(list.map(item => [item.id, item])));
         const out = [];
         for (const id of new Set([...theirs.keys(), ...mine.keys()])) {
-            const next = merge3(before.get(id), mine.get(id), theirs.get(id), note, strict);
+            const next = merge3(before.get(id), mine.get(id), theirs.get(id), note, strict, path + '.item');
             if (next !== undefined) out.push(next);
         }
         return out.every(item => Number.isFinite(item.createdAt)) ? out.sort((x, y) => x.createdAt - y.createdAt) : out;
@@ -51,6 +52,23 @@ function merge3(b, m, t, note, strict) {
 }
 
 /** 三方合并分块：base 是上次同步时的样子。返回 { parts, clash }，clash = 有内容让给了线上的分块。 */
+function mergeMain(b, m, t, note, strict) {
+    const merged = merge3(b, m, t, note, strict, 'main');
+    const vision = value => [value?.api?.vision, value?.visionLineId];
+    const queue = value => [value?.draw?.cloudQueue, value?.draw?.queueUrl];
+    const choose = read => {
+        const [before, local, remote] = [b, m, t].map(read);
+        if (same(remote, before)) return local;
+        if (!same(local, before) && !same(local, remote)) note();
+        return remote;
+    };
+    const [config, id] = choose(vision);
+    if (merged.api) merged.api.vision = config;
+    if (id !== undefined) merged.visionLineId = merged.visionLines?.some(line => line.id === id) ? id : '';
+    if (merged.draw) [merged.draw.cloudQueue, merged.draw.queueUrl] = choose(queue);
+    return merged;
+}
+
 export function mergeSave(base, mine, theirs, { strict = false } = {}) {
     const parts = {}, clash = [];
     for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
@@ -63,7 +81,8 @@ export function mergeSave(base, mine, theirs, { strict = false } = {}) {
         }
         else {
             let hit = false;
-            parts[key] = JSON.stringify(merge3(b === undefined ? undefined : JSON.parse(b), JSON.parse(m), JSON.parse(t), () => { hit = true; }, strict));
+            const merge = key === 'main' ? mergeMain : merge3;
+            parts[key] = JSON.stringify(merge(b === undefined ? undefined : JSON.parse(b), JSON.parse(m), JSON.parse(t), () => { hit = true; }, strict));
             if (hit) clash.push(key);
         }
         if (parts[key] === undefined) delete parts[key];

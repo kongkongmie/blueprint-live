@@ -172,6 +172,10 @@ export function createFloorDrafts(floor, position, { perform }) {
     async function settleDrafts(loc, index, buffers, waiting) {
         const destinations = new Map(loc ? idsAt(loc, index).map(id => [id, draftTargetAt(loc, index, id)]) : []);
         const epoch = state.viewEpoch;
+        const row = loc?.rows[index];
+        const swipeId = row?.swipe_id;
+        const valid = () => epoch === state.viewEpoch && row
+            && host.getChat()?.[index] === row && row.swipe_id === swipeId;
         const batches = new Map();
         function addBatch(target, ids) {
             if (!batches.has(target.key)) batches.set(target.key, { target, ids: new Set() });
@@ -208,6 +212,7 @@ export function createFloorDrafts(floor, position, { perform }) {
                         const key = buffer.target.key;
                         setFloorDrafts(chat, key, applyDraftEdits(chat.floorDrafts?.[key] ?? [], buffer));
                     }
+                    if (!valid()) return;
                     for (const { target, next, ids } of moves) {
                         const drafts = chat.floorDrafts?.[target.key] ?? [];
                         const moved = drafts.filter(draft => ids.has(draft.id));
@@ -226,7 +231,7 @@ export function createFloorDrafts(floor, position, { perform }) {
         for (const buffer of buffers) state.bufferedDrafts.delete(buffer);
         changed();
         for (const item of ready) {
-            if (epoch !== state.viewEpoch) {
+            if (!valid()) {
                 item.resolve({ kept: true });
                 continue;
             }

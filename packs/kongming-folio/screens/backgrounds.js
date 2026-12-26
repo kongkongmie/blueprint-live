@@ -52,7 +52,7 @@ export function openGallery(ctx, kind) {
     const control = (key, label, max) => `<label>${label}<input type="range" name="${key}" min="0" max="${max}"><output></output></label>`;
     const sheet = ui.sheet(`<div class="lv-gallery"><h2>${title}</h2>${contacts}
         <div class="lv-mat"></div><div class="lv-tuning">${control('mask', '遮罩', 95)}${control('blur', '模糊', 18)}</div>
-        <label class="lv-paperbtn lv-gallery-file">${icon('image', 17)} 上传本地图片<input type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif"></label>
+        <label class="lv-paperbtn lv-gallery-file">${icon('image', 17)} 上传本地图片<input type="file" class="lv-filepick" accept="image/png,image/jpeg,image/webp,image/gif"></label>
         ${isHome ? `<div class="lv-collection" data-drawn>${DRAWN.map(([id, name]) => btn('drawn:' + id, `<span data-drawn="${id.slice(5)}"></span>${name}`, 'lv-art-pick')).join('')}</div>` : ''}<h3>图库${isHome ? '<small>　窗景是动态的，后面的照片是静态的</small>' : ''}</h3><div class="lv-collection">正在读取图库…</div>
         <div class="lv-sheetactions">${btn('reset-bg', '恢复默认', 'lv-paperbtn')}${btn('close', '取消')}${btn('apply-bg', '应用', 'lv-primary')}</div></div>`, { ariaLabel: title });
     const q = sel => sheet.querySelector(sel);

@@ -43,6 +43,7 @@ export function openMeetSheet(ctx, ctl, contactId) {
         return '<p class="lv-note">跟着剧情走：沿用正文时间，只把你确认过的几行近况带进去。</p>';
     };
 
+    let shut; // 写作中和失败后会重画，收起时认最新那张
     const paint = (busy = false, error = '') => {
         const sheetEl = ui.sheet(`<div class="lv-meetfields"><div class="lv-meethead"><small>手札　/　${esc(shownName(v.contact))}</small><h1>线下模式${icon('book', 26)}</h1></div>`
             + `<label class="lv-field">这段想写什么（选填）<textarea rows="3" maxlength="300" data-intent placeholder="不填就接着当前剧情写" ${busy ? 'disabled' : ''}>${esc(intent)}</textarea></label>`
@@ -55,6 +56,7 @@ export function openMeetSheet(ctx, ctl, contactId) {
             + `<div class="lv-sheetactions">${btn('close', '返回手机')}<button class="lv-primary" type="button" data-act="meetok" ${busy || !data.isEnabled() ? 'disabled' : ''}>${busy ? '正文写作中…' : error ? '重试写入' : '开始这一段'} ${icon('arrow', 17)}</button></div>`, {
             ariaLabel: '线下模式预览',
             wire: (s, close) => {
+                shut = close;
                 const sync = () => {
                     lines = [...s.querySelectorAll('[data-line]')].map(t => t.value);
                     intent = s.querySelector('[data-intent]')?.value ?? intent;
@@ -73,7 +75,7 @@ export function openMeetSheet(ctx, ctl, contactId) {
                         if (!saved.ok) { paint(false, saved.error.message); return; }
                         paint(true);
                         const r = await ctl.act('confirmMeet');
-                        if (r.ok) { close(); ui.toast(r.value.lines.length ? `已带入 ${r.value.lines.length} 条近况` : '已开始这一段'); ui.navigate(`chat/${contactId}`); }
+                        if (r.ok) { shut(); ui.toast(r.value.lines.length ? `已带入 ${r.value.lines.length} 条近况` : '已开始这一段'); ui.navigate(`chat/${contactId}`); }
                         else paint(false, r.error?.message ?? '没写成');
                     },
                 }, { input: e => { if (e.target.matches('[data-line]')) fitLine(e.target); } });

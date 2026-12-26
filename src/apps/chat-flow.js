@@ -27,14 +27,21 @@ export function createChatFlow({ data, ctl, contactId, input, ui }) {
         }
         input.focus();
     }
-    /** 表情、图片这些放进待发送之后：没选「攒几句」就接着发，输入框里写了一半的话不带走。 */
-    const sendQueued = () => (isBatching(data) ? undefined : send(''));
+    /** 现在在哪段人生 / 哪个聊天哪一楼；放进待发送之前记一下。 */
+    const place = () => {
+        const c = data.context?.get?.();
+        return c ? JSON.stringify([c.type, c.lifeId, c.chatId, c.floorIndex, c.swipeId]) : '';
+    };
+    /** 表情、图片这些放进待发送之后：没选「攒几句」就接着发，输入框里写了一半的话不带走。
+     *  途中换了地方（from 对不上）只留草稿：提交认的是当前会话，会替那边发出去。 */
+    const sendQueued = (from = place()) => (from !== place() || isBatching(data) ? undefined : send(''));
     return {
-        send, sendQueued,
+        send, sendQueued, place,
         /** 给富消息表单用的 data：写好一条就按上面的规矩发。 */
         richData: () => ({ ...data, async queueDraft(...args) {
+            const from = place();
             const draft = await data.queueDraft(...args);
-            queueMicrotask(sendQueued);
+            queueMicrotask(() => sendQueued(from));
             return draft;
         } }),
     };

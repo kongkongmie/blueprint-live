@@ -18,8 +18,8 @@ const FIELDS = {
     words: item => `<label class="lv-field">这一行写<input name="text" maxlength="40" value="${esc(item.text)}"></label>`,
     days: item => `<label class="lv-field">名字<input name="text" maxlength="20" value="${esc(item.text)}" placeholder="不填就跟着最近的纪念日"></label><label class="lv-field">日子<input name="date" value="${esc(item.date)}" placeholder="2027-01-01，每年都有就写 01-01" pattern="(\\d{4}-)?\\d{2}-\\d{2}"></label>`,
     pick: item => `<label class="lv-field">选项，一行一个<textarea name="options" rows="6" class="lv-textarea" placeholder="火锅&#10;面&#10;随便">${esc(item.options.join('\n'))}</textarea></label>`,
-    photo: item => `<label class="lv-paperbtn lv-gallery-file">${icon('image', 17)} ${item.src ? '换一张' : '选一张照片'}<input type="file" name="file" hidden accept="image/png,image/jpeg,image/webp,image/gif"></label><label class="lv-field">照片下写一句<input name="text" maxlength="30" value="${esc(item.text)}" placeholder="可以不写"></label>`,
-    sticker: item => `<label class="lv-paperbtn lv-gallery-file">${icon('image', 17)} ${item.src ? '换一张' : '选一张贴图'}<input type="file" name="file" hidden accept="image/png,image/webp,image/gif,image/jpeg"></label>`,
+    photo: item => `<label class="lv-paperbtn lv-gallery-file">${icon('image', 17)} ${item.src ? '换一张' : '选一张照片'}<input type="file" name="file" class="lv-filepick" accept="image/png,image/jpeg,image/webp,image/gif"></label><label class="lv-field">照片下写一句<input name="text" maxlength="30" value="${esc(item.text)}" placeholder="可以不写"></label>`,
+    sticker: item => `<label class="lv-paperbtn lv-gallery-file">${icon('image', 17)} ${item.src ? '换一张' : '选一张贴图'}<input type="file" name="file" class="lv-filepick" accept="image/png,image/webp,image/gif,image/jpeg"></label>`,
 };
 const PATCH = { pick: form => ({ options: form.options.value.split('\n') }), days: form => ({ text: form.text.value.trim(), date: form.date.value.trim() }) };
 

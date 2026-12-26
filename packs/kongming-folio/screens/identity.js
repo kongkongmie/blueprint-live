@@ -39,7 +39,7 @@ export function openIdentity(ctx, { draft = null, target, onSaved } = {}) {
     const shown = () => avatar || now.defaultAvatar || '';
 
     ui.sheet(`<header class="lv-journal-head"><div><small>${target ? esc(target.label) : editable ? '这段人生里' : '剧情里的手机'}</small><h2>我的身份</h2></div></header>
-        <div class="lv-me-id"><label class="lv-btn lv-me-face" title="更换头像"><span data-face>${face({ avatar: shown() })}</span><small>换头像</small><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="更换头像" hidden></label>
+        <div class="lv-me-id"><label class="lv-btn lv-me-face" title="更换头像"><span data-face>${face({ avatar: shown() })}</span><small>换头像</small><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="更换头像" class="lv-filepick"></label>
         ${editable ? `<label class="lv-field">名字<input name="name" maxlength="40" value="${esc(now.name)}" placeholder="TA 会这样叫你"></label>`
             : `<div class="lv-me-fixed"><b>${esc(now.name || '用户')}</b><small>名字跟随酒馆当前人设</small></div>`}</div>
         ${choices.length ? `<details class="lv-me-choices"><summary>换成现成的身份 <small>${choices.length} 个</small>${icon('down', 14)}</summary><div>${choices.map((who, i) =>

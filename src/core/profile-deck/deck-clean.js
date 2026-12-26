@@ -2,7 +2,7 @@ import { cardMaterial } from '../../memory/card-import.js';
 import { CARD_TOKEN_LIMIT } from '../../memory/card-kind.js';
 import {
     assemblePersonaVerbatim, buildCleanPrompt, derivePersonaText, estimateDeckStats,
-    CLEAN_SECTIONS, MAX_CARDS, normalizeCard, normalizeProfileDeck, parseCleanOutput,
+    CLEAN_SECTIONS, MAX_CARDS, MAX_CONTENT, normalizeCard, normalizeProfileDeck, parseCleanOutput,
 } from '../../memory/card-cleaner.js';
 import { buildPromptPreview } from '../../apps/prompt-preview.js';
 import { applyCleanPlaces, parseCleanPlaces } from '../../memory/story-places.js';
@@ -110,6 +110,9 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
         if (selection) personaMode = options.aiPersona === 'yes' || !imported && !persona.length ? 'cleaned' : 'verbatim';
         const sections = retry?.missing ?? (selection ? Object.keys(CLEAN_SECTIONS).filter(key => key !== 'persona' || personaMode === 'cleaned') : undefined);
         const personaText = assemblePersonaVerbatim(persona, { tidy: personaMode === 'tidy' });
+        if (personaMode !== 'cleaned' && !retry && personaText.length > MAX_CONTENT) {
+            throw new LiveError('rejected', '人设太长，照搬放不下，请改用整理。');
+        }
         const charName = contact.name;
         const settings = getSettings();
         const active = store.getPhoneState().threads[contactId];
@@ -212,7 +215,7 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
             return structuredClone(deck);
         });
         let people = 0;
-        try { if (!retry && store.getLifeId() == null) people = await ctx.lorePeople.remember(parsed.people ?? [], { except: [contact.name, contact.remark, raw?.charName, ...(contact.aliases ?? [])] }); }
+        try { if (!retry && store.getLifeId() == null) people = await ctx.lorePeople.remember(parsed.people ?? [], { expectedHome: home, except: [contact.name, contact.remark, raw?.charName, ...(contact.aliases ?? [])] }); }
         catch (error) { ctx.logger?.warn?.('[蓝图Live] 主要人物没存下', error); }
         bus.emit('profile-deck:changed', { contactId });
         bus.emit('contact:changed', { contactId });

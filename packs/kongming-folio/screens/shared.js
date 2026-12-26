@@ -97,7 +97,7 @@ export function avatarFieldHTML({ title, faceHTML, collapsible = false, inputNam
         + (collapsible ? `<details><summary>${esc(title)} ${icon('down', 14)}</summary>` : '')
         + `<label class="lv-field">${collapsible ? '' : esc(title)}<input aria-label="${esc(title)}" name="${esc(inputName)}" value="${esc(value)}" placeholder="${esc(placeholder)}"></label>`
         + (collapsible ? '</details>' : '')
-        + `<div class="lv-options"><label class="lv-btn lv-paperbtn lv-avatar-file">选择本地图片<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" ${fileAttr} hidden></label>`
+        + `<div class="lv-options"><label class="lv-btn lv-paperbtn lv-avatar-file">选择本地图片<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" ${fileAttr} class="lv-filepick"></label>`
         + `${btn(resetAct, '恢复默认', 'lv-paperbtn')}</div></div></div>`;
 }
 

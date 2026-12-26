@@ -121,7 +121,8 @@ function writePage(el, ctx, contact) {
     const $ = selector => el.querySelector(selector), fields = ['text', 'mood', 'weather'].map(key => [key, $(`[name=${key}]`)]), text = $('textarea');
     for (const [key, field] of fields) field.value = kept?.[key] ?? '';
     const values = () => Object.fromEntries(fields.map(([key, field]) => [key, field.value]));
-    let saved = JSON.stringify(values());
+    // stored：上次存下的；sent：最后一次发去存的，在路上时同一份不再发。
+    let stored = JSON.stringify(values()), sent = stored;
     const busy = () => data.diary.busy(id);
     function paint(error = '') {
         if (gone) return;
@@ -138,9 +139,15 @@ function writePage(el, ctx, contact) {
     const save = async () => {
         win.clearTimeout(timer);
         const now = JSON.stringify(values());
-        if (busy() || now === saved) return;
-        saved = now;
-        try { await data.diary.saveDraft(id, values()); } catch (error) { if (!gone) showError(ctx, error); }
+        if (busy() || now === sent) return;
+        sent = now;
+        try {
+            await data.diary.saveDraft(id, values());
+            stored = now;
+        } catch (error) {
+            if (sent === now) sent = stored;
+            if (!gone) showError(ctx, error);
+        }
     };
     paint(kept?.error);
     ui.onLeave(data.on('diary:changed', event => {
@@ -161,7 +168,11 @@ function writePage(el, ctx, contact) {
                 paint();
                 const { when } = await handing;
                 ui.toast(`交给${name}了，${back(when)}`);
-            } catch (error) { if (gone) showError(ctx, error); else paint(error?.message); }
+            } catch (error) {
+                const draft = data.diary.get(id).draft; // 交的时候可能已经改过草稿
+                stored = sent = JSON.stringify(Object.fromEntries(fields.map(([key]) => [key, draft?.[key] ?? ''])));
+                if (gone) showError(ctx, error); else paint(error?.message);
+            }
         },
     });
 }

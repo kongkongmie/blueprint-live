@@ -14,6 +14,7 @@ export function openCreatePhoneContactSheet(ctx, { onCreated } = {}) {
         }
     };
 
+    let shut; // 切页签会重画，建好后收起最新那张
     const paint = () => {
         const tabs = `<div class="lv-options">${btn('tab:create', '新建好友', tab === 'create' ? 'lv-choice lv-selected' : 'lv-choice')}${btn('tab:import', '导入 JSON', tab === 'import' ? 'lv-choice lv-selected' : 'lv-choice')}</div>`;
         const body = tab === 'create'
@@ -36,7 +37,7 @@ export function openCreatePhoneContactSheet(ctx, { onCreated } = {}) {
 
         ui.sheet(`<h2>新建手机好友</h2>${tabs}${body}`, {
             ariaLabel: '新建手机好友',
-            wire: (s, close) => wire(s, {
+            wire: (s, close) => (shut = close, wire(s, {
                 tab: next => { syncFrom(s); tab = next; paint(); },
                 'toggle-routine': () => { syncFrom(s); form.routineEnabled = !form.routineEnabled; paint(); },
             }, {
@@ -53,7 +54,7 @@ export function openCreatePhoneContactSheet(ctx, { onCreated } = {}) {
                             try { obj = JSON.parse(raw); } catch { showError(ctx, 'JSON 格式有误，请检查括号与引号'); return; }
                             const created = await data.importPhoneContact(obj);
                             ui.toast(`已导入好友 ${shownName(created)}`);
-                            close();
+                            shut();
                             onCreated?.(created);
                             return;
                         }
@@ -68,11 +69,11 @@ export function openCreatePhoneContactSheet(ctx, { onCreated } = {}) {
                             city: elMap.city?.value ?? form.city,
                         });
                         ui.toast(`已新建手机好友 ${shownName(created)}`);
-                        close();
+                        shut();
                         onCreated?.(created);
                     } catch (err) { showError(ctx, err); }
                 },
-            }),
+            })),
         });
     };
     paint();

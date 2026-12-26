@@ -13,7 +13,7 @@ export const SOURCE_TYPES = ['char_desc', 'char_personality', 'char_scenario', '
 export const MAX_CARDS = 80;
 export const CLEAN_SECTIONS = Object.freeze({ persona: '人设', world: '世界观', history: '历史故事', relations: '关系图' });
 export const cleanLoreRole = entry => entry.constant && !entry.disabled ? 'world' : 'ignore';
-const MAX_CONTENT = 60_000;
+export const MAX_CONTENT = 60_000;
 
 export { estimateTokens };
 

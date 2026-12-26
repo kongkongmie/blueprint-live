@@ -6,13 +6,40 @@ export function createFloorLifecycle(floor, position, drafts) {
     const { latestStory, locate } = position;
     const { saveRetainedDrafts, draftChatKey, draftFloorOf, settleDrafts } = drafts;
     const off = [];
+    let completion = null;
+    const landed = (start, index, row) => start.chatKey === draftChatKey(host.getChatId()) && isStoryRow(row)
+        && (index !== start.baseIndex || row !== start.row || row.swipe_id !== start.swipeId || row.mes !== start.mes);
 
     function invalidate() {
+        const ending = completion;
+        completion = null;
         state.viewEpoch++;
         state.largePromptConfirmation = null;
         session.invalidate();
         state.pending?.abort();
+        if (ending && state.gen === ending.generation) onGenerationEnd(true);
         changed();
+    }
+
+    function matchesCompletion(index) {
+        const rows = host.getChat() ?? [];
+        return completion && index === completion.index && latestStory(rows) === index
+            && rows[index] === completion.row && rows[index].swipe_id === completion.swipeId
+            && draftChatKey(host.getChatId()) === completion.generation.chatKey;
+    }
+
+    function onReceived(index) {
+        if (!matchesCompletion(index) || completion.received) return invalidate();
+        completion.received = true;
+        // 流式正文在 RECEIVED 的监听器全部完成后才发 RENDERED。
+        completion.awaitRender = state.gen === completion.generation && !!host.eventTypes.CHARACTER_MESSAGE_RENDERED;
+        changed();
+    }
+
+    function onRendered(index) {
+        if (completion?.awaitRender && index === completion.index) {
+            onGenerationEnd(!matchesCompletion(index));
+        }
     }
 
     function onSwipe(floorIndex) {
@@ -34,6 +61,7 @@ export function createFloorLifecycle(floor, position, drafts) {
     }
     function onGenerationStart(type, _params, dryRun) {
         if (dryRun || type === 'quiet' || type === 'impersonate' || !kernel.isEnabled()) return;
+        if (completion) invalidate();
         if (state.gen) onGenerationEnd();
         state.largePromptConfirmation = null;
         const rows = host.getChat() ?? [];
@@ -50,16 +78,21 @@ export function createFloorLifecycle(floor, position, drafts) {
         const start = state.gen;
         if (!start) return;
         state.gen = null;
+        const ending = completion;
         const rows = host.getChat() ?? [];
         const index = latestStory(rows);
         const row = rows[index];
-        const settled = !stopped && start.chatKey === draftChatKey(host.getChatId()) && isStoryRow(row)
-            && (index !== start.baseIndex || row !== start.row || row.swipe_id !== start.swipeId || row.mes !== start.mes);
+        const settled = !stopped && landed(start, index, row) && (!ending || matchesCompletion(index));
         const waiting = state.deferred.splice(0);
         const loc = settled && locate();
         if (loc && (waiting.length || start.drafts.size)) {
             state.draftFlush = settleDrafts(loc, index, [...start.drafts.values()], waiting);
+            if (ending) {
+                const clear = () => { if (completion === ending) completion = null; };
+                void state.draftFlush.then(clear, clear);
+            }
         } else { // 生成失败或被停止：草稿留在原层
+            completion = null;
             for (const item of waiting) item.resolve({ kept: true });
             saveRetainedDrafts();
         }
@@ -78,7 +111,7 @@ export function createFloorLifecycle(floor, position, drafts) {
         id: 'floor-phone',
         activate() {
             const t = host.eventTypes ?? {};
-            for (const name of ['CHAT_CHANGED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_EDITED', 'MESSAGE_SENT', 'MESSAGE_RECEIVED']) {
+            for (const name of ['CHAT_CHANGED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_EDITED', 'MESSAGE_SENT']) {
                 const type = t[name];
                 // 酒馆在开始生成后才通知用户楼已发出。收到正文楼以外的旧式通知时补一次收尾。
                 const handler = name === 'MESSAGE_SWIPED' ? onSwipe : name === 'CHAT_CHANGED' ? onChat
@@ -88,8 +121,25 @@ export function createFloorLifecycle(floor, position, drafts) {
                     } : invalidate;
                 if (type) off.push(host.on(type, handler));
             }
-            if (t.GENERATION_ENDED) off.push(host.on(t.GENERATION_ENDED, () => onGenerationEnd()));
-            if (t.GENERATION_STOPPED) off.push(host.on(t.GENERATION_STOPPED, () => onGenerationEnd(true)));
+            if (t.MESSAGE_RECEIVED) off.push(host.on(t.MESSAGE_RECEIVED, onReceived, { first: true }));
+            if (t.CHARACTER_MESSAGE_RENDERED) off.push(host.on(t.CHARACTER_MESSAGE_RENDERED, onRendered));
+            if (t.GENERATION_ENDED) off.push(host.on(t.GENERATION_ENDED, () => {
+                const generation = state.gen;
+                if (!generation) return;
+                if (!completion && (state.deferred.length || generation.drafts.size)) {
+                    const rows = host.getChat() ?? [];
+                    const index = latestStory(rows), row = rows[index];
+                    if (landed(generation, index, row)) {
+                        completion = { generation, index, row, swipeId: row.swipe_id, received: false, awaitRender: false };
+                    }
+                }
+                // 首位监听器在 emit 的第一次 await 前运行：先抓住本轮，
+                // 再让同一调用栈发出的 STOPPED 抢先保留草稿。
+                queueMicrotask(() => {
+                    if (state.gen === generation && !completion?.awaitRender) onGenerationEnd();
+                });
+            }, { first: true }));
+            if (t.GENERATION_STOPPED) off.push(host.on(t.GENERATION_STOPPED, () => onGenerationEnd(true), { first: true }));
             saveRetainedDrafts();
             off.push(bus.on('message:typing', p => { if (!p.typing) release(); }));
         },

@@ -1,5 +1,5 @@
 // api 子模块：表情包（列出 / 解析 / 自装 / 导入导出 / 排序 / 按联系人启用）。图片地址一律经内核消毒，版式包不自己拼 URL。
-import { normalizePack } from '../stickers/library.js';
+import { isBuiltinPackId, normalizePack } from '../stickers/library.js';
 import { LiveError } from './errors.js';
 
 export function createStickersApi({ store, bus, getSettings, getComposedState, stickers }) {
@@ -20,8 +20,21 @@ export function createStickersApi({ store, bus, getSettings, getComposedState, s
         async installStickerPack(raw) {
             const pack = wrap(() => normalizePack(raw));
             await store.mutateSettings(s => {
-                s.stickers.userPacks = (s.stickers.userPacks ?? []).filter(p => p.id !== pack.id);
-                s.stickers.userPacks.push(pack);
+                const packs = s.stickers.userPacks ?? [];
+                const source = pack.id;
+                let importedFrom = packs.find(p => p.id === pack.id)?.importedFrom;
+                if (isBuiltinPackId(source)) {
+                    importedFrom = source;
+                    const previous = packs.find(p => p.importedFrom === source && !isBuiltinPackId(p.id));
+                    pack.id = previous?.id ?? source + '-user';
+                    if (!previous) {
+                        for (let n = 2; isBuiltinPackId(pack.id) || packs.some(p => p.id === pack.id); n++) {
+                            pack.id = source + '-user-' + n;
+                        }
+                    }
+                }
+                s.stickers.userPacks = packs.filter(p => p.id !== pack.id);
+                s.stickers.userPacks.push({ ...pack, ...(importedFrom && { importedFrom }) });
                 if (!s.stickers.order.includes(pack.id)) s.stickers.order.unshift(pack.id); // 我的优先
             });
             changed({ packId: pack.id, op: 'installed' });

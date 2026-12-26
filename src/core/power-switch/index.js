@@ -9,10 +9,14 @@ export function createPowerSwitch({ kernel, store, save = null, onEnabled, logge
         return run;
     };
     /** 存档层跟着内核走。关机方向要先把内存里排着的写完；返回的收尾不占队，断网时重新开机不用干等。 */
+    let alignment = 0;
     function align() {
+        const ticket = ++alignment;
         if (!save || kernel.isDisposed() || kernel.isFrozen()) return Promise.resolve();
         if (kernel.isEnabled()) { save.resume?.(); return Promise.resolve(); }
-        return store.flush().then(() => { if (!kernel.isFrozen()) return save.suspend?.(); }).catch(e => logger.warn?.('[蓝图Live] 关机收尾没做完', e));
+        return store.flush().then(() => {
+            if (ticket === alignment && !kernel.isEnabled() && !kernel.isFrozen() && !kernel.isDisposed()) return save.suspend?.();
+        }).catch(e => logger.warn?.('[蓝图Live] 关机收尾没做完', e));
     }
     async function turnOn() {
         await kernel.setEnabled(true);
@@ -22,11 +26,15 @@ export function createPowerSwitch({ kernel, store, save = null, onEnabled, logge
     async function follow() {
         if (kernel.state === 'created' || kernel.isDisposed()) return { sealing: null };
         const on = !!store.getSettings().enabled;
-        if (on !== kernel.isEnabled()) {
-            if (on) { save?.resume?.(); await turnOn(); }
-            else await kernel.setEnabled(false);
-        }
-        return { sealing: align() };
+        let sealing;
+        try {
+            if (on !== kernel.isEnabled()) {
+                ++alignment;
+                if (on) { save?.resume?.(); await turnOn(); }
+                else await kernel.setEnabled(false);
+            }
+        } finally { sealing = align(); }
+        return { sealing };
     }
     return {
         exclusive,
@@ -35,6 +43,7 @@ export function createPowerSwitch({ kernel, store, save = null, onEnabled, logge
         rest: () => (kernel.isEnabled() ? Promise.resolve() : align()),
         async set(on, opts = {}) {
             const { enabled, sealing } = await exclusive(async () => {
+                ++alignment;
                 let sealing;
                 try {
                     if (on) {

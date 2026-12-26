@@ -131,12 +131,19 @@ export function parseReply(raw, { stickers = [], innerVoice = false, speaker } =
             }
             case '分享':
                 if (args && body) share = { args, body, lines: [] };
+                else pushText(body);
                 break;
             case '转发':
-                if (/^F\d{1,2}$/i.test(args)) {
-                    bubbles.push({ kind: 'forward', ref: args.toUpperCase() });
-                    pushText(body);
-                }
+                if (/^F\d{1,2}$/i.test(args)) bubbles.push({ kind: 'forward', ref: args.toUpperCase() });
+                pushText(body);
+                break;
+            case '收款':
+            case '退还':
+            case '领取':
+            case '拍一拍':
+            case '未接来电':
+                if (body) pushText(body);
+                else bubbles.push(parseRich(token));
                 break;
             default: {
                 let rich = null;

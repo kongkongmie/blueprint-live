@@ -56,7 +56,7 @@ function action(line, keywords) {
     if (/^(?:开小号|改名)$/.test(keyword) && !rest.startsWith('@')) return null; // 聊天里照常说的「改名：…」
     const clock = /^(?:日程|消息|补发)$/.test(keyword) && /^\d{1,2}[:：]\d{2}\s*[｜|]/.test(rest);
     if (clock) return { keyword, args: '', body: rest };
-    const forward = keyword === '转发' && /^(F\d{1,2})\s*[:：]?\s*(.*)$/i.exec(rest);
+    const forward = keyword === '转发' && /^(F\d{1,2})(?!\d)\s*[:：]?\s*(.*)$/i.exec(rest);
     if (forward) return { keyword, args: forward[1], body: forward[2] };
     const colon = /^((?:「[^」]*」|[^:：])*?)[:：]\s*(?:\*\*|__|\x60)?\s*(.*)$/.exec(rest);
     if (colon) {

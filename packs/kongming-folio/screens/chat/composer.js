@@ -150,7 +150,10 @@ export function composerHandlers(page, { toggle, toolsEl, input }, clearPost) {
         pat: async () => {
             toggle(false);
             const c = ctl.view().contact;
-            const send = async target => { if ((await run(ctx, ctl.act('queueSticker', { kind: 'poke', ...(target && { target }) })))?.ok !== false) await flow.sendQueued(); };
+            const send = async target => {
+                const from = flow.place();
+                if ((await run(ctx, ctl.act('queueSticker', { kind: 'poke', ...(target && { target }) })))?.ok !== false) await flow.sendQueued(from);
+            };
             if (c.kind !== 'group') return send('');
             const members = c.participantIds.map(member => data.getContact(member)).filter(Boolean);
             ui.sheet('<h2>拍一拍谁？</h2><div class="lv-options">' + members.map((m, i) => btn('pat-member:' + i, esc(shownName(m)), 'lv-paperbtn')).join('') + '</div>' + btn('close', '取消', 'lv-link'), {

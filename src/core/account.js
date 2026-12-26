@@ -68,7 +68,9 @@ export function createAccount({ store, kernel, bus, crypto, check = opens }) {
     };
     async function ensure() {
         if (!VALID_ID.test(store.getSettings().account?.id ?? '')) {
-            await store.mutateSettings(s => { s.account = { ...s.account, id: randomId(crypto) }; });
+            await store.mutateSettings(s => {
+                if (!VALID_ID.test(s.account?.id ?? '')) s.account = { ...s.account, id: randomId(crypto) };
+            });
         }
         return get();
     }

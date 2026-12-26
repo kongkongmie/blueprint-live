@@ -47,7 +47,9 @@ export function createInputEvents({ $, privacy, state }, { routing, capsule, ove
             else collapse();
         }
         if (e.key === 'Tab' && box) {
-            const f = [...box.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href]')];
+            // 藏起来的、Tab 停不到的不算头尾，否则焦点会漏出弹层。
+            const f = [...box.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href]')]
+                .filter(node => node.tabIndex !== -1 && (node.checkVisibility?.({ visibilityProperty: true }) ?? !node.closest?.('[hidden]')));
             if (!f.length) { e.preventDefault(); return; }
             const active = state.doc.activeElement;
             if (e.shiftKey && [f[0], box].includes(active)) { e.preventDefault(); f.at(-1).focus(); }

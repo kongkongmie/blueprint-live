@@ -6,6 +6,7 @@ import { TUZIBING_PACK } from './packs/tuzibing.js';
 
 export const PACK_ART_ID = 'pack-art'; // 版式包用 registerSticker 注册的手绘表情（无图片地址，由版式包自己画）
 export const BUILTIN_PACKS = [GUOSHI_PACK, TUZIBING_PACK];
+export const isBuiltinPackId = id => id === PACK_ART_ID || BUILTIN_PACKS.some(pack => pack.id === id);
 const SEP = '/';
 
 export const stickerIdOf = (packId, name) => `${packId}${SEP}${name}`;
@@ -19,7 +20,7 @@ export function splitStickerId(id) {
 export function normalizePack(raw) {
     if (!raw || typeof raw !== 'object') throw new TypeError('表情包格式不对');
     const id = String(raw.id ?? '').trim();
-    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || id === PACK_ART_ID) throw new TypeError('表情包 id 只能用字母数字 _ -（1–40 位）');
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new TypeError('表情包 id 只能用字母数字 _ -（1–40 位）');
     const seen = new Set();
     const items = [];
     for (const it of Array.isArray(raw.items) ? raw.items : []) {
@@ -49,7 +50,12 @@ export function createStickerLibrary({ registry, getSettings, rng = Math.random 
     function allPacks() {
         const artNames = registry.listStickers();
         const art = { id: PACK_ART_ID, name: '手绘表情', builtin: true, items: artNames.map(n => ({ name: n, file: '', category: '手绘' })) };
-        const user = (conf().userPacks ?? []).flatMap(p => { try { return [normalizePack(p)]; } catch { return []; } });
+        const user = (conf().userPacks ?? []).flatMap(p => {
+            try {
+                const pack = normalizePack(p);
+                return isBuiltinPackId(pack.id) ? [] : [pack];
+            } catch { return []; }
+        });
         const byId = new Map([art, ...BUILTIN_PACKS, ...user].map(p => [p.id, p]));
         const order = [...(conf().order ?? [])].filter(id => byId.has(id));
         // 没排过序的：用户自装包在前（「我的优先」），然后手绘、果实

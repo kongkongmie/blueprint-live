@@ -1,6 +1,7 @@
 // 存档文件接到酒馆：走酒馆自带的用户文件接口；切后台、关页面、回前台时各做该做的事。
 import { createSaveFiles } from '../storage/save-files.js';
 import { utf8ToBase64 } from '../storage/basics.js';
+import { newId } from './uuid.js';
 import { createAccountOwner } from './account-owner.js';
 
 const JOURNAL = 'bp-live-unsaved', WRITING = 'bp-live-writing';
@@ -44,9 +45,43 @@ export function createTavernSave({ win, ctx }) {
         },
     };
     const box = () => { try { return win.localStorage ?? null; } catch { return null; } };
+    const page = newId();
+    let revision = 0, slot;
+    const prefix = () => JOURNAL + ':' + JSON.stringify(account) + ':';
     const journal = {
-        read() { try { return JSON.parse(box()?.getItem(journalKey(JOURNAL)) ?? 'null'); } catch { return null; } },
-        write(value) { try { box()?.setItem(journalKey(JOURNAL), JSON.stringify(value)); } catch { /* 放不下就算了，网络那份还在写 */ } },
+        page,
+        read() {
+            const rows = new Map();
+            try {
+                const storage = box(), start = prefix();
+                const keys = Array.from({ length: storage?.length ?? 0 }, (_, i) => storage.key(i));
+                for (const key of keys.filter(key => key?.startsWith(start)).sort()) {
+                    try {
+                        const text = storage.getItem(key);
+                        if (text !== null) rows.set(key, JSON.parse(text));
+                    } catch { /* 一份坏了，其他份照读 */ }
+                }
+            } catch { /* 浏览器不给用 */ }
+            return rows;
+        },
+        write(value) {
+            try {
+                const storage = box();
+                if (!storage) return;
+                const next = prefix() + Date.now() + ':' + page + ':' + ++revision;
+                storage.setItem(next, JSON.stringify({ ...value, page }));
+                const previous = slot;
+                slot = next;
+                if (previous) journal.clear([previous]);
+                return next;
+            } catch { /* 写不下时保留上一份 */ }
+        },
+        /* 每次写入换键，恢复页从来不会删到别页随后写入的版本。 */
+        clear(keys) {
+            for (const key of keys) {
+                try { box()?.removeItem(key); } catch { /* 浏览器不给用 */ }
+            }
+        },
         /** 正在写、还没写进索引的分块名。不带参数是读。 */
         writing(names) {
             try {
@@ -56,7 +91,6 @@ export function createTavernSave({ win, ctx }) {
             } catch { /* 浏览器不给用 */ }
             return [];
         },
-        clear() { try { box()?.removeItem(journalKey(JOURNAL)); } catch { /* 浏览器不给用 */ } },
     };
     const listeners = new Set();
     let files = null, offs = [];

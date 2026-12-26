@@ -18,7 +18,7 @@ function savePage(data) {
         + sub('整机导出') + `<p class="lv-note">所有人生、剧情手机、主脑、角色卡、旧聊天和设置，装进一个文件。密钥和锁屏密码不会带走。</p>
             <label class="lv-check"><input type="checkbox" name="saveImages" checked><span><b>连图片一起</b><small>文件会大一些，换设备时头像和照片都在</small></span></label>${btn('save-export', '导出整机', 'lv-primary')}
             <p class="lv-warning" data-backup-warning hidden></p><p class="lv-note">写在正文楼层里的手机聊天属于那份正文，换酒馆时要连酒馆聊天一起搬。</p>`
-        + sub('整机导入') + `<label class="lv-btn lv-paperbtn">选择备份文件<input type="file" name="saveImport" accept=".json,application/json" hidden></label>`
+        + sub('整机导入') + `<label class="lv-btn lv-paperbtn">选择备份文件<input type="file" name="saveImport" accept=".json,application/json" class="lv-filepick"></label>`
         + sub('自动备份') + `<p class="lv-note">每天第一次保存前、扩展更新后，会自动留下前一份，共留 5 份。</p><div class="lv-packlist">${past || '<p class="lv-note">还没有，用过一天就有了。</p>'}</div>`
         + sub('从头开始') + `<p class="lv-note">把这部手机清空，回到刚装好的样子。</p>${btn('save-wipe', '清空整部手机', 'lv-paperbtn')}`;
 }

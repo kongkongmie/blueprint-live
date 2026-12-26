@@ -111,7 +111,7 @@ function editStyle(ctx, style = {}, done) {
 
 function importSheet(ctx, done) {
     ctx.ui.sheet(`<h2>导入画师串</h2><p class="lv-note">这里导出的、喵喵文生图导出的（单个或整包）都行，可以一次选好几个文件。画质词和负面词档位会照喵喵的写法展开；步数和尺寸用免费的最高档。</p>
-        <form class="lv-formstack"><label class="lv-primary lv-gallery-file">${icon('upload', 17)} 选文件<input type="file" name="files" accept=".json,application/json" multiple hidden></label>
+        <form class="lv-formstack"><label class="lv-primary lv-gallery-file">${icon('upload', 17)} 选文件<input type="file" name="files" accept=".json,application/json" multiple class="lv-filepick"></label>
         <label class="lv-field">或者把内容贴在这里<textarea name="json" rows="5"></textarea></label>
         <div class="lv-sheetactions">${btn('close', '取消', 'lv-link')}<button class="lv-paperbtn">导入贴的内容</button></div></form>`, {
         ariaLabel: '导入画师串', wire: (el, close) => {

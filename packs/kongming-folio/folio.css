@@ -126,7 +126,7 @@
 #bp-live-root :is(.lv-npc-picker,.lv-gallery) .lv-sheetactions {position:sticky;bottom:-17px;background:var(--lv-surface);padding:10px 0 14px;margin:0;z-index:1;}
 #bp-live-root .lv-photo-pick {position:relative;display:grid;place-items:center;min-height:180px;border:1px dashed var(--lv-accent);border-radius:var(--lv-r-m);background:var(--lv-accent-soft);color:var(--lv-accent-ink);overflow:hidden;cursor:pointer;}
 #bp-live-root .lv-photo-pick input {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;z-index:1;}
-#bp-live-root .lv-photo-pick:focus-within {outline:2px solid var(--lv-focus);}
+#bp-live-root .lv-photo-pick:focus-within {outline:2px solid var(--lv-gold);}
 #bp-live-root .lv-photo-pick span {display:grid;justify-items:center;gap:10px;font-size:calc(16px*var(--lv-fs));}
 #bp-live-root .lv-photo-pick img:not([hidden]) {display:block;max-width:100%;height:210px;object-fit:contain;}
 #bp-live-root .lv-photo-pick img:not([hidden]) + span {display:none;}
@@ -451,7 +451,6 @@
 #bp-live-root .lv-ownfonts {display:grid;gap:7px;margin:10px 0 4px;}
 #bp-live-root .lv-ownfonts button {display:flex;justify-content:space-between;gap:12px;min-height:42px;font-size:calc(13px*var(--lv-fs));text-align:left;}
 #bp-live-root .lv-ownfonts small {flex:none;color:var(--lv-ink-muted);}
-#bp-live-root .lv-fontfile input {display:none;}
 /* 点开红包、转账 */
 #bp-live-root .lv-payslip {padding:10px 0 18px;text-align:center;}
 #bp-live-root .lv-payslip svg {color:var(--lv-gold);}

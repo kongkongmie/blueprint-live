@@ -32,7 +32,7 @@ export function imageCleanupSettings({ data, ui }) {
     return {
         html: () => cleanup ? sub('图片') + btn('image-cleanup', title, 'lv-paperbtn') : '',
         open() {
-            const start = show('<p>手头有尚未导入的旧备份，可以选来一起检查。</p><label class="lv-btn lv-paperbtn">选择旧备份<input type="file" accept=".json,application/json" multiple hidden></label><p class="lv-note" data-selected></p>',
+            const start = show('<p>手头有尚未导入的旧备份，可以选来一起检查。</p><label class="lv-btn lv-paperbtn">选择旧备份<input type="file" accept=".json,application/json" multiple class="lv-filepick"></label><p class="lv-note" data-selected></p>',
                 cancel + btn('scan', '扫描', 'lv-primary'), { close, scan: async () => {
                     const backups = [...start.querySelector('input').files];
                     const progress = show('<p>正在检查存档和图片…</p>', cancel, { close });

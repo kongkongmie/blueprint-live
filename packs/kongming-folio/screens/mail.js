@@ -129,14 +129,17 @@ function writePage(el, ctx, contactId, replyTo) {
     }
     const { distances, limits } = data.mail, kept = data.mail.draft(contactId);
     const answering = replyTo || kept?.replyTo;
-    let distance = kept?.distance ?? data.mail.distance(contactId), gone = false, saved = kept?.text ?? '', timer = null;
+    let distance = kept?.distance ?? data.mail.distance(contactId), gone = false, timer = null;
+    // stored：上次存下的正文和距离；sent：最后一次发去存的，在路上时同一份不再发。
+    const snap = draft => ({ text: draft?.text ?? '', distance: draft?.distance });
+    let stored = snap(kept), sent = stored;
     el.innerHTML = `${heading({ back: answering ? 'mail/' + answering : contact.id === 'brain' ? 'chat/brain' : 'mail', title: `给${nameOf(contact)}`, right: '<span></span>' })}
         <form class="lv-mailwrite"><textarea name="text" class="lv-lines" aria-label="信的内容" maxlength="${limits.letter}" placeholder="见字如面。"></textarea>
         <footer><div class="lv-mailspans" role="radiogroup" aria-label="信要走多远">${Object.entries(distances).map(([key, d]) =>
             `<button type="button" class="lv-btn" role="radio" data-act="far:${key}"><b>${d.label}</b><small>${d.note}</small></button>`).join('')}</div>
         <p role="status"></p><div class="lv-mailsend">${btn('cancel', '先不寄了', 'lv-paperbtn')}<button type="submit" class="lv-primary">寄出</button></div></footer></form>`;
     const $ = selector => el.querySelector(selector), text = $('textarea');
-    text.value = saved;
+    text.value = stored.text;
     const busy = () => data.mail.busy(contactId, 'letter');
     function paint(error = '') {
         if (gone) return;
@@ -153,9 +156,16 @@ function writePage(el, ctx, contactId, replyTo) {
     }
     const save = async () => {
         win.clearTimeout(timer);
-        if (busy() || (text.value === saved && (!text.value || kept?.distance === distance))) return;
-        saved = text.value;
-        try { await data.mail.saveDraft(contactId, { text: saved, distance, replyTo: answering }); } catch (error) { if (!gone) showError(ctx, error); }
+        const now = { text: text.value, distance };
+        if (busy() || (now.text === sent.text && (!now.text || sent.distance === now.distance))) return;
+        sent = now;
+        try {
+            await data.mail.saveDraft(contactId, { ...now, replyTo: answering });
+            stored = now;
+        } catch (error) {
+            if (sent === now) sent = stored;
+            if (!gone) showError(ctx, error);
+        }
     };
     paint(kept?.error);
     ui.onLeave(data.on('mail:changed', event => {
@@ -177,6 +187,7 @@ function writePage(el, ctx, contactId, replyTo) {
                 ui.toast(`寄出了，大概${spaced(reach)}到`);
                 if (!gone) { gone = true; ui.navigate('mail'); }
             } catch (error) {
+                stored = sent = snap(data.mail.draft(contactId)); // 寄的时候可能已经改过草稿
                 if (gone) showError(ctx, error); else paint(error?.message);
             }
         },
