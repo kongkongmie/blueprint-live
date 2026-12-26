@@ -2,9 +2,10 @@
 // 表情的稳定身份是 stickerId = 「包id/名字」；消息生成时就定死 stickerId，之后调包顺序或开「同名随机换图」都不会让旧记录变图。
 import { joinPackSrc } from '../media/sanitize.js';
 import { GUOSHI_PACK } from './packs/guoshi.js';
+import { TUZIBING_PACK } from './packs/tuzibing.js';
 
 export const PACK_ART_ID = 'pack-art'; // 版式包用 registerSticker 注册的手绘表情（无图片地址，由版式包自己画）
-export const BUILTIN_PACKS = [GUOSHI_PACK];
+export const BUILTIN_PACKS = [GUOSHI_PACK, TUZIBING_PACK];
 const SEP = '/';
 
 export const stickerIdOf = (packId, name) => `${packId}${SEP}${name}`;
