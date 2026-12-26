@@ -2,6 +2,7 @@
 import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, heading, portrait } from '../parts.js';
 import { callMeInput, identityRow, openIdentity, saveCallMe } from './identity.js';
+import { longText } from './long-text.js';
 import { chip, showError, sub, wire } from './shared.js';
 
 export function identityGroups(items) {
@@ -38,7 +39,7 @@ export function myInfo(el, ctx) {
         const variants = group.filter((i, n) => items[i].name && group.findIndex(j => items[j].avatar === items[i].avatar) === n);
         return `<section class="lv-journal-paper"${includesCurrent ? ' data-current="true"' : ''}>
             <div class="lv-info-face">${portrait('me', '', item.avatar)}<b>${esc(item.name || '还没有名字')}</b></div>
-            ${item.persona ? `<p>${esc(item.persona)}</p>` : ''}
+            ${longText(item.persona)}
             ${group.map(source).join('')}
             ${here ? variants.filter(i => items[i].avatar !== here.avatar || !includesCurrent).map(i =>
                 action('apply:' + i, '用在这段人生' + (variants.length > 1 ? ' · ' + esc(items[i].label) : ''))).join('') : ''}

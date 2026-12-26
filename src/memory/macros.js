@@ -22,6 +22,9 @@ function macroPass(text, pattern, resolve) {
     return [...stack, out + text.slice(pos)].join('{{');
 }
 
+/** 和酒馆一样，{{// 备注}} 不发给模型。角色卡、世界书、聊天原文里的也算；别的宏不动。 */
+export const dropComments = text => macroPass(String(text ?? ''), /^\/\/[\s\S]*$/, () => '');
+
 export function expandMacros(source, { userName = '', charName = '' } = {}, vars = new Map()) {
     let text = macroPass(String(source ?? ''), /^(?:\/\/[\s\S]*|trim)$/i, () => '');
     text = macroPass(text, /^roll[ :]+(\d*)d(\d+)([+-]\d+)?$/i, ([, n, sides, add]) => {

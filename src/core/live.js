@@ -57,6 +57,7 @@ import { createLorePeople } from './lore-people.js';
 import { prepareAvatar, prepareBackground } from './avatar-upload.js';
 import { createVisionAdapter } from '../transport/adapters/vision.js';
 import { createVisionApi, dropStaleKey } from './api-vision.js';
+import { visibleSettings } from './visible-settings.js';
 import { createVisionCaption } from './vision-caption.js';
 import { createLinkCards } from './link-cards.js';
 import { createFloorApi } from './api-floor.js';
@@ -315,13 +316,6 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         try { await api.recoverStale(); } catch (e) { logger.warn?.('[蓝图Live] recoverStale 失败', e); }
     } });
 
-    function visibleSettings(settings) {
-        const { key, ...vision } = settings.api.vision;
-        const { visionCache, imageVerdicts, lives, brain, brainKnowledge, localCards, spareIdentities, privacyLock: lockSettings, account: _account, faceSalt: _faceSalt, feats: _feats, usage: _usage, ...rest } = settings;
-        const { credential, recovery, ...publicLock } = lockSettings;
-        return { ...rest, privacyLock: publicLock, api: { ...settings.api, vision: { ...vision, hasKey: !!key } } };
-    }
-
     const api = {
         ...lifeApi, imageCleanup: createImageCleanup({ host, store }),
         ...(host.capabilities && { capabilities: host.capabilities }),
@@ -366,7 +360,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         isEnabled: () => kernel.isEnabled(),
         isFrozen: kernel.isFrozen,
         getSettings: () => visibleSettings(getSettings()),
-        ...createVisionApi({ ctx, kernel, getSettings, subApi, update: patch => api.updateSettings(patch) }),
+        ...createVisionApi({ ctx, kernel, getSettings, subApi, update: patch => api.updateSettings(patch), mutate: store.mutateSettings, settings: store.getSettings }),
         /** 发一句最短的话试试回信线路通不通；没通就抛出原因。 */
         async testReplyLine() {
             kernel.guard();
@@ -397,6 +391,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             const { enabled, ...rest } = patch ?? {};
             if (Object.hasOwn(rest, 'account')) throw new Error('编号不能直接改。');
             if (Object.hasOwn(rest, 'draw')) throw new Error('请使用生图设置操作。');
+            if (['visionLines', 'visionLineId'].some(key => Object.hasOwn(rest, key))) throw new Error('识图线路请在接口页改。');
             if (Object.hasOwn(rest, 'usage')) throw new Error('用量不能直接改。');
             if (Object.hasOwn(rest, 'feats')) throw new Error('成就不能直接改。');
             if (Object.hasOwn(rest, 'privacyLock')) throw new Error('请使用锁屏设置操作。');

@@ -12,6 +12,7 @@ import { prepareChatImage, prepareLifeDrawImage } from './avatar-upload.js';
 import { OWNED_NAME } from './image-cleanup/refs.js';
 import { createDrawLine } from './draw-line.js';
 import { syncMiao } from './draw-miao/sync.js';
+import { createDrawKeyApi } from './draw-key-api.js';
 import { cleanQueueUrl } from '../transport/draw-queue/address.js';
 import { MAX_STYLES, cleanStyle, drawSettings, exportStyles, importStyles, listStyles, styleOf } from './draw-styles.js';
 import { LiveError, makeAbortReason } from './errors.js';
@@ -312,21 +313,7 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
             states.delete(slot(lifeId, key));
             bus.emit('draw:changed', { key, lifeId, phase: '' });
         },
-        key: {
-            async status() {
-                if (!keys) return { device: false, tavern: false };
-                const [device, tavern] = await Promise.all([keys.deviceKey(), keys.inTavern().catch(() => false)]);
-                return { device: !!device, tavern };
-            },
-            async save(value, { remember = true } = {}) {
-                kernel.guard();
-                const key = String(value ?? '').trim().replace(/^Bearer\s+/i, '');
-                if (!/^[\x21-\x7e]{20,2000}$/.test(key)) reject('这不像 NovelAI 的 key，请重新复制一遍');
-                await keys.save(key, remember);
-                bus.emit('draw:changed', { settings: true });
-            },
-            async forget() { kernel.guard(); await keys.forget(); bus.emit('draw:changed', { settings: true }); },
-        },
+        key: createDrawKeyApi({ keys, kernel, bus, pickRoute, fetchOut }),
         queue: {
             address: line.address,
             /** 只看排队服务在不在，不排队也不画。 */

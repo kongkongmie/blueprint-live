@@ -1,8 +1,8 @@
-// 空明手札 · 设置 / 接模型：用哪个模型回信、后台靠谁、能不能看图、出了问题怎么查。
+// 空明手札 · 设置 / 接模型：后台靠谁、能不能看图、出了问题怎么查。选线路、填 key 都在接口页（screens/lines/）。
 import { buildSettingsView } from '../../../src/apps/settings-view.js';
-import { VISION_PRESETS, visionSettings } from '../../../src/apps/settings-view.js';
 import { btn, esc, go, heading, icon } from '../parts.js';
 import { ROUTE_NAMES, lineRow, testLine } from './line-check.js';
+import { chatStatus, linePointer, visionStatus } from './lines/status.js';
 import { showError, sub, sw, wire, withBusy } from './shared.js';
 
 const KIND_TEXT = { ok: '成功', timeout: '超时', cancelled: '已取消', auth: '鉴权失败', ratelimit: '限流', server: '服务端错误', network: '网络错误', empty: '返回为空', rejected: '上游拒绝', unknown_outcome: '结果未知', unconfigured: '未配置', busy: '被占用', budget: '超预算' };
@@ -63,115 +63,25 @@ export function apiDetour(el, ctx, path) {
     });
 }
 
-// 只引导国内站；国际站 z.ai 的 key 在这里用不了。
-const outside = (url, text) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-const ZHIPU_STEPS = `<ol class="lv-note lv-keysteps"><li>打开 ${outside('https://open.bigmodel.cn/', '智谱开放平台 open.bigmodel.cn')}，点右上角「注册 / 登录」，按提示注册。</li>
-    <li>登录后打开 ${outside('https://bigmodel.cn/usercenter/proj-mgmt/apikeys', 'API Keys 页面')}，新建一个 key 并复制。要「标准 API」的，不要选套餐的。</li>
-    <li>粘贴到上面，点「保存并测试」。</li></ol><p class="lv-note">要用国内站。国际站 z.ai 的 key 在这里不能用。</p>`;
-
 export function modelSettings(env) {
-    const { ctx, v, local, saveSection, refreshInPlace } = env, { data, ui } = ctx;
-    const vision = v.api.vision, t = v.transport;
-    function openVisionSettings() {
-        // 没保存 key 前不算已配置：界面默认摆出智谱模板，保存后才真正生效。
-        const fresh = vision.mode === 'off';
-        const shown = fresh ? { ...vision, mode: 'endpoint', url: VISION_PRESETS[0].url, model: VISION_PRESETS[0].model, backupModel: VISION_PRESETS[0].backupModel } : vision;
-        const selected = mode => shown.mode === mode ? 'selected' : '';
-        ui.sheet(
-            '<h2>让 TA 看图</h2><p class="lv-note">填一个免费的智谱 key，图片会先由智谱识别成文字，再交给 TA。</p>'
-            + '<form class="lv-formstack" data-form="zhipu">'
-            + `<label class="lv-field">智谱 API Key<input type="password" name="zhipuKey" autocomplete="new-password" placeholder="${vision.hasKey ? '已保存 · 留空直接重测' : '粘贴到这里'}"></label>`
-            + ZHIPU_STEPS
-            + '<p class="lv-note" data-zhipu-result role="status" aria-live="polite"></p>'
-            + `<div class="lv-sheetactions"><button class="lv-primary">保存并测试</button></div></form>`
-            + '<details class="lv-vision-adv"><summary>高级</summary><p class="lv-note">回信线路无法带图时，才把图片发给此模型。只发送图片和转述指令。其它模板、酒馆连接配置、本机 Ollama 与备用模型都在这里。</p>'
-            + '<form class="lv-formstack" data-form="vision">'
-            + (!v.api.modelImages.enabled ? '<label class="lv-note"><input type="checkbox" name="enableImages"> 同时开启「发图给模型看」</label>' : '')
-            + `<label class="lv-field">识图线路<select name="mode"><option value="off">未配置</option><option value="profile" ${selected('profile')}>酒馆连接配置</option><option value="endpoint" ${selected('endpoint')}>独立 OpenAI 兼容端点</option></select></label>`
-            + `<div data-vision="profile" ${shown.mode === 'profile' ? '' : 'hidden'}><label class="lv-field">连接配置<select name="profileId"><option value="">选择视觉模型配置</option>${v.profiles.map(p => `<option value="${esc(p.id)}" ${p.id === vision.profileId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>`
-            + `<div data-vision="endpoint" ${shown.mode === 'endpoint' ? '' : 'hidden'}>
-                <label class="lv-field">填入模板<select name="template"><option value="">选择模板</option>${VISION_PRESETS.map((p, i) => `<option value="${i}" ${fresh && i === 0 ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-                <label class="lv-field">接口地址<input type="url" name="url" value="${esc(shown.url)}" autocomplete="off"></label>
-                <label class="lv-field">模型名<input name="model" value="${esc(shown.model)}" autocomplete="off"></label>
-                <label class="lv-field">API 密钥<input type="password" name="key" autocomplete="new-password" placeholder="${vision.hasKey ? '已保存 · 留空保留' : '本机无密钥服务可留空'}"></label>
-                ${vision.hasKey ? '<label class="lv-note"><input type="checkbox" name="clearKey"> 清除已保存的密钥</label>' : ''}
-                <p class="lv-note">独立端点须允许酒馆页面跨域访问。模板与额度以官方当前政策为准。</p>
-            </div>`
-            + `<label class="lv-field">备用模型（可留空）<input name="backupModel" value="${esc(shown.backupModel)}" autocomplete="off"></label>`
-            + `<div class="lv-sheetactions">${btn('test-saved-vision', '测试已保存模型', 'lv-paperbtn')}<button class="lv-primary">保存识图模型</button></div></form></details>`,
-            { ariaLabel: '识图模型', wire: sheet => wire(sheet, {
-                'test-saved-vision': async (_arg, button) => {
-                    button.disabled = true;
-                    try { ui.toast((await withBusy(ctx, '正在测试识图模型…', () => data.testVision())).message); }
-                    catch (e) { showError(ctx, e); }
-                    finally { button.disabled = false; }
-                },
-            }, {
-                change: e => {
-                    const form = e.target.form;
-                    if (form?.dataset.form !== 'vision') return;
-                    if (e.target.name === 'mode') {
-                        for (const field of form.querySelectorAll('[data-vision]')) field.hidden = field.dataset.vision !== e.target.value;
-                    }
-                    if (e.target.name === 'template' && e.target.value !== '') {
-                        const template = VISION_PRESETS[Number(e.target.value)];
-                        form.elements.url.value = template.url;
-                        form.elements.model.value = template.model;
-                        form.elements.backupModel.value = template.backupModel ?? '';
-                        form.elements.key.value = '';
-                        if (form.elements.clearKey) form.elements.clearKey.checked = true;
-                    }
-                },
-                submit: async e => {
-                    if (e.target.dataset.form === 'zhipu') {
-                        const out = e.target.querySelector('[data-zhipu-result]');
-                        const button = e.target.querySelector('button');
-                        button.disabled = true;
-                        out.textContent = '正在保存并测试…';
-                        try {
-                            const r = await data.setupZhipuVision(new FormData(e.target).get('zhipuKey'));
-                            out.textContent = r.message;
-                        } catch (err) { out.textContent = err?.message ?? '保存失败'; }
-                        finally { button.disabled = false; }
-                        return;
-                    }
-                    const fd = new FormData(e.target);
-                    const patch = { mode: fd.get('mode'), url: fd.get('url'), model: fd.get('model'), backupModel: fd.get('backupModel'), profileId: fd.get('profileId') };
-                    const cleaned = visionSettings(patch);
-                    if (patch.mode === 'profile' && !patch.profileId) return ui.toast('请选择酒馆视觉模型连接配置');
-                    if (patch.mode === 'endpoint' && (!cleaned.url || !cleaned.model)) return ui.toast('请填写模型名和 HTTPS 接口地址，本机地址可用 HTTP');
-                    // 更换地址时清掉旧端点密钥，避免带给另一个服务商。
-                    if (fd.get('key')) patch.key = fd.get('key');
-                    else if (fd.get('clearKey') || cleaned.url !== vision.url) patch.key = '';
-                    try {
-                        await data.updateSettings({ api: { vision: patch, ...(fd.has('enableImages') && { modelImages: { enabled: true } }) } });
-                        ui.closeSheet();
-                        refreshInPlace();
-                    } catch { ui.toast('保存识图设置失败'); }
-                },
-            }) },
-        );
-    }
+    const { ctx, v, local, saveSection } = env, { data, ui } = ctx;
+    const t = v.transport;
     const timeoutSec = Math.round((t.timeoutMs ?? v.api.requestTimeoutMs ?? 300000) / 1000);
     const showSync = !v.api.preferBlueprintSubApi || v.api.forceConnection || !v.api.followAntiReview || v.api.requestTimeoutMs != null;
     const saveApi = patch => async () => { try { await data.updateSettings({ api: patch }); ui.refresh(); } catch (e) { showError(ctx, e); } };
     const images = v.api.modelImages;
-    // 能直接看图的线路也会有看不了的时候，配一个兜底。
-    const visionCard = () => (vision.mode === 'off'
-        ? `<section class="lv-recommend"><small>强烈推荐</small><b>配一个免费的识图助手兜底</b><p>聊天模型看不了图时，由智谱先把图片认成文字再告诉 TA。key 免费，两分钟配好。</p>${btn('vision-settings', '去配智谱', 'lv-primary')}</section>`
-        : `<section class="lv-recommend lv-done"><small>识图助手</small><b>${vision.mode === 'profile' ? '用酒馆连接配置' : esc(vision.model || '已配好')}</b><p>聊天模型看不了图时由它转述。</p>${btn('vision-settings', '改一改', 'lv-paperbtn')}</section>`);
+    // 能直接看图的线路也会有看不了的时候，配一个兜底。填 key 在接口页，这里只写现状。
+    const visionNow = () => linePointer('vision', '识图助手', visionStatus(data));
     return {
         pages: {
-            model: { title: '接模型', note: '用哪个模型回信', html: () => lineRow(ctx, 'settings/model').replace(/<button[^>]*data-act="go:settings\/model".*?<\/button>/, '')
-                + (local ? '' : routeFields(v)
-                    + sw('toggle-main', '没接时借用写正文的模型', '只在你发消息时用，会花正文的额度；TA 主动来信从不用它', v.api.allowMainApiFallback)
-                    + (t.configured ? '' : '<p class="lv-warning" data-transport>还没有接好，发消息会提示未送达。请选一个连接配置</p>')
-                    + (!t.backgroundAllowed ? '<p class="lv-note">TA 主动找你、动态和日程要用上面这两种之一，现在还没有。</p>' : '')
-                    + (t.route === 'connection' && v.api.preferBlueprintSubApi ? `<p class="lv-note">${v.api.forceConnection ? '已经改成直接走酒馆连接配置' : '蓝图主脑那边还没配好，先用了酒馆连接配置'}</p>` : ''))
-                + (local || vision.mode !== 'off' ? '' : visionCard())
+            model: { title: '接模型', note: '没接好时能不能借用正文的模型', html: () => linePointer('chat', t.configured ? '模型接好了' : '还没接模型', chatStatus(data))
+                + (local ? '' : sw('toggle-main', '没接时借用写正文的模型', '只在你发消息时用，会花正文的额度；TA 主动来信从不用它', v.api.allowMainApiFallback)
+                    + (t.configured ? '' : '<p class="lv-warning" data-transport>还没有接好，发消息会提示未送达。请去接口页选一个</p>')
+                    + (!t.backgroundAllowed ? '<p class="lv-note">TA 主动找你、动态和日程要用蓝图主脑或连接配置，现在还没有。</p>' : ''))
+                + visionNow()
                 + `<div class="lv-options">${go('settings/images', '让 TA 看你发的图', 'lv-paperbtn')}${go('settings/trouble', '回信出问题时', 'lv-paperbtn')}</div>` },
             images: { title: '图片', note: 'TA 看不看得见你发的图，TA 的照片要不要画出来', html: () => (data.draw?.available ? go('draw', `<span><b>生图</b><small>${data.draw.settings().enabled ? '开着，TA 的照片会画出来' : '用 NovelAI 把 TA 的照片画出来'}</small></span>${icon('right', 16)}`, 'lv-setlink') : '') + sw('toggle-model-images', '把图发给模型看', '图片先压小，只在发出的那一轮带上，之后靠文字记着', images.enabled)
-                + (images.enabled && !local ? visionCard() : '')
+                + (images.enabled && !local ? visionNow() : '')
                 + (images.enabled ? `<label class="lv-field">你的聊天模型能直接看图吗？
                     <select name="directImageMode">${[['auto', '不确定，自动判断'], ['yes', '能'], ['no', '不能']].map(([value, name]) => option(value, name, images.directMode)).join('')}</select>
                     </label><p class="lv-note">不确定就点「测一下」。看不了时由识图助手转述。</p>${btn('test-chat-vision', '测一下', 'lv-paperbtn')}
@@ -185,9 +95,7 @@ export function modelSettings(env) {
                 + (data.updates ? sub('版本') + `<p class="lv-note">现在是 ${esc(data.updates.state().version)}${data.updates.state().newer ? `，有新版 ${esc(data.updates.state().newer)}` : ''}</p>${data.updates.state().newer ? btn('update-run', '更新', 'lv-primary') : btn('update-check', '检查更新', 'lv-paperbtn')}` : '')
                 + sub('最近几次请求') + diagHTML(v.diagnostics) },
         },
-        openVisionSettings,
         handlers: {
-            'test-line': (_, button) => testLine(ctx, button),
             'toggle-main': saveApi({ allowMainApiFallback: !v.api.allowMainApiFallback }),
             'toggle-force-conn': saveApi({ forceConnection: !v.api.forceConnection }),
             'toggle-anti-review': saveApi({ followAntiReview: !v.api.followAntiReview }),
@@ -227,7 +135,7 @@ export function modelSettings(env) {
             },
             'clear-diag': () => { data.clearTransportDiagnostics?.(); ui.refresh(); },
             'toggle-model-images': () => saveSection({ api: { modelImages: { enabled: !images.enabled } } }),
-            'vision-settings': openVisionSettings,
+            'vision-settings': () => ui.navigate('settings/lines/vision'),
             'test-chat-vision': async (_arg, button) => {
                 button.disabled = true;
                 try { ui.toast((await withBusy(ctx, '正在测试能不能看图…', () => data.testChatVision())).message); }
@@ -236,8 +144,6 @@ export function modelSettings(env) {
             },
         },
         change: {
-            route: value => data.updateSettings({ api: { preferBlueprintSubApi: value === 'blueprint' } }),
-            profile: value => data.updateSettings({ api: { connectionProfileId: value || null } }),
             directImageMode: value => data.updateSettings({ api: { modelImages: { directMode: value } } }),
             timeoutSec: value => data.updateSettings({ api: { requestTimeoutMs: Number(value) * 1000 } }),
         },

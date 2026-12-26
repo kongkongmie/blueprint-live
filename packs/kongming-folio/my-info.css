@@ -20,3 +20,12 @@
 #bp-live-root .lv-my-info :is(.lv-paperbtn,select,summary),#bp-live-root .lv-sheet input[name=callMe] {min-height:40px;}
 #bp-live-root .lv-my-info .lv-journal-paper > button {width:100%;color:var(--lv-accent-ink);}
 #bp-live-root .lv-my-info .lv-journal-paper > p {line-height:1.6;text-wrap:pretty;}
+#bp-live-root .lv-longtext {margin:0;padding:0;border:0;}
+#bp-live-root .lv-longtext summary {display:block;list-style:none;cursor:pointer;color:inherit;font:inherit;}
+#bp-live-root .lv-longtext summary::-webkit-details-marker {display:none;}
+#bp-live-root .lv-longtext p {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;}
+#bp-live-root .lv-longtext:not([open]) p {display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:4;}
+#bp-live-root .lv-longtext b {display:flex;align-items:center;min-height:40px;font-weight:400;font-size:calc(13px*var(--lv-fs));color:var(--lv-accent-ink);}
+#bp-live-root .lv-longtext b::after {content:'展开全文';}
+#bp-live-root .lv-longtext[open] b::after {content:'收起';}
+#bp-live-root .lv-my-info .lv-info-current .lv-me-row small {display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;}

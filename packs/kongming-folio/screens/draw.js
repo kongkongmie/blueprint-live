@@ -150,7 +150,7 @@ export function drawScreen(el, ctx) {
     const { data, ui } = ctx, { draw } = data;
     let gone = false, key = null;
     ui.onLeave(() => { gone = true; });
-    ui.onRefresh(event => { if (event === 'enabled:changed') ui.refresh(); }); // 别冲掉正在填的 key
+    ui.onRefresh(event => { if (event === 'enabled:changed') ui.refresh(); }); // 别冲掉正在填的排队地址
     if (!draw?.available || !ctx.isEnabled()) {
         el.innerHTML = `${heading({ back: 'settings/images', title: '生图', mode: ctx.theme.mode })}<div class="lv-folio lv-scroll"><p class="lv-note">先打开蓝图 Live 总开关。</p></div>`;
         return wire(el, {});
@@ -159,17 +159,12 @@ export function drawScreen(el, ctx) {
         if (gone) return;
         const s = draw.settings(), top = el.querySelector('.lv-folio')?.scrollTop ?? 0;
         const ready = key && (key.device || key.tavern);
-        const state = !key ? '正在看有没有填过 key…' : key.device ? '这台设备记着 key，直接连 NovelAI。' : key.tavern ? '酒馆里已经有 NovelAI 的 key，由酒馆代发，不用再填。' : '还没有 key。到 NovelAI 网页的「账户设置 → Get Persistent API Token」复制一把。';
+        const state = !key ? '正在看有没有填过 key…' : key.device ? '这台设备记着 key，直接连 NovelAI。' : key.tavern ? '酒馆里已经有 NovelAI 的 key，由酒馆代发，不用再填。' : '还没有 key。';
         const picks = now => s.styles.map(style => option(style.id, style.name, now)).join('');
         el.innerHTML = `${heading({ back: 'settings/images', title: '生图', mode: ctx.theme.mode })}<div class="lv-folio lv-scroll lv-drawpage">`
             + sw('enabled', '把照片画出来', s.enabled ? 'TA 发来照片、明信片，就用 NovelAI 画出来' : '关着时不连 NovelAI', s.enabled)
             + (s.enabled ? `<p class="lv-note">${NOTICE}</p>` : '')
-            + sub('NovelAI 的 key') + `<p class="${ready || !key ? 'lv-note' : 'lv-warning'}" role="status">${state}</p>
-                <details class="lv-drawkey" ${key && !ready ? 'open' : ''}><summary>${ready ? '换一把 key' : '填 key'}</summary><form class="lv-formstack" data-form="key">
-                <label class="lv-field">key<input type="password" name="key" autocomplete="new-password" spellcheck="false" required></label>
-                <label class="lv-drawcheck"><input type="checkbox" name="remember" checked><span>${draw.relay ? '在这台设备上记住，直接连 NovelAI' : '在这个浏览器里记住'}</span></label>
-                <p class="lv-note">${draw.relay ? 'key 会存进酒馆的密钥库。' : ''}不进备份，也不进日志。</p><button class="lv-primary">保存</button></form>
-                ${key?.device ? btn('forget', '忘掉这台设备上的 key', 'lv-link') : ''}</details>`
+            + sub('NovelAI 的 key') + `<p class="${ready || !key ? 'lv-note' : 'lv-warning'}" role="status">${state}</p>${btn('go:settings/lines/draw', '去接口页改', 'lv-paperbtn')}`
             + (draw.relay && key?.device && key.tavern ? sw('relay', '让酒馆代发', '浏览器连不上 NovelAI 时打开，走酒馆的网络', s.relay) : '')
             + (s.enabled ? sub('怎么画')
                 + `<label class="lv-field">模型<select name="model">${draw.models.map(model => option(model.id, model.name, s.model)).join('')}</select></label>
@@ -195,7 +190,6 @@ export function drawScreen(el, ctx) {
         enabled: () => set({ enabled: !draw.settings().enabled }),
         relay: () => set({ relay: !draw.settings().relay }),
         feed: () => set({ feed: !draw.settings().feed }),
-        forget: async () => { try { await draw.key.forget(); ui.toast('已忘掉'); } catch (error) { showError(ctx, error); } void load(); },
         cloudQueue: () => set({ cloudQueue: !draw.settings().cloudQueue }),
         'check-queue': async () => {
             try { await withBusy(ctx, '正在找排队服务…', () => draw.queue.check()); ui.toast('连得上，可以排队'); }
@@ -218,13 +212,6 @@ export function drawScreen(el, ctx) {
             if (['model', 'scene', 'people'].includes(target.name)) return set({ [target.name]: target.value });
             if (target.name === 'queueUrl') return set({ queueUrl: target.value.trim() });
             if (target.name === 'daily') return set({ daily: target.value === '' ? null : Number(target.value) });
-        },
-        submit: async event => {
-            const form = event.target, f = new FormData(form);
-            form.reset();
-            try { await withBusy(ctx, '正在保存 key…', () => draw.key.save(f.get('key'), { remember: f.has('remember') })); ui.toast('key 存好了'); }
-            catch (error) { showError(ctx, error); }
-            void load();
         },
     });
 }

@@ -1,6 +1,6 @@
 // 唯一的请求装配器：按 prompt-layout.js 的词条表从上往下拼，相邻同 role 合成一条消息。
-// 模板先认宏再填资料，所以聊天原文、角色卡里带的 {{setvar}} 之类不会被执行。
-import { expandMacros, fillNames } from './macros.js';
+// 模板先认宏再填资料，所以聊天原文、角色卡里带的 {{setvar}} 之类不会被执行；只有 {{// 备注}} 会拿掉。
+import { dropComments, expandMacros, fillNames } from './macros.js';
 import { describeBlock, normalizeLayout } from './prompt-layout.js';
 import { renderTemplate, resolvePrompt } from './prompts.js';
 
@@ -48,7 +48,7 @@ export function assembleRequest(settings, scene, render = {}, { charName = '', u
             // 没开的任务在尾部不留空行；开着的每块【标题】前空一行，分得清。
             if (block.id === 'format') text = text.replace(/(<live>)([\s\S]*?)(<\/live>)/, (_, a, body, b) => [a, ...body.split('\n').filter(line => line.trim()).flatMap((line, i) => i && /^【[^】]+】$/.test(line.trim()) ? ['', line] : [line]), b].join('\n'));
         }
-        text = named(text);
+        text = named(dropComments(text)).trim();
         const empty = !text;
         if (!empty) parts.push({ id: block.id, role: info.role, text, split: info.split, group: info.group });
         return { id: block.id, kind: block.kind, title: info.title, group: info.group, role: info.role, tokens: empty ? 0 : estimateTokens(text), empty, text };

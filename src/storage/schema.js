@@ -7,6 +7,7 @@ import { normalizePrivacyLock } from '../core/privacy-lock.js';
 import { modelImageSettings } from '../media/model-image.js';
 import { chimeSettings } from '../ui/chime/tones.js';
 import { visionSettings } from '../transport/adapters/vision.js';
+import { visionLineList } from '../core/vision-lines.js';
 import { STORY_HISTORY_DEFAULTS, makeId, normalizePhoneHistoryLimit, normalizeStoryHistory } from './basics.js';
 
 export { makeId, normalizePhoneHistoryLimit, normalizeStoryHistory };
@@ -204,6 +205,8 @@ export function normalizeSettings(raw) {
     s.api.forceConnection = s.api?.forceConnection === true;
     s.api.modelImages = modelImageSettings(s.api.modelImages);
     s.api.vision = visionSettings(s.api.vision);
+    s.visionLines = visionLineList(s.visionLines);
+    s.visionLineId = typeof s.visionLineId === 'string' ? s.visionLineId : '';
     // 空值按实际线路取默认时限，保留用户手动指定的秒数。
     if (s.api.requestTimeoutMs != null) {
         s.api.requestTimeoutMs = Math.min(600_000, Math.max(15_000, Math.trunc(Number(s.api.requestTimeoutMs) || 300_000)));

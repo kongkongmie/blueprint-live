@@ -3,6 +3,7 @@ import { LiveError } from '../../core/errors.js';
 import { unzipFirst } from '../../media/unzip.js';
 
 const ENDPOINT = 'https://image.novelai.net/ai/generate-image';
+const ACCOUNT = 'https://api.novelai.net/user/subscription';
 export const DRAW_TIMEOUT_MS = 120_000;
 const MAX_BYTES = 24 * 1024 * 1024;
 
@@ -104,4 +105,11 @@ export async function drawRelay(plan, { relay, signal }) {
     try { bytes = Uint8Array.from(atob(text.trim()), ch => ch.charCodeAt(0)); }
     catch { throw new LiveError('empty', '酒馆没有交回图片'); }
     return imageFrom(bytes);
+}
+
+/** 只问账号订阅状态，用来试 key 通不通，不画图。 */
+export async function checkKey({ key, fetchImpl, signal }) {
+    const res = await fetchImpl(ACCOUNT, { method: 'GET', credentials: 'omit', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + key } })
+        .catch(() => { throw new LiveError('network', '连不上 NovelAI，可以试试让酒馆代发'); });
+    if (!res.ok) throw new LiveError(res.status === 401 ? 'auth' : 'rejected', res.status === 401 ? '这把 key NovelAI 不认，换一把试试' : 'NovelAI 现在没答应，稍后再试');
 }

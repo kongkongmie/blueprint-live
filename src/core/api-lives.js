@@ -1,6 +1,6 @@
 import { cardImportData, readCardImport } from '../memory/card-import.js';
 import { syncLorePersonas } from './lore-people.js';
-import { sameVisionTarget } from './api-vision.js';
+import { sameVisionTarget } from './vision-lines.js';
 import { detachLifeChats, embedDedicatedRows } from '../storage/life-chats.js';
 import { createContact, createThread, makeId, normalizeChatState, normalizePhoneState, shardFileName } from '../storage/schema.js';
 import { shardScopeKey, validateShardFileRef } from '../storage/archive.js';
@@ -170,7 +170,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
     }
 
     // 设置里不跟着备份走的：另外单独装的那几块、只对这台机器有意义的、和密钥密码。
-    const STAY = ['enabled', 'phone', 'lives', 'activeLifeId', 'brain', 'brainKnowledge', 'localCards', 'spareIdentities', 'feats', 'usage', 'account', 'privacyLock', 'visionCache', 'imageVerdicts', 'schemaVersion', 'drawImageFiles'];
+    const STAY = ['enabled', 'phone', 'lives', 'activeLifeId', 'brain', 'brainKnowledge', 'localCards', 'spareIdentities', 'feats', 'usage', 'account', 'privacyLock', 'visionCache', 'visionLines', 'visionLineId', 'imageVerdicts', 'schemaVersion', 'drawImageFiles'];
     function settingsOf(all) {
         const kept = copy(Object.fromEntries(Object.entries(all).filter(([key]) => !STAY.includes(key))));
         if (kept.api?.vision) delete kept.api.vision.key;

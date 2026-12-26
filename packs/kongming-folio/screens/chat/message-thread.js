@@ -47,8 +47,8 @@ export function createThreadRenderer(page) {
         const items = v.items.map((it, at) => capsuleAt(at) + pickRow(it, messageHTML(it)) + roundOf(it)).join('') + capsuleAt(v.items.length);
         const arch = v.archive ?? { hasMore: false, loadedShards: 0, remainingCount: 0, loading: false, error: '' };
         const archive = archiveBar(arch);
-        const notice = !v.enabled ? '' : (v.error ? `<div class="lv-errorline" role="status">${esc(v.error.message)}${v.error.hint ? `<small class="lv-errorhint">${esc(v.error.hint)}</small>` : ''}${v.error.kind === 'timeout' ? ` ${go('settings/model', '检查模型', 'lv-link')}` : ''}${v.error.kind === 'unconfigured' ? ` ${go('settings/model', '检查模型', 'lv-link')}` : ''}</div>` : '');
-        const unconfigured = v.enabled && !v.transport.configured ? data.capabilities?.localTools ? '<div class="lv-note lv-chatnote"><button class="lv-btn lv-link" data-local-book="lines">先接好模型，TA 才能回你</button></div>' : `<div class="lv-note lv-chatnote">还没接模型，消息发出去 TA 也收不到。${go('settings/model', '去接模型', 'lv-link')}</div>` : '';
+        const notice = !v.enabled ? '' : (v.error ? `<div class="lv-errorline" role="status">${esc(v.error.message)}${v.error.hint ? `<small class="lv-errorhint">${esc(v.error.hint)}</small>` : ''}${v.error.kind === 'timeout' ? ` ${go('settings/lines/chat', '检查模型', 'lv-link')}` : ''}${v.error.kind === 'unconfigured' ? ` ${go('settings/lines/chat', '检查模型', 'lv-link')}` : ''}</div>` : '');
+        const unconfigured = v.enabled && !v.transport.configured ? data.capabilities?.localTools ? '<div class="lv-note lv-chatnote"><button class="lv-btn lv-link" data-local-book="lines">先接好模型，TA 才能回你</button></div>' : `<div class="lv-note lv-chatnote">还没接模型，消息发出去 TA 也收不到。${go('settings/lines/chat', '去接模型', 'lv-link')}</div>` : '';
         const pokeBar = v.enabled && v.isQuietPresence
             ? `<div class="lv-poke-bar lv-chatnote"><span>${c.presence === 'asleep' ? '对方可能睡了，消息会等 TA 醒来再回' : '对方在忙，消息会等 TA 有空再回'}</span>${btn('poke', '戳一戳', 'lv-paperbtn')}</div>`
             : '';

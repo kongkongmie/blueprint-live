@@ -167,3 +167,23 @@
 #bp-live-root .lv-nickinput {width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;border:1px solid var(--lv-border);border-radius:8px;background:transparent;color:var(--lv-ink);font:inherit;}
 #bp-live-root [data-nick] {min-width:0;}
 #bp-live-root .lv-appitem [data-nick] small {display:block;}
+
+/* 接口页：填过的线路排成一列，整行点了就切过去。 */
+#bp-live-root .lv-ports .lv-linerow {padding:4px 0;}
+#bp-live-root .lv-linelist {display:grid;gap:8px;margin:8px 0;}
+#bp-live-root .lv-lineitem {display:flex;align-items:stretch;min-width:0;border:1px solid var(--lv-border);border-radius:var(--lv-r-m);background:var(--lv-surface);overflow:hidden;}
+#bp-live-root .lv-lineitem[data-on=true] {border-color:var(--lv-accent);background:var(--lv-accent-soft);}
+#bp-live-root .lv-lineitem .lv-linepick {display:flex;flex:1;align-items:center;justify-content:flex-start;gap:10px;min-width:0;min-height:52px;padding:8px 12px;border:0;border-radius:0;background:var(--lv-clear);color:var(--lv-ink);text-align:left;}
+#bp-live-root .lv-lineitem .lv-linepick > span {flex:1;min-width:0;overflow-wrap:anywhere;}
+#bp-live-root .lv-linepick b {display:block;font:500 calc(15px*var(--lv-fs))/1.5 var(--lv-font-title);}
+#bp-live-root .lv-linepick small {display:block;color:var(--lv-ink-muted);font-size:calc(12.5px*var(--lv-fs));line-height:1.5;}
+#bp-live-root .lv-linemark {flex:none;display:grid;place-items:center;width:20px;height:20px;border:1px solid var(--lv-border);border-radius:var(--lv-r-pill);}
+#bp-live-root .lv-lineitem[data-on=true] .lv-linemark {border-color:var(--lv-accent);background:var(--lv-accent);color:var(--lv-on-accent);}
+#bp-live-root .lv-lineitem .lv-lineedit {flex:none;min-width:48px;min-height:52px;padding:0 10px;border:0;border-left:1px solid var(--lv-border-soft);border-radius:0;background:var(--lv-clear);color:var(--lv-accent-ink);}
+#bp-live-root .lv-linefoot {display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px;}
+#bp-live-root .lv-linefoot > .lv-btn {flex:1 1 92px;width:auto;min-height:42px;margin:0;padding:0 12px;}
+#bp-live-root .lv-linesum .lv-setlink small {overflow-wrap:anywhere;}
+#bp-live-root .lv-linerow > .lv-btn {min-height:40px;}
+#bp-live-root .lv-sheet .lv-formstack select {min-height:40px;}
+#bp-live-root .lv-sheet .lv-formstack input:not([type=checkbox]) {min-height:40px;}
+#bp-live-root .lv-ports [role=status]:empty {display:none;}

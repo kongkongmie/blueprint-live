@@ -2,6 +2,7 @@
 // 人生里可以改全部；剧情里的手机名字跟随酒馆。开局页还没有人生，用 draft 模式先存着。
 import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon, portrait } from '../parts.js';
+import { longText } from './long-text.js';
 import { showError, wire } from './shared.js';
 
 const drafts = new WeakMap(); // 开局前先定好的身份
@@ -43,7 +44,7 @@ export function openIdentity(ctx, { draft = null, target, onSaved } = {}) {
             : `<div class="lv-me-fixed"><b>${esc(now.name || '用户')}</b><small>名字跟随酒馆当前人设</small></div>`}</div>
         ${choices.length ? `<details class="lv-me-choices"><summary>换成现成的身份 <small>${choices.length} 个</small>${icon('down', 14)}</summary><div>${choices.map((who, i) =>
             btn('use:' + i, `${face(who)}<span><b>${esc(who.name)}</b><small>${esc([who.label, snippet(who.persona)].filter(Boolean).join(' · '))}</small></span>`, 'lv-me-choice')).join('')}</div></details>` : ''}
-        ${!editable && profile.tavern ? `<div class="lv-journal-paper"><b>酒馆当前人设</b><p>${esc(profile.tavern)}</p></div>` : ''}
+        ${!editable && profile.tavern ? `<div class="lv-journal-paper"><b>酒馆当前人设</b>${longText(profile.tavern)}</div>` : ''}
         <label class="lv-field">人设<textarea name="persona" class="lv-textarea" rows="6" placeholder="${editable ? '年龄、外貌、职业、和 TA 的关系' : '留空就用酒馆人设'}">${esc(now.persona ?? '')}</textarea></label>
         ${contacts.length ? `<details class="lv-me-choices"><summary>对某个人换一种说法 ${icon('down', 14)}</summary><label class="lv-field">对谁<select name="contact">${contacts.map(c => `<option value="${esc(c.id)}">${esc(shownName(c))}</option>`).join('')}</select></label>
             <textarea name="override" aria-label="只对这个人用的人设" rows="4" class="lv-textarea" placeholder="留空就用上面那份"></textarea></details>` : ''}

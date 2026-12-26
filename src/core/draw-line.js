@@ -14,7 +14,8 @@ export function createDrawLine({ host, kernel, config, fetchImpl }) {
     async function print(route) {
         const keys = host.drawKey;
         if (route.key) return keyPrint(route.key);
-        const kept = await keys.print?.() || host.miao?.keyHash();
+        // 换过 key 之后喵喵记的指纹可能还是旧的那把，不能拿来排队。
+        const kept = await keys.print?.() || (await keys.mayGuess?.() !== false && host.miao?.keyHash());
         if (kept) return kept;
         const key = await keys.deviceKey();
         if (key) return keyPrint(key);
@@ -23,8 +24,14 @@ export function createDrawLine({ host, kernel, config, fetchImpl }) {
     return {
         address,
         on: () => config().cloudQueue,
-        async run({ route, ...options }) {
-            return drawInLine({ ...options, wire: line(), url: address(), keyHash: await print(route), timers: kernel.timers });
+        async run({ route, shoot, ...options }) {
+            const keyHash = await print(route);
+            // 代发用的是酒馆当下选中的那把：排队时换了 key 就别发，免得排的和用的不是同一把。
+            const same = async (...args) => {
+                if (route.relay && await print(route) !== keyHash) throw new LiveError('queue', '排队时换过 key 了，图没有发出去，再点一次');
+                return shoot(...args);
+            };
+            return drawInLine({ ...options, shoot: same, wire: line(), url: address(), keyHash, timers: kernel.timers });
         },
         async check() {
             const controller = new AbortController(), untrack = kernel.requests.track(controller);

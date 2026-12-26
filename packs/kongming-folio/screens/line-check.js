@@ -32,7 +32,7 @@ export async function testLine(ctx, button) {
 export function lineNote(ctx) {
     const { data } = ctx;
     if (!ctx.isEnabled() || data.getTransportStatus().configured) return '';
-    return `<div class="lv-homeask"><span><b>还没接模型</b><small>TA 收到消息也回不了</small></span>${connect(data, 'settings/model')}</div>`;
+    return `<div class="lv-homeask"><span><b>还没接模型</b><small>TA 收到消息也回不了</small></span>${connect(data, 'settings/lines/chat')}</div>`;
 }
 /** 主屏：人生里有了第一个人，问一句要不要主动。答过就不再出现。 */
 export function askRoutine(ctx) {

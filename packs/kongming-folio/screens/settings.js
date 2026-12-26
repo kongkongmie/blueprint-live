@@ -2,7 +2,8 @@
 import { buildSettingsView } from '../../../src/apps/settings-view.js';
 import { isApiDetour } from '../../../src/apps/life-view.js';
 import { btn, esc, go, heading, icon } from '../parts.js';
-import { lineRow } from './line-check.js';
+import { linesScreen } from './lines/index.js';
+import { fillDrawStatus, linesBlock } from './lines/status.js';
 import { feedSettings } from './settings-feed.js';
 import { apiDetour, modelSettings } from './settings-model.js';
 import { moreSettings } from './settings-more.js';
@@ -10,14 +11,17 @@ import { saveSettings } from './settings-save.js';
 import { soundSettings } from './settings-sound.js';
 import { intro, showError, sw, wire } from './shared.js';
 
-const ADVANCED = ['save', 'usage', 'me', 'time', 'chat', 'images', 'stickers', 'trouble'];
+const ADVANCED = ['save', 'usage', 'me', 'time', 'chat', 'model', 'images', 'stickers', 'trouble'];
 const choice = (act, rows, current) => `<div class="lv-setpick" role="group">${rows.map(([key, title, note]) => btn(`${act}:${key}`, `<b>${title}</b><small>${note}</small>`, current === key ? 'lv-selected' : '').replace('<button ', `<button aria-pressed="${current === key}" `)).join('')}</div>`;
 
 export function settings(el, ctx, route) {
     const { data, ui } = ctx, local = !!data.capabilities?.localTools;
     const path = route?.path ?? ui.route?.path ?? 'settings';
     if (isApiDetour(path)) return apiDetour(el, ctx, path);
-    const page = path.split('/')[1] === 'vision' ? 'images' : path.split('/')[1] ?? '';
+    const [, sub = '', focus = ''] = path.split('/');
+    // 「识图」的旧地址直接落到接口页的识图那一段。
+    if (sub === 'lines' || sub === 'vision') return linesScreen(el, ctx, sub === 'vision' ? 'vision' : focus);
+    const page = sub;
     const v = buildSettingsView(data);
     function refreshInPlace() {
         const scroll = el.querySelector('.lv-folio').scrollTop;
@@ -44,6 +48,7 @@ export function settings(el, ctx, route) {
     function first() {
         const fresh = v.enabled && data.updates?.state().newer;
         return `${intro('手机偏好', '设置')}${fresh ? `<section class="lv-setblock"><h3>有新版 ${esc(fresh)}</h3><p class="lv-note">更新完会刷新酒馆页面，聊天和设置都在。</p>${btn('update-run', '更新', 'lv-primary')}</section>` : ''}${sw('toggle-enabled', '蓝图 Live', v.enabled ? '开着' : '关着 · 不收发消息，不请求模型，也不写进正文；存过的都还能看', v.enabled)}
+            ${linesBlock(data)}
             <section class="lv-setblock"><h3>TA 主动找我</h3>${sw('toggle-routine', '让 TA 主动来找我', routineNote, !attached && !!v.worldState.routineEnabled, attached)}
                 ${attached ? go('settings/time', '改时间怎么走', 'lv-link') : ''}
                 <label class="lv-field">每天最多用几次额度 <output data-budget>${v.budget.limit} 次（今天用了 ${v.budget.used} 次）</output><input type="range" min="0" max="30" value="${v.budget.limit}" name="budget" data-setting></label>
@@ -54,7 +59,6 @@ export function settings(el, ctx, route) {
             ${sound.row()}
             <section class="lv-setblock"><h3>外观</h3>${go('diy', `<span><b>配色、字体、壁纸</b><small>主屏上长按空白处，可以自己摆图标</small></span>${icon('right', 16)}`, 'lv-setlink')}</section>
             ${data.privacyLock ? `<section class="lv-setblock"><h3>锁屏</h3>${go('settings/lock', `<span><b>锁屏密码</b><small>${data.privacyLock.status().hasPasscode ? '开着 · 点进去可以取消' : '没有设，打开就能用'}</small></span>${icon('right', 16)}`, 'lv-setlink')}</section>` : ''}
-            <section class="lv-setblock"><h3>接模型</h3>${lineRow(ctx, 'settings/model')}</section>
             ${go('settings/advanced', `<span><b>高级</b><small>备份、用量、记忆、提示词、排障</small></span>${icon('right', 16)}`, 'lv-setlink')}
             ${v.pendingSave ? '<p class="lv-warning">有一次保存没成功，改动还在内存里。请重试或重新打开聊天。</p>' : ''}`;
     }
@@ -108,8 +112,5 @@ export function settings(el, ctx, route) {
             catch (err) { showError(ctx, err); }
         },
     });
-    if (path === 'settings/vision') {
-        ui.route.path = 'settings/images';
-        model.openVisionSettings();
-    }
+    fillDrawStatus(el, data);
 }
