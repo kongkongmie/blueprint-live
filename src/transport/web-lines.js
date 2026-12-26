@@ -110,6 +110,7 @@ export async function createWebLines(host) {
         const key = 'direct:' + hashText(identity, identity.length);
         return {
             timeoutMs: line.timeoutMs,
+            line: () => ({ name: line.name, model: line.model }),
             supportsLowReasoning: () => role !== 'vision',
             imageRoute: () => key,
             imageTarget: () => ({ id, key, model: line.model, probe: true }),

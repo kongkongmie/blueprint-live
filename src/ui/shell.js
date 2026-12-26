@@ -118,6 +118,11 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
         offEvents.push(() => { for (const finish of progress.values()) finish(); });
         sc.on('privacy-lock:changed', onPrivacyChange);
         sc.on('save:notice', ({ type }) => { if (SAVE_NOTES[type]) toast(SAVE_NOTES[type]); });
+        sc.on('image:missed', () => toast('TA 没看到这张图，只收到了文字。去「设置 → 接模型」看看现在用的线路'));
+        // 在副 API 中心换了线路，开着的页面跟着更新。
+        const onLine = () => scheduleRefresh('transport:line');
+        hostWin.addEventListener('blueprint-subapi-state', onLine);
+        offEvents.push(() => hostWin.removeEventListener('blueprint-subapi-state', onLine));
         syncContext();
         sc.on('context:changed', onContextChange);
         sc.on('chat:switched', () => {

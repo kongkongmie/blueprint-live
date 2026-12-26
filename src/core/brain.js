@@ -1,3 +1,4 @@
+import { turnImages } from '../media/turn-images.js';
 import brainTemplates from '../../prompts/modules/brain.js';
 import { createContact, createDefaultPhoneState, createThread, makeId } from '../storage/schema.js';
 import { parseReply, stripThinking } from '../memory/line-protocol.js';
@@ -202,7 +203,8 @@ export function createBrain(ctx) {
         const latest = Object.values(life.phone.threads).flatMap(t => t.softSummaries ?? []).sort((a, b) => b.createdAt - a.createdAt)[0];
         return [life.name, names, latest?.diaryText].filter(Boolean).join('｜').slice(0, 120);
     });
-    async function request(turn) {
+    /** 拼一份主脑的请求。等图期间可能有撤回或转述写进来，会再拼一次。 */
+    function build(turn) {
         const settings = getSettings(), phone = scope.getPhoneState(), profile = get();
         const contact = phone.contacts[BRAIN], thread = phone.threads[BRAIN];
         const wall = phone.wall === true ? readWall() : null;
@@ -259,13 +261,33 @@ export function createBrain(ctx) {
         turn.storyTime = '';
         const latestUser = hot.findLast(msg => msg.from === 'me');
         turn.brainRevision = turn.poked && !ids.size || ids.has(latestUser?.id) ? (phone.userRevision ?? 0) : null;
-        turn.controller?.signal.throwIfAborted();
-        await scope.mutatePhone(p => {
+        return { messages, transcriptMessage: built.messageOf('input'), meta: turn.promptMeta,
+            imageCandidates: signal.filter(msg => msg.from === 'me' && msg.kind === 'image' && msg.imagePending === true && msg.src),
+            included: new Set([...recent, ...signal].map(msg => msg.id)) };
+    }
+    async function request(turn) {
+        const include = ({ included, imageCandidates }, signal) => {
+            const pictures = new Set(imageCandidates.map(msg => msg.id));
+            return scope.mutatePhone(p => {
+                signal?.throwIfAborted();
+                for (const msg of p.threads[BRAIN].hotMessages) {
+                    if (msg.from !== 'me' || msg.kind === 'retracted' || !included.has(msg.id)) continue;
+                    msg.seenByPeer = true;
+                    if (pictures.has(msg.id)) delete msg.imagePending; // 图只随第一次请求带
+                }
+            });
+        };
+        const prompt = build(turn);
+        if (!prompt.imageCandidates.length) {
             turn.controller?.signal.throwIfAborted();
-            const included = new Set([...recent, ...signal].map(msg => msg.id));
-            for (const msg of p.threads[BRAIN].hotMessages) if (msg.from === 'me' && msg.kind !== 'retracted' && included.has(msg.id)) msg.seenByPeer = true;
+            await include(prompt, turn.controller?.signal);
+            return { messages: prompt.messages, maxTokens, forceSubApi: true };
+        }
+        const prepareMessages = turnImages({
+            ctx, threadId: BRAIN, build: () => build(turn), include, alive: () => !!scope.getPhoneState()?.threads[BRAIN],
+            captioned: ids => scope.getPhoneState().threads[BRAIN].hotMessages.filter(msg => ids.has(msg.id) && msg.vision?.caption).length,
         });
-        return { messages, maxTokens, forceSubApi: true };
+        return { prepareMessages, maxTokens, forceSubApi: true };
     }
     async function accept(turn) {
         await ctx.feats.markTold(turn.featIds);

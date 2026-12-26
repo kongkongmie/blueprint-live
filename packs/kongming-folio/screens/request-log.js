@@ -1,6 +1,6 @@
 // 空明手札 · 最近发出的请求：真正发给模型的全文，和模型回的原话。
 import { btn, empty, esc, heading } from '../parts.js';
-import { ROUTE_NAMES } from './line-check.js';
+import { ROUTE_NAMES, lineTitle } from './line-check.js';
 import { wire } from './shared.js';
 
 const roleNames = { system: '系统', user: '用户', assistant: 'AI' };
@@ -17,11 +17,11 @@ const wholeText = row => [...row.messages.map(m => `［${roleNames[m.role] ?? m.
 function listPage(rows) {
     if (!rows.length) return empty({ title: '还没有请求', desc: '打开酒馆或刷新之后发出去的才会记在这里。' });
     return `<ul class="lv-sentlist">${rows.map(row => `<li>${btn('open:' + row.id,
-        `<b>${esc(row.title)}</b><span>${size(row)}</span><small>${time(row.at)}</small><small${row.ok ? '' : ' data-bad'}>${result(row)}</small>`)}</li>`).join('')}</ul>`;
+        `<b>${esc(row.title)}</b><span>${size(row)}</span><small>${esc([time(row.at), lineTitle(row.line)].filter(Boolean).join(' · '))}</small><small${row.ok ? '' : ' data-bad'}>${result(row)}</small>`)}</li>`).join('')}</ul>`;
 }
 
 function detailPage(row) {
-    return `<p class="lv-note">${esc([time(row.at), routes[row.route] ?? row.route, `发出${row.exact ? ' ' : ''}${size(row)}`, `用了 ${(row.ms / 1000).toFixed(1)} 秒`, result(row) + (row.message ? `：${row.message}` : '')].join(' · '))}</p>
+    return `<p class="lv-note">${esc([time(row.at), routes[row.route] ?? row.route, lineTitle(row.line), `发出${row.exact ? ' ' : ''}${size(row)}`, `用了 ${(row.ms / 1000).toFixed(1)} 秒`, result(row) + (row.message ? `：${row.message}` : '')].filter(Boolean).join(' · '))}</p>
         ${row.carried.length ? `<h3>档案里带了</h3><p class="lv-roundextra">${row.carried.map(name => `<span>${esc(name)}</span>`).join('')}</p>` : ''}
         <h3>发出去的</h3>${row.messages.map((m, i) => box(`${i + 1} · ${roleNames[m.role] ?? m.role} · ${firstLine(m.content)}`, m.content)).join('')}
         <h3>模型回的</h3>${row.sections.length ? row.sections.map(part => box(part.title || '开头', part.text, true)).join('') : '<p class="lv-note">没有收到内容。</p>'}`;

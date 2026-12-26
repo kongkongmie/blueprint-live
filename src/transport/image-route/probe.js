@@ -72,21 +72,25 @@ export function createImageRoute({ kernel, getSettings, resolveRoute, readVerdic
             return runTest({ route, adapter, target: adapter?.imageTarget?.() });
         },
         prepare({ route, adapter, manual, purpose, signal }) {
-            let target;
+            let target, trusted = false; // trusted：没测出结果，但中心认得这个模型能看图
             function current() {
                 const now = resolveRoute({ manual, purpose });
                 if (now.route !== route) return false;
                 const next = now.adapter?.imageTarget?.();
                 return !!target && next?.key === target.key;
             }
-            const imageRouteReady = () => current() && ready(adapter, target);
+            const imageRouteReady = () => current() && (ready(adapter, target)
+                || trusted && enabled() && mode() === 'auto' && verdict(adapter, target) == null);
             return {
                 imageRouteReady,
                 async ensureImageRoute() {
                     if (!enabled()) return false;
                     target = adapter.imageTarget?.();
                     if (!current()) return false;
-                    if (needsProbe(adapter, target)) await runTest({ route, adapter, target, automatic: true, signal });
+                    if (needsProbe(adapter, target)) {
+                        await runTest({ route, adapter, target, automatic: true, signal });
+                        trusted = target.supported === true && verdict(adapter, target) == null; // 线路真拒图时还会退回文字
+                    }
                     return imageRouteReady();
                 },
             };

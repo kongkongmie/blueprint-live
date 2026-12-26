@@ -9,6 +9,7 @@ import { messageTokens } from '../memory/request.js';
 import { readReplyMetadata } from './adapters/reply-metadata.js';
 import { isImageTypeRejection } from './adapters/connection-manager.js';
 import { visionFailure } from './adapters/vision.js';
+import { missedImages, sightOf } from './line-info.js';
 import { createImageRoute } from './image-route/probe.js';
 
 const RECENT_MAX = 12;
@@ -48,6 +49,10 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
     const record = entry => { recent.push(entry); if (recent.length > RECENT_MAX) recent.shift(); };
 
     const images = createImageRoute({ kernel, getSettings, resolveRoute, readVerdict, writeVerdict, request: opts => api.request(opts) });
+    /** 有没有另一条线路能替聊天模型看图。独立版要和聊天线路不是同一条才算。 */
+    const hasAssistant = () => adapters.direct
+        ? ![undefined, resolveRoute().adapter?.imageTarget?.()?.key].includes(resolveRoute({ purpose: 'vision' }).adapter?.imageTarget?.()?.key)
+        : !!adapters.vision?.resolve?.();
     const api = {
         resolveRoute,
         getDiagnostics: () => recent.map(e => ({ ...e })),
@@ -57,7 +62,8 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
         status({ manual = true } = {}) {
             const r = resolveRoute({ manual });
             return {
-                configured: r.route !== 'none', route: r.route, costWarning: !!r.costWarning,
+                configured: r.route !== 'none', route: r.route, line: r.adapter?.line?.() ?? { name: '', model: '' },
+                sight: sightOf({ enabled: getSettings().api.modelImages?.enabled, hint: images.hint(), assistant: hasAssistant() }), costWarning: !!r.costWarning,
                 timeoutMs: r.adapter?.timeoutMs ?? timeoutFor(r.route),
                 blueprintCaps: adapters.blueprint?.isReady() ? adapters.blueprint.capsLevel() : 0,
                 backgroundAllowed: !!adapters.direct?.resolve({ manual: false }) || r.route === 'blueprint' || r.route === 'connection',
@@ -75,6 +81,7 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
             const { route, adapter } = isVision && !adapters.direct
                 ? { route: 'vision', adapter: adapters.vision }
                 : resolveRoute({ manual, purpose, lineId: opts.lineId });
+            const line = adapter?.line?.() ?? { name: '', model: '' };
             const timeoutMs = opts.timeoutMs ?? adapter?.timeoutMs ?? timeoutFor(route);
             const { maxTokens } = opts;
 
@@ -95,7 +102,7 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
                 if (value) entry.model = secret && String(model).includes(secret) ? '••••' : value;
             };
             if (isVision) diagnoseModel(adapter?.model?.(opts.backupModel));
-            else if (opts.target) diagnoseModel(opts.target.model);
+            else diagnoseModel(opts.target?.model ?? line.model);
             if (route === 'blueprint') entry.followWrap = settings.followAntiReview;
             if (!adapter) {
                 entry.kind = 'unconfigured';
@@ -173,6 +180,7 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
                     throw new LiveError('empty', '模型返回为空', { route });
                 }
                 Object.assign(entry, { ok: true, ms: Date.now() - t0, kind: 'ok' });
+                if (settings.modelImages?.enabled && missedImages(entry.imageStats)) kernel.bus?.emit?.('image:missed', { purpose });
                 return { ...result, route };
             } catch (error) {
                 const out = error instanceof LiveError ? Object.assign(error, { route: error.route ?? route }) : normalizeError(error, { signal: controller.signal, route });
@@ -202,7 +210,7 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
                     const texts = sent.map(m => ({ content: Array.isArray(m.content) ? m.content.map(part => part.text ?? '').join('') : m.content ?? '' }));
                     const spent = { purpose, exact, input: exact ? input : messageTokens(texts), output: output > 0 ? output : messageTokens([{ content: answered?.text ?? '' }]) };
                     onUsage(spent);
-                    onSent({ ...spent, at: t0, ms: entry.ms, route, ok: entry.ok, kind: entry.kind, message: entry.message, messages: sent, reply: answered?.text });
+                    onSent({ ...spent, at: t0, ms: entry.ms, route, line: { name: line.name, model: entry.model ?? '' }, ok: entry.ok, kind: entry.kind, message: entry.message, messages: sent, reply: answered?.text });
                 }
                 signal?.removeEventListener?.('abort', onCaller);
                 untrack();

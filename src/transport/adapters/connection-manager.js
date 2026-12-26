@@ -67,6 +67,10 @@ export function createConnectionAdapter({ getService, getProfileId, getSource, g
         isReady() { return Boolean(getService?.() && getProfileId?.()); },
         imageTarget,
         imageVerdict,
+        line() {
+            try { const profile = getService?.()?.getProfile?.(getProfileId?.()); return { name: String(profile?.name ?? ''), model: String(profile?.model ?? '') }; }
+            catch { return { name: '', model: '' }; }
+        },
         imageRoute() {
             const target = imageTarget();
             if (!target || getDirectMode?.() === 'no') return '';

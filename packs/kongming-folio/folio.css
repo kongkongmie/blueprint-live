@@ -457,4 +457,6 @@
 #bp-live-root .lv-payslip strong {display:block;margin:4px 0 6px;font:300 calc(38px*var(--lv-fs))/1.3 var(--lv-font-title);}
 #bp-live-root .lv-payslip p {margin:0;text-wrap:balance;}
 #bp-live-root .lv-payslip small {display:block;margin-top:8px;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-keysteps {margin:0;padding-inline-start:2.2em;list-style:decimal;}
+#bp-live-root .lv-keysteps li + li {margin-top:6px;}
 #bp-live-root .lv-note a {color:var(--lv-accent);text-decoration:underline;text-underline-offset:3px;}

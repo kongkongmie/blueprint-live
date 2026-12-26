@@ -17,7 +17,7 @@ import { readStoryForContact, resolveContactWorld } from './contact-world.js';
 import { safeHttpUrl } from '../media/sanitize.js';
 import { searchAllowed, siteInfo } from '../media/search.js';
 import { buildWebShare } from '../memory/share-protocol.js';
-import { attachModelImages, loadModelImages } from '../media/model-image.js';
+import { turnImages } from '../media/turn-images.js';
 import { BRAIN } from './brain.js';
 import { parseGroupReply } from './floor-groups.js';
 import { groupBrief, isLifeGroup } from './life-groups.js';
@@ -204,57 +204,16 @@ export function createCadenceModule(ctx) {
                         void saved.catch(error => kernel.logger.warn?.('[蓝图Live] 保存请求已读失败', error));
                     }
                 };
-                const prepareMessages = ({ signal, ensureImageRoute, imageRouteReady } = {}) => {
-                    const initial = buildPrompt();
-                    if (!initial.imageCandidates.length) {
-                        markIncluded(initial, signal);
-                        return initial.messages;
-                    }
-                    return (async () => {
-                        const imageSettings = getSettings().api.modelImages;
-                        const supported = imageSettings.enabled && await ensureImageRoute();
-                        const loaded = imageSettings.enabled && supported
-                            ? await loadModelImages(initial.imageCandidates, imageSettings, host.readModelImage?.bind(host), signal)
-                            : null;
-                        const captioning = !supported && ctx.vision.enabled();
-                        if (captioning) {
-                            await Promise.all(initial.imageCandidates.slice(0, imageSettings.maxCount)
-                                .map(msg => ctx.vision.describe(turn.threadId, msg.id, signal)));
-                        }
-                        // 等待读图期间可能发生撤回，重新按当前可见内容组装。
-                        signal?.throwIfAborted();
-                        const prompt = loaded || captioning ? buildPrompt() : initial;
-                        await markIncluded(prompt, signal);
-                        signal?.throwIfAborted();
-                        if (!inSave(turn)) throw new Error('存档已切换');
-                        if (!prompt.imageCandidates.length || !imageSettings.enabled || !getSettings().api.modelImages.enabled) return prompt.messages;
-                        if (!loaded || !imageRouteReady?.()) {
-                            const captions = prompt.imageCandidates.filter(m => m.vision?.caption).length;
-                            return { messages: prompt.messages, imageStats: { unsupported: prompt.imageCandidates.length - captions, captions } };
-                        }
-                        const available = prompt.meta.hardCapped ? Math.max(0, prompt.meta.budget - prompt.meta.bodyTokens) : Infinity;
-                        const result = attachModelImages(prompt, prompt.imageCandidates, loaded, available);
-                        turn.promptMeta.imageTokens = result.imageStats.tokens;
-                        turn.promptMeta.imageWireBytes = result.imageStats.wireBytes;
-                        turn.promptMeta.bodyTokens += result.imageStats.tokens;
-                        turn.promptMeta.tokens += result.imageStats.tokens;
-                        return {
-                            ...result, plainMessages: prompt.messages,
-                            async onImageRejected(signal) {
-                                if (ctx.vision.enabled()) {
-                                    await Promise.all(prompt.imageCandidates.slice(0, imageSettings.maxCount)
-                                        .map(msg => ctx.vision.describe(turn.threadId, msg.id, signal)));
-                                }
-                                signal.throwIfAborted();
-                                const fallback = buildPrompt();
-                                const ids = new Set(prompt.imageCandidates.map(msg => msg.id));
-                                const captions = getComposedState(curChatId, turn.lifeId ?? null).threads[turn.threadId]?.hotMessages
-                                    .filter(msg => ids.has(msg.id) && msg.vision?.caption).length ?? 0;
-                                return { messages: fallback.messages, imageStats: { captions } };
-                            },
-                        };
-                    })();
-                };
+                const prepareMessages = turnImages({
+                    ctx, threadId: turn.threadId, build: buildPrompt, include: markIncluded, alive: () => inSave(turn),
+                    captioned: ids => getComposedState(curChatId, turn.lifeId ?? null).threads[turn.threadId]?.hotMessages
+                        .filter(msg => ids.has(msg.id) && msg.vision?.caption).length ?? 0,
+                    onTokens({ tokens, wireBytes }) {
+                        Object.assign(turn.promptMeta, { imageTokens: tokens, imageWireBytes: wireBytes });
+                        turn.promptMeta.bodyTokens += tokens;
+                        turn.promptMeta.tokens += tokens;
+                    },
+                });
                 return { prepareMessages, maxTokens };
             },
             parseReply: (text, turn) => {

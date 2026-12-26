@@ -6,10 +6,14 @@ export const ROUTE_NAMES = { blueprint: '蓝图主脑接的模型', connection: 
 const connect = (data, path, text = '去接模型', cls = 'lv-smallprimary') => (data.capabilities?.localTools
     ? `<button type="button" class="lv-btn ${cls}" data-local-book="lines">${text}</button>` : go(path, text, cls));
 
+const SIGHT = { direct: '能直接看图', probe: '看图还没测过，第一次发图时会先试', assistant: '看不了图，由识图助手转述', none: '看不了图，TA 只收到文字', off: '' };
+/** 「线路名 · 模型名」；都读不到就是空的。 */
+export const lineTitle = line => [...new Set([line?.name, line?.model].filter(Boolean))].join(' · ');
+
 /** 开局页和设置页：现在靠什么回信，旁边能当场测。 */
 export function lineRow(ctx, path) {
     const { data } = ctx, line = data.getTransportStatus();
-    return `<div class="lv-linerow" data-ready="${line.configured}"><span><b>${line.configured ? '模型接好了' : '还没接模型'}</b><small data-line-result role="status">${line.configured ? `用${esc(data.capabilities?.localTools ? '手札里的线路' : ROUTE_NAMES[line.route] ?? '已选的线路')}回信` : '没有模型，TA 收到消息也回不了'}</small></span>${line.configured ? btn('test-line', '测一下', 'lv-paperbtn') : ''}${connect(data, path, line.configured ? '更换' : '去接模型', line.configured ? 'lv-link' : 'lv-smallprimary')}</div>`;
+    return `<div class="lv-linerow" data-ready="${line.configured}"><span><b>${line.configured ? '模型接好了' : '还没接模型'}</b>${line.configured && lineTitle(line.line) ? `<small class="lv-linename">现在用：${esc(lineTitle(line.line))}</small>` : ''}<small data-line-result role="status">${line.configured ? `用${esc(data.capabilities?.localTools ? '手札里的线路' : ROUTE_NAMES[line.route] ?? '已选的线路')}回信${SIGHT[line.sight] ? '。' + SIGHT[line.sight] : ''}` : '没有模型，TA 收到消息也回不了'}</small></span>${line.configured ? btn('test-line', '测一下', 'lv-paperbtn') : ''}${connect(data, path, line.configured ? '更换' : '去接模型', line.configured ? 'lv-link' : 'lv-smallprimary')}</div>`;
 }
 export async function testLine(ctx, button) {
     const out = button.closest('.lv-linerow')?.querySelector('[data-line-result]');

@@ -5,6 +5,7 @@
 // - 错误按 SubApiError { code, outcome } 映射；outcome 'unknown' = 可能已扣费，绝不自动重发。
 // - 内核同用途在途上限 1：超出自动排队（signal 可取消）。进度事件 window 'blueprint-subapi-request' 在请求期间监听。
 import { LiveError, normalizeSubApiError } from '../../core/errors.js';
+import { blueprintLine } from '../line-info.js';
 import { readReplyMetadata } from './reply-metadata.js';
 
 export const PROGRESS_EVENT = 'blueprint-subapi-request';
@@ -38,6 +39,7 @@ export function createBlueprintAdapter({ getBridge, win = globalThis, onProgress
         capsLevel: caps,
         imageTarget,
         imageVerdict,
+        line: () => blueprintLine(win, imageTarget()),
         /** 稳定线路指纹；不能直传图时返回空串。ok=null（未知模型）按用户「聊天模型能直接看图吗」：自动 = 不能（除非测过 / 学到能），能 = 允许。 */
         imageRoute() {
             const target = imageTarget();

@@ -63,6 +63,12 @@ export function apiDetour(el, ctx, path) {
     });
 }
 
+// 只引导国内站；国际站 z.ai 的 key 在这里用不了。
+const outside = (url, text) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+const ZHIPU_STEPS = `<ol class="lv-note lv-keysteps"><li>打开 ${outside('https://open.bigmodel.cn/', '智谱开放平台 open.bigmodel.cn')}，点右上角「注册 / 登录」，按提示注册。</li>
+    <li>登录后打开 ${outside('https://bigmodel.cn/usercenter/proj-mgmt/apikeys', 'API Keys 页面')}，新建一个 key 并复制。要「标准 API」的，不要选套餐的。</li>
+    <li>粘贴到上面，点「保存并测试」。</li></ol><p class="lv-note">要用国内站。国际站 z.ai 的 key 在这里不能用。</p>`;
+
 export function modelSettings(env) {
     const { ctx, v, local, saveSection, refreshInPlace } = env, { data, ui } = ctx;
     const vision = v.api.vision, t = v.transport;
@@ -75,7 +81,7 @@ export function modelSettings(env) {
             '<h2>让 TA 看图</h2><p class="lv-note">填一个免费的智谱 key，图片会先由智谱识别成文字，再交给 TA。</p>'
             + '<form class="lv-formstack" data-form="zhipu">'
             + `<label class="lv-field">智谱 API Key<input type="password" name="zhipuKey" autocomplete="new-password" placeholder="${vision.hasKey ? '已保存 · 留空直接重测' : '粘贴到这里'}"></label>`
-            + '<p class="lv-note">去 bigmodel.cn 注册 → 个人中心 → API Keys → 新建并复制。</p>'
+            + ZHIPU_STEPS
             + '<p class="lv-note" data-zhipu-result role="status" aria-live="polite"></p>'
             + `<div class="lv-sheetactions"><button class="lv-primary">保存并测试</button></div></form>`
             + '<details class="lv-vision-adv"><summary>高级</summary><p class="lv-note">回信线路无法带图时，才把图片发给此模型。只发送图片和转述指令。其它模板、酒馆连接配置、本机 Ollama 与备用模型都在这里。</p>'
@@ -159,7 +165,7 @@ export function modelSettings(env) {
             model: { title: '接模型', note: '用哪个模型回信', html: () => lineRow(ctx, 'settings/model').replace(/<button[^>]*data-act="go:settings\/model".*?<\/button>/, '')
                 + (local ? '' : routeFields(v)
                     + sw('toggle-main', '没接时借用写正文的模型', '只在你发消息时用，会花正文的额度；TA 主动来信从不用它', v.api.allowMainApiFallback)
-                    + `<p class="${t.configured ? 'lv-note' : 'lv-warning'}" data-transport>${t.configured ? `现在用：${ROUTE_NAMES[t.route]}` : '还没有接好，发消息会提示未送达。请选一个连接配置'}</p>`
+                    + (t.configured ? '' : '<p class="lv-warning" data-transport>还没有接好，发消息会提示未送达。请选一个连接配置</p>')
                     + (!t.backgroundAllowed ? '<p class="lv-note">TA 主动找你、动态和日程要用上面这两种之一，现在还没有。</p>' : '')
                     + (t.route === 'connection' && v.api.preferBlueprintSubApi ? `<p class="lv-note">${v.api.forceConnection ? '已经改成直接走酒馆连接配置' : '蓝图主脑那边还没配好，先用了酒馆连接配置'}</p>` : ''))
                 + (local || vision.mode !== 'off' ? '' : visionCard())
