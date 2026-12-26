@@ -100,7 +100,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                 const input = action === 'send' ? inputFrom(s, payloads, useDraftIds)
                     : session.read({ through: index, beforeReply, limit: 0 }).messages.filter(m => m.entryId === roundId);
                 const feeds = webFeeds(s, input, controller.signal);
-                const { prompt, social, firstSend, caught: found } = promptFor(s, input, beforeReply, [], feeds);
+                let { prompt, social, firstSend, caught: found } = promptFor(s, input, beforeReply, [], feeds);
                 // 用户自己定的每次上限只管减旧内容，人设长得减不下来也照发。
                 if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || input.some(m => m.kind !== 'retracted' && !prompt.includedUserMsgIds.includes(m.id))) {
                     throw reject('当前输入超出手机提示词预算，请缩短后再发送');
@@ -122,9 +122,25 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                     optimistic = input;
                     for (const message of input) bus.emit('message:queued', { threadId: thread.id, message: toPhoneMessage(message, s) });
                 }
+                const visionPatches = [];
+                const links = input.some(m => ctx.links.linkOf(m)) ? await Promise.all(input.map(m => ctx.links.read(m, controller.signal))) : [];
+                controller.signal.throwIfAborted();
+                if (links.some(Boolean)) {
+                    input.forEach((message, i) => {
+                        if (!links[i]) return;
+                        message.linkCard = links[i]; // 新发的随输入一起存；重抽的跟着新候选存
+                        if (action !== 'send') visionPatches.push({ id: message.id, set: { linkCard: links[i] } });
+                        else bus.emit('message:queued', { threadId: thread.id, message: toPhoneMessage(message, s) });
+                    });
+                    const rebuild = () => ({ prompt, social, caught: found } = promptFor(s, input, beforeReply, visionPatches, feeds));
+                    rebuild();
+                    if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || links.some((card, i) => card && !prompt.includedUserMsgIds.includes(input[i].id))) {
+                        for (const card of links) if (card) delete card.text; // 装不下就不带网页正文，话照发
+                        rebuild();
+                    }
+                }
                 caught = action === 'send' && found && prompt.meta.blocks.some(block => block.id === 'peek_notice' && !block.empty);
                 bus.emit('message:typing', { threadId: thread.id, typing: true });
-                const visionPatches = [];
                 const seePictures = prompt.imageCandidates.length && getSettings().api.modelImages.enabled;
                 const result = await subApi.request({ messages: prompt.messages, ...(seePictures && { prepareMessages: route => withInputImages({
                     ...route, prompt, settings: getSettings().api.modelImages, read: host.readModelImage?.bind(host),

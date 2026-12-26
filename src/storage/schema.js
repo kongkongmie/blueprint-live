@@ -90,7 +90,7 @@ export function createDefaultSettings() {
         installedThirdPartyApps: [],
         prompts: { allowUserEdit: false, overrides: {}, labels: {}, sets: [], layouts: normalizeLayouts(), globalChatStyle: '' },
         // 真搜：现代卡（同世）与平行陪伴默认开（咩咩 12-15）；但第一次真搜前必须用户明确同意（consent）
-        share: { realSearch: true, consent: false, dailySearchLimit: 10, disabledFeeds: [], extraFeeds: [] },
+        share: { realSearch: true, consent: false, readLinks: true, dailySearchLimit: 10, disabledFeeds: [], extraFeeds: [] },
         stickers: { userPacks: [], order: [], disabledPackIds: [], sameNameRandom: false, includeNsfw: true, sampleSize: 20 },
         phone: createDefaultPhoneState(),
         lives: {},
@@ -232,6 +232,7 @@ export function normalizeSettings(raw) {
     if (!isPlain(s.share)) s.share = createDefaultSettings().share;
     s.share.realSearch = s.share.realSearch !== false;
     s.share.consent = s.share.consent === true;
+    s.share.readLinks = s.share.readLinks !== false;
     s.share.dailySearchLimit = Math.min(50, Math.max(0, Math.trunc(Number(s.share.dailySearchLimit ?? 10)) || 0));
     s.share.disabledFeeds = Array.isArray(s.share.disabledFeeds) ? s.share.disabledFeeds.filter(x => typeof x === 'string') : [];
     // 额外内容源（如咩咩以后自建的 DailyHotApi）：只收 https、两种格式、最多 10 个

@@ -168,6 +168,7 @@ export function createDraftsApi(ctx) {
             bus.emit('draft:changed', { threadId, op: 'committed', count: msgs.length });
 
             const msgIds = msgs.map(m => m.id);
+            ctx.links.start(scope, threadId, msgIds);
             if (quiet) return { msgIds, deliveryState, done: Promise.resolve() };
             const done = Promise.resolve(ctx.cadence.submitBatch(threadId, msgIds));
             done.catch(() => {});

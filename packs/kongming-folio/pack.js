@@ -117,7 +117,7 @@ function renderShell(el) {
 
 export const kongmingFolio = {
     id: 'kongming-folio', name: '空明手札', version: '1.0.0', apiVersion: 1, author: 'KKM', description: '蓝晒封面、银杏、纸页风格的小手机。',
-    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'feed-follow.css', 'chat-header.css'],
+    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'link-card.css', 'feed-follow.css', 'chat-header.css'],
     capabilities: {
         palettes: ['fern', 'plum'].map(id => ({ id, name: id === 'fern' ? '月台青' : '梅子灰', kind: 'builtin', day: seedsFor(id, 'day'), night: seedsFor(id, 'night') })),
         bubbles: [{ id: 'soft', name: '柔墨' }, { id: 'line', name: '细线' }, { id: 'solid', name: '实色' }],

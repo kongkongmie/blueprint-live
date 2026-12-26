@@ -17,6 +17,10 @@ export function richSentence(msg, userName) {
     const solo = !['group', 'public'].includes(msg?.visibility);
     const user = userName && userName !== '用户' ? clip(userName) : '';
     const other = !solo ? '' : mine ? clip(msg.threadName || msg.storyIdentity) : user;
+    if (msg?.linkCard && msg.kind !== 'retracted') {
+        const { site, title, desc, said } = msg.linkCard;
+        return `发了${clip(site)}的链接${title ? `「${clip(title)}」` : ''}${detail(msg.kind === 'link' ? msg.desc || desc : desc)}${said ? `，并说：“${clip(said)}”` : ''}`;
+    }
     switch (msg?.kind) {
         case 'sticker': return `发了表情「${clip(msg.sticker)}」`;
         case 'image': {

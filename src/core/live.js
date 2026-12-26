@@ -57,6 +57,7 @@ import { prepareAvatar, prepareBackground } from './avatar-upload.js';
 import { createVisionAdapter } from '../transport/adapters/vision.js';
 import { createVisionApi, dropStaleKey } from './api-vision.js';
 import { createVisionCaption } from './vision-caption.js';
+import { createLinkCards } from './link-cards.js';
 import { createFloorApi } from './api-floor.js';
 import { createExperiencesApi } from './api-experiences.js';
 import { createLifeMeet, sameChat } from './life-meet.js';
@@ -199,10 +200,8 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     const lifeStage = createLifeStage(ctx, lifeMeet);
     lifeMeet.setHelpers({ localNovel: lifeStage.novel, digest: lifeStage.digest, ensureCard: createLifeCard(ctx) });
     const retractions = ctx.retractions = createRetractions(ctx);
-    ctx.vision = createVisionCaption(ctx, host.lines ? {
-        resolve: () => host.lines.resolve({ purpose: 'vision' }),
-        model: () => '',
-    } : adapters.vision);
+    ctx.links = createLinkCards(ctx);
+    ctx.vision = createVisionCaption(ctx, host.lines ? { resolve: () => host.lines.resolve({ purpose: 'vision' }), model: () => '' } : adapters.vision);
     ctx.social = createFeedService(ctx);
     const draw = createDraw(ctx, drawOptions);
     ctx.peek = createPeekService(ctx, peekRandom);

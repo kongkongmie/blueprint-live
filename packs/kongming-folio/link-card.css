@@ -1,0 +1,9 @@
+/* 粘进聊天的链接卡片 */
+#bp-live-root .lv-linkcard {gap:8px;width:244px;cursor:pointer;}
+#bp-live-root .lv-linkcard b {display:-webkit-box;overflow:hidden;font-weight:500;font-size:calc(15px*var(--lv-fs));line-height:1.45;-webkit-line-clamp:3;-webkit-box-orient:vertical;text-wrap:pretty;}
+#bp-live-root .lv-linkrow {display:flex;align-items:flex-start;gap:10px;}
+#bp-live-root .lv-linkrow > span {display:grid;flex:1;gap:4px;min-width:0;}
+#bp-live-root .lv-linkrow .lv-caption {display:-webkit-box;overflow:hidden;font-size:calc(12px*var(--lv-fs));-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;text-wrap:pretty;}
+#bp-live-root .lv-linkrow .lv-sharethumb {flex:none;width:60px;height:60px;margin:2px 0 0;object-fit:cover;border-radius:var(--lv-r-s);background:var(--lv-sheet);}
+#bp-live-root .lv-linkcard footer {border-top-style:solid;border-top-color:var(--lv-border-soft);color:var(--lv-ink-muted);}
+#bp-live-root .lv-richbubble + .lv-bubble {margin-top:6px;}

@@ -124,7 +124,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
         },
         visit: msgId => {
             const target = ctl.view().items.find(it => it.msg?.id === msgId)?.msg;
-            const url = safeHttpUrl(target?.url);
+            const url = safeHttpUrl(target?.linkCard?.url ?? target?.url);
             if (!url) return;
             ui.sheet(`<h2>打开外部链接？</h2><p class="lv-caption">${esc(url)}</p><div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}<a class="lv-btn lv-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">确认打开</a></div>`, { ariaLabel: '打开外部链接' });
         },

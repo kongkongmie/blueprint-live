@@ -12,6 +12,7 @@ export function paymentStatus(msg) {
 
 // 给模型看的聊天记录，写法和让它输出的一样，免得它照着另一种格式学。列表用下面的短摘要。
 export function describeTranscript(msg) {
+    if (msg?.linkCard && msg.kind === 'text') return msg.text; // 撤回后重新编辑要拿回原话
     switch (msg?.kind) {
         case 'transfer':
         case 'redpacket': {
@@ -46,8 +47,18 @@ export function describeTranscript(msg) {
     return describeMessagePlain(msg);
 }
 
+// 发来的网址读成了卡片：标题人人看得到；正文节选只给正在回信的 TA，免得小结和近况被整篇网页占满。
+function linkLine(msg, full) {
+    const { site, title, said, desc, text, failed } = msg.linkCard;
+    const head = title ? `（发来${site}的链接「${title}」${failed ? '，网页打不开，只看得到标题' : ''}）` : `（发来${site}的链接，网页打不开，看不到内容）`;
+    const own = msg.kind === 'link' ? msg.desc : said;
+    const page = !full ? [] : [desc && `简介：${desc}`, text && `网页节选：\n${text}`].filter(Boolean).join('\n').split('\n').filter(Boolean);
+    return head + (own || '') + page.map(row => '\n> ' + row).join('') + (!full && desc ? `（${desc.slice(0, 60)}）` : '');
+}
+
 export function describeMessagePlain(msg) {
     if (!msg) return '';
+    if (msg.linkCard && msg.kind !== 'retracted') return `[链接] ${msg.linkCard.title || msg.linkCard.site}${msg.linkCard.said ? ' ' + msg.linkCard.said : ''}`;
     switch (msg.kind) {
         case 'sticker': return `[表情:${msg.sticker ?? ''}]`;
         case 'share': {
@@ -85,7 +96,7 @@ export function quoteText(msg) {
 }
 
 export function matchQuote(messages, keyword) {
-    return messages.findLast(msg => canQuote(msg) && describeTranscript(msg).includes(keyword))?.id;
+    return messages.findLast(msg => canQuote(msg) && (describeTranscript(msg).includes(keyword) || msg.linkCard?.title?.includes(keyword)))?.id;
 }
 
 export function messageLine(msg, name, me = '用户', { reply = false, lookup, included } = {}) {
@@ -99,7 +110,7 @@ export function messageLine(msg, name, me = '用户', { reply = false, lookup, i
         const detail = seen && text ? (reply ? `，你在撤回前已看到：「${text}」` : `：「${text}」`) : '';
         return `${speaker}：（撤回了一条消息${detail}）`;
     }
-    const d = describeTranscript(msg);
+    const d = msg?.linkCard ? linkLine(msg, reply) : describeTranscript(msg);
     if (msg?.kind === 'system_note') return d;
     if (msg?.from === 'me' && d) included?.add(msg.id);
     const target = msg?.quoteId ? lookup?.get(msg.quoteId) : null;

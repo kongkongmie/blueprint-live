@@ -87,9 +87,19 @@ function mailCard({ mail = {} }) {
     }
 }
 
+/** 读过的链接：标题、简介、封面、来源；自己说的话留在卡片下面。 */
+function linkCard(m) {
+    const { url, site, title, desc, cover, failed } = m.linkCard;
+    const src = safeImageSrc(cover);
+    const note = failed ? (title ? '没读到网页，TA 只看得到标题' : '没读到网页，TA 只知道你发了链接') : m.desc || desc;
+    return btn('visit:' + m.id, `<span class="lv-linkrow"><span><b>${esc(title || new URL(url).hostname)}</b>${note ? `<span class="lv-caption">${esc(note)}</span>` : ''}</span>${src ? `<img class="lv-sharethumb" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`
+        + `<footer>${icon('link', 13)}${esc(site)}</footer>`, 'lv-rich lv-web lv-linkcard', '打开链接');
+}
+
 function richBody(m, canOpenPayment = false, canOpenCall = false, photo = {}) {
     const tag = (key, text) => `<small>${icon(key, 16)}${esc(text)}</small>`;
     const detail = text => text ? `<span class="lv-caption">${esc(text)}</span>` : '';
+    if (m.linkCard && safeHttpUrl(m.linkCard.url)) return linkCard(m);
     switch (m.kind) {
         case 'image': {
             const src = chatImageSrc(m.src);
@@ -147,6 +157,7 @@ export function messageBubble(item, ctx = {}) {
         ? `<small class="lv-delivery">${esc(msg.speaker)}</small>` : '';
     const rich = richBody(msg, !mine && !isDraft, !!ctx.canCall, { draw: isDraft ? null : ctx.draw, from: mine ? 'me' : msg.from });
     const body = rich || renderMessageBody(msg, { sticker, share, imageCard }, { ...ctx, msgId: msg.id });
+    const said = msg.linkCard?.said ? `<div class="lv-bubble">${esc(msg.linkCard.said)}</div>` : '';
     const byUser = msg.byUser ? '<small class="lv-delivery">这句是你替 TA 发的</small>' : '';
     const attached = msg.feedPost ? `<div class="lv-messagequote"><b>${esc(msg.feedPost.label)}</b><span>${esc(msg.feedPost.text)}</span></div>` : '';
     const quote = item.quote ? btn('jump:' + msg.quoteId, (item.quoteFrom ? `<b>${esc(item.quoteFrom)}</b>` : '') + `<span>${esc(item.quote)}</span>`, 'lv-messagequote', '回到被引用的那条')
@@ -158,7 +169,7 @@ export function messageBubble(item, ctx = {}) {
         ? btn(`retry-vision:${msg.id}`, '识图失败 · 重新识图', 'lv-link') : '';
     const note = isArchived ? '' : ({ delivered_busy: '已送达 · 对方正在忙', delivered_asleep: '已送达 · 对方可能睡了' }[msg.deliveryState] ?? '');
     const pending = !isArchived && msg.deliveryState === 'pending' ? '<div class="lv-delivery" data-pending>发送中…</div>' : '';
-    return `<article class="lv-msg ${mine ? 'lv-mine' : 'lv-theirs'} ${continued ? 'lv-continued' : ''} ${isArchived ? 'lv-archived' : ''}" data-msg="${esc(msg.id)}"${item.retracting ? ' data-retracting' : ''}>${face}<div class="lv-msgbody">${speaker}${kindCls ? quote : ''}<div class="lv-bubble ${kindCls} ${isDraft ? 'lv-draft' : ''}" aria-label="${aria}">${attached}${kindCls ? '' : quote}${body}</div>${byUser}${voice}${draftMeta}${failed}${visionFailed}${note ? `<div class="lv-delivery">${note}</div>` : ''}${pending}</div></article>`;
+    return `<article class="lv-msg ${mine ? 'lv-mine' : 'lv-theirs'} ${continued ? 'lv-continued' : ''} ${isArchived ? 'lv-archived' : ''}" data-msg="${esc(msg.id)}"${item.retracting ? ' data-retracting' : ''}>${face}<div class="lv-msgbody">${speaker}${kindCls ? quote : ''}<div class="lv-bubble ${kindCls} ${isDraft ? 'lv-draft' : ''}" aria-label="${aria}">${attached}${kindCls ? '' : quote}${body}</div>${said}${byUser}${voice}${draftMeta}${failed}${visionFailed}${note ? `<div class="lv-delivery">${note}</div>` : ''}${pending}</div></article>`;
 }
 
 export function agreementPin(a) {

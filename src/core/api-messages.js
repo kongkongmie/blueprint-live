@@ -98,6 +98,7 @@ export function createMessagesApi(ctx) {
             if (lifeId !== store.getLifeId()) throw new LiveError('rejected', '人生已切换，请回原档继续');
             requireSameSave(store, targetContact);
             bus.emit('message:added', { threadId, msgId: msg.id });
+            ctx.links.start(scope, threadId, [msg.id]); // 先读着，卡片早点出来
 
             if (isQuietPresence) return { msgId: msg.id, deliveryState, done: Promise.resolve() };
             const done = Promise.resolve(cadence.submit(threadId, msg.id, { immediate, poke })); // immediate 时 done 在本轮（含冒泡）结束后落定

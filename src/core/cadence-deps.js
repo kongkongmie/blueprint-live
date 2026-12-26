@@ -98,6 +98,7 @@ export function createCadenceModule(ctx) {
                 }
             },
             buildRequest: async turn => {
+                await ctx.links.ready(scopeOf(turn), turn.threadId, turn.userMsgIds ?? [], turn.controller?.signal);
                 if (turn.lifeId === BRAIN) return ctx.brain.request(turn);
                 const curChatId = turn.lifeId ?? host.getChatId?.();
                 const settings = getSettings();

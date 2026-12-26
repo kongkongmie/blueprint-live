@@ -16,7 +16,7 @@ const SHARED_MS = 7 * 24 * 60 * 60_000;
 
 /** 真实网站 → 分享样式与显示名（只按真实域名判断，绝不冒充）。 */
 const SITES = [
-    [/(^|\.)xiaohongshu\.com$|(^|\.)rednote\.com$/, 'xhs', '小红书'],
+    [/(^|\.)xiaohongshu\.com$|(^|\.)rednote\.com$|(^|\.)xhslink\.com$/, 'xhs', '小红书'],
     [/(^|\.)weibo\.(com|cn)$/, 'weibo', '微博'],
     [/(^|\.)(x|twitter)\.com$/, 'tweet', '推特'],
     [/(^|\.)bilibili\.com$|(^|\.)b23\.tv$/, 'video', 'B站'],
@@ -31,7 +31,14 @@ const SITES = [
     [/(^|\.)v2ex\.com$/, 'web', 'V2EX'],
     [/(^|\.)baike\.baidu\.com$/, 'web', '百度百科'],
     [/(^|\.)wikipedia\.org$/, 'web', '维基百科'],
-    [/(^|\.)dianping\.com$/, 'web', '大众点评'],
+    [/(^|\.)dianping\.com$|(^|\.)dpurl\.cn$/, 'web', '大众点评'],
+    [/^mp\.weixin\.qq\.com$/, 'web', '公众号'],
+    [/^(y\.)?music\.163\.com$|(^|\.)163cn\.tv$/, 'web', '网易云音乐'],
+    [/(^|\.)y\.qq\.com$/, 'web', 'QQ音乐'],
+    [/(^|\.)(taobao|tmall)\.com$|(^|\.)tb\.cn$/, 'web', '淘宝'],
+    [/(^|\.)jd\.com$|^3\.cn$/, 'web', '京东'],
+    [/(^|\.)kuaishou\.com$/, 'video', '快手'],
+    [/(^|\.)xiaoyuzhoufm\.com$/, 'web', '小宇宙'],
 ];
 export function siteInfo(url) {
     let host = '';
