@@ -13,12 +13,12 @@ export function openRichForm(ctx, id, kind, guided = false, batch = false) {
     if (kind === 'image' && !guided && imageGuide(ctx, () => openRichForm(ctx, id, kind, true, batch))) return;
     const field = (name, title, attrs = '') => `<label class="lv-field">${title}<input name="${name}" autocomplete="off" ${attrs}></label>`;
     const area = (name, title) => `<label class="lv-field">${title}<textarea name="${name}" rows="3" required></textarea></label>`;
-    const amount = field('amount', kind === 'transfer' ? '金额' : '金额（选填）', 'inputmode="decimal"');
+    const amount = field('amount', '金额', 'inputmode="decimal" required');
     const forms = {
         image: kind === 'image' ? imageFields(ctx.data.imageDelivery()) : '',
         voice: area('text', '语音内容') + field('seconds', '秒数（留空按字数估算）', 'inputmode="numeric"'),
         transfer: amount + field('note', '备注', 'required'),
-        redpacket: field('note', '备注', 'required') + amount,
+        redpacket: amount + field('note', '备注', 'required'),
         link: field('url', '网址（与标题至少填一项）', 'inputmode="url"') + field('title', '标题') + field('desc', '一句描述'),
         share: '<label class="lv-field">应用<select name="app"><option>小红书</option><option>微博</option><option>外卖</option><option>自定义</option></select></label>'
             + '<div data-custom hidden>' + field('custom', '应用名', 'maxlength="20"') + '</div>' + field('title', '标题', 'required') + area('body', '正文'),

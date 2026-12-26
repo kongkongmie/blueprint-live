@@ -38,7 +38,7 @@ async function ensureFirstContact(ctx) {
     } finally { opening.delete(data); }
 }
 
-const capsuleSignal = `<svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="14" height="25" rx="4"/><path d="M14 7h4m-4 18h4"/><path d="m12.2 15.9 3.8-4 3.8 4-3.8 4-3.8-4Z" fill="currentColor" stroke="none"/></svg>`;
+const capsuleSignal = `<svg width="16" height="16" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="14" height="25" rx="4"/><path d="M14 7h4m-4 18h4"/><path d="m12.2 15.9 3.8-4 3.8 4-3.8 4-3.8-4Z" fill="currentColor" stroke="none"/></svg>`;
 
 function deriveTokens(_base, _seeds, mode, { get, mix }) {
     const night = mode === 'night';

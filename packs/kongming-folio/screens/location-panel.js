@@ -14,10 +14,10 @@ export function openLocationPanel(ctx, contactId) {
         <form class="lv-location-column" data-location="real">
             <h3>${icon('location', 17)} 真实位置</h3>
             <label class="lv-field">区名或街道<input name="place" maxlength="40" placeholder="手动输入地名" required></label>
-            ${btn('locate-message', '用浏览器定位', 'lv-paperbtn')}
+            ${btn('locate-message', '用手机 GPS 定位', 'lv-paperbtn')}
             <p class="lv-note" data-location-status role="status">聊天只发送这里填写的地名。</p>
             <button type="submit" class="lv-primary">加入真实位置</button>
-        </form></div><div class="lv-location-consent" data-location-consent hidden><p class="lv-note" data-location-notice></p>
+        </form></div><p class="lv-note" data-location-help hidden></p><div class="lv-location-consent" data-location-consent hidden><p class="lv-note" data-location-notice></p>
         ${btn('confirm-locate', '同意，查一次', 'lv-paperbtn')}</div><div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}</div>`, {
         ariaLabel: '发送位置',
         wire: (sheet, close) => {
@@ -43,6 +43,9 @@ export function openLocationPanel(ctx, contactId) {
                 byNetwork = true;
                 locate.textContent = '按网络估计城市';
                 status.textContent = result.message;
+                const help = sheet.querySelector('[data-location-help]');
+                help.textContent = result.help ?? '';
+                help.hidden = !result.help;
             }).catch(() => {});
             locate.onclick = async () => {
                 const result = await ask({ confirmed: false });
@@ -62,7 +65,7 @@ export function openLocationPanel(ctx, contactId) {
                     const result = await ask({ confirmed: true });
                     if (!sheet.isConnected) return;
                     if (result.ok && before === real.elements.place.value) real.elements.place.value = byNetwork ? result.city : result.place;
-                    status.textContent = !result.ok ? result.message : byNetwork ? '按网络估的城市，开着代理会不准，可改。' : '已查到附近地名，可编辑后再发送。';
+                    status.textContent = !result.ok ? result.message : byNetwork ? '按网络估的城市，开着代理会不准，可改。' : result.rough ? '这次没用上 GPS，只能估到大概的区，可改。' : '定到了附近，可以改完再发。';
                 } finally { locate.disabled = false; }
             };
             for (const form of [story, real]) form.onsubmit = async event => {

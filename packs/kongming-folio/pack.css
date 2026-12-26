@@ -305,65 +305,64 @@
   display: none;
   align-items: center;
   justify-content: center;
-  width: 92px;
+  width: 74px;
   height: 44px;
   padding: 0;
   border-radius: var(--lv-r-pill);
-  color: var(--lv-capsule-ink);
+  --lv-capsule-host-ink: color-mix(in srgb, var(--SmartThemeBodyColor, var(--lv-capsule-ink)) 84%, var(--lv-capsule-ink));
+  color: var(--lv-capsule-host-ink);
   user-select: none;
 }
-/* 外层触区固定，未读数变化不挪动吸边坐标；提示只显示数量，不泄露消息。 */
+/* 视觉高度 28px，保留 44px 触区；不模糊背后的正文。 */
 #bp-live-root .lv-capsule-glass {
   position: absolute;
-  inset: 0;
+  inset: 8px 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 0 6px;
+  gap: 2px;
+  padding: 0 4px;
   border-radius: inherit;
-  border: 1px solid color-mix(in srgb, var(--lv-capsule-ink) 44%, var(--lv-clear));
-  background: linear-gradient(150deg, color-mix(in srgb, var(--lv-capsule-tint) 78%, var(--lv-sheet)), color-mix(in srgb, var(--lv-capsule-tint) 60%, var(--lv-accent)));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lv-folio-leaf) 60%, var(--lv-clear)), 0 5px 12px -3px color-mix(in srgb, var(--lv-folio-frame) 55%, var(--lv-clear));
-  transition: transform .16s ease, box-shadow .16s ease;
+  border: 1px solid color-mix(in srgb, var(--lv-capsule-host-ink) 28%, var(--lv-clear));
+  background: linear-gradient(150deg, color-mix(in srgb, var(--lv-capsule-tint) 12%, var(--lv-clear)), color-mix(in srgb, var(--lv-capsule-tint) 5%, var(--lv-clear)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lv-folio-leaf) 24%, var(--lv-clear));
+  transition: background .16s ease, border-color .16s ease;
 }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  #bp-live-root .lv-capsule-glass {
-    background: linear-gradient(150deg, color-mix(in srgb, var(--lv-capsule-tint) 84%, var(--lv-clear)), color-mix(in srgb, var(--lv-capsule-tint) 68%, var(--lv-accent)));
-    -webkit-backdrop-filter: blur(12px) saturate(1.25);
-    backdrop-filter: blur(12px) saturate(1.25);
-  }
+#bp-live-root .lv-capsule-glass > svg {
+  filter: drop-shadow(0 0 1px var(--lv-capsule-tint));
 }
 #bp-live-root .lv-capsule-word {
-  font: 600 calc(11px*var(--lv-fs))/1 var(--lv-font-mono);
-  letter-spacing: .04em;
+  font: 600 calc(10px*var(--lv-fs))/1 var(--lv-font-mono);
+  letter-spacing: .02em;
+  text-shadow: 0 0 1px var(--lv-capsule-tint);
 }
 #bp-live-root .lv-capsule-idle {
-  width: 4px;
-  height: 4px;
+  width: 3px;
+  height: 3px;
   border-radius: var(--lv-r-pill);
   background: currentColor;
-  opacity: .42;
-  margin: 0 3px;
+  opacity: .48;
+  margin: 0 2px;
 }
 #bp-live-root button.lv-capsule:not(:disabled):hover { filter: none; }
 #bp-live-root .lv-capsule:not([data-dragging="yes"]):hover .lv-capsule-glass,
 #bp-live-root .lv-capsule:not([data-dragging="yes"]):focus-visible .lv-capsule-glass {
-  transform: scale(1.025);
-  box-shadow: inset 0 1px 0 var(--lv-folio-leaf), 0 6px 15px -3px color-mix(in srgb, var(--lv-folio-frame) 65%, var(--lv-clear));
+  border-color: color-mix(in srgb, var(--lv-capsule-host-ink) 65%, var(--lv-clear));
+  background: color-mix(in srgb, var(--lv-capsule-tint) 24%, var(--lv-clear));
 }
 #bp-live-root .lv-capsule-badge {
   flex-shrink: 0;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 3px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 2px;
   border-radius: var(--lv-r-pill);
-  border: 1px solid color-mix(in srgb, var(--lv-gold) 55%, var(--lv-clear));
-  background: var(--lv-gold-soft);
-  color: var(--lv-gold-ink);
-  font: 600 calc(10px*var(--lv-fs))/14px var(--lv-font-mono);
+  border: 1px solid color-mix(in srgb, var(--lv-gold) 52%, var(--lv-clear));
+  background: color-mix(in srgb, var(--lv-gold-soft) 42%, var(--lv-clear));
+  color: color-mix(in srgb, var(--lv-capsule-host-ink) 75%, var(--lv-gold-ink));
+  font: 600 calc(9px*var(--lv-fs))/11px var(--lv-font-mono);
   font-style: normal;
   text-align: center;
+  text-shadow: 0 0 1px var(--lv-capsule-tint);
 }
 #bp-live-root[data-device="mobile"] .lv-handset {display:contents;}
 #bp-live-root[data-collapsed="yes"] .lv-handset,

@@ -5,7 +5,7 @@ import { brainUserSpoke } from './brain.js';
 // 所以日程 / 改写 / 软小结 / 长离线 / 提示词都读不到没发出的话；角色此时发来的消息也不会夹进草稿中间。
 // 点「发送」→ commitDrafts：草稿（连同输入框里没回车的残留文字）原子迁入 hotMessages，按发送时刻重刷时间，递进水印，整批交给模型。
 import { canQuote } from '../memory/message-format.js';
-import { richPayload } from '../memory/rich-message.js';
+import { userRichPayload } from '../memory/rich-message.js';
 import { prepareChatImage } from './avatar-upload.js';
 import { messageCard } from './message-card.js';
 import { clockText } from '../memory/relative-time.js';
@@ -17,7 +17,7 @@ export function createDraftsApi(ctx) {
     const { host, store, kernel, clock, bus, stickers, scheduler, getSettings, getComposedState, storyNow, offsetMinutes } = ctx;
 
     function cleanPayload(payload = {}, contact = null) {
-        const rich = richPayload(payload, host.capabilities?.localMedia);
+        const rich = userRichPayload(payload, host.capabilities?.localMedia);
         if (rich) return rich;
         const { text, sticker, stickerId } = payload;
         if (stickerId || (sticker !== undefined && sticker !== null)) {

@@ -17,6 +17,12 @@ function money(raw) {
     return amount;
 }
 
+/** 用户自己发出去的：红包也必须写金额。模型漏写金额时照收，不丢消息。 */
+export function userRichPayload(p, allowLocalData) {
+    if (p.kind === 'redpacket') required(p.amount, '金额');
+    return richPayload(p, allowLocalData);
+}
+
 export function richPayload(p, allowLocalData = false) {
     const kind = p.kind;
     const desc = clean(p.desc);

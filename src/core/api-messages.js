@@ -1,7 +1,7 @@
 import { requireSameSave } from './api-saves.js';
 import { brainUserSpoke } from './brain.js';
 // api 子模块：手机聊天消息（发送 / 戳一戳 / 重试 / 取消 / 已读）、约定账本动作、见面入口与启动恢复。
-import { richPayload } from '../memory/rich-message.js';
+import { userRichPayload } from '../memory/rich-message.js';
 import { messageCard } from './message-card.js';
 import { clockText } from '../memory/relative-time.js';
 import { createThread, makeId } from '../storage/schema.js';
@@ -53,7 +53,7 @@ export function createMessagesApi(ctx) {
             }
             const lifeId = store.getLifeId();
             const scope = store.scoped(lifeId);
-            const rich = richPayload(payload, host.capabilities?.localMedia);
+            const rich = userRichPayload(payload, host.capabilities?.localMedia);
             const { text, sticker } = payload;
             const body = String(text ?? '').trim();
             const stickerHit = sticker !== undefined ? stickers.resolve(String(sticker), getComposedState().contacts[threadId] ?? null) : null;
