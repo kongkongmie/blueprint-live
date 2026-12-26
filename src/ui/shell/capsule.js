@@ -1,5 +1,6 @@
 const CAPSULE_GAP = 8;
 const CAPSULE_DEFAULT_GAP = 20;
+const CAPSULE_NARROW_GAP = 76;
 const DRAG_THRESHOLD = 5;
 
 export function createCapsule({ $, api, privacy, live, hostWin, hostDoc, state }, { handset, overlay, notices, getRouting, getDisplay }) {
@@ -38,7 +39,9 @@ export function createCapsule({ $, api, privacy, live, hostWin, hostDoc, state }
             placeCapsule(capsule, left, state.capsuleDock.yRatio * state.win.innerHeight, bounds);
         } else {
             const inset = CAPSULE_DEFAULT_GAP - CAPSULE_GAP;
-            placeCapsule(capsule, bounds.right - inset, bounds.bottom - inset, bounds);
+            // 窄窗口默认避开酒馆底部输入区；显式拖拽停靠仍优先。
+            const verticalInset = state.win.innerWidth <= 650 ? CAPSULE_NARROW_GAP - CAPSULE_GAP : inset;
+            placeCapsule(capsule, bounds.right - inset, bounds.bottom - verticalInset, bounds);
         }
     }
     // 仅旁听宿主的指针事件。拖选后即使松手回到起点，也不再算点击。

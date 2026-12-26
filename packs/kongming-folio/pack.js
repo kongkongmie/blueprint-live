@@ -38,10 +38,7 @@ async function ensureFirstContact(ctx) {
     } finally { opening.delete(data); }
 }
 
-const capsuleLeaf = `<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M15 22C11 18 5 18 2 14Q1 12 4 10Q4 7 8 7Q9 4 13 5Q15 4 16 11Q16 3 19 3Q22 2 24 5Q27 4 28 8Q32 10 29 13C26 17 20 17 15 22Z" fill="currentColor" fill-opacity=".19" stroke-width="1.45"/>
-    <path d="M15 22Q14 26 19 30M15 22Q12 15 5 11M15 22Q14 14 9 8M15 22Q16 15 13 7M15 22Q17 12 20 5M15 22Q19 13 25 7M15 22Q20 15 28 11" stroke-width="1.1"/>
-</svg>`;
+const capsuleSignal = `<svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="14" height="25" rx="4"/><path d="M14 7h4m-4 18h4"/><path d="m12.2 15.9 3.8-4 3.8 4-3.8 4-3.8-4Z" fill="currentColor" stroke="none"/></svg>`;
 
 function deriveTokens(_base, _seeds, mode, { get, mix }) {
     const night = mode === 'night';
@@ -164,8 +161,9 @@ export const kongmingFolio = {
     },
     renderCapsule(el, ctx) {
         const badge = ctx.enabled && ctx.unread ? `<i class="lv-capsule-badge">${ctx.unread > 99 ? '99+' : ctx.unread}</i>` : '';
-        el.innerHTML = `<span class="lv-capsule-glass">${capsuleLeaf}</span>${badge}`;
+        el.innerHTML = `<span class="lv-capsule-glass">${capsuleSignal}<span class="lv-capsule-word" aria-hidden="true">LIVE</span>${badge || '<span class="lv-capsule-idle" aria-hidden="true"></span>'}</span>`;
         el.title = ctx.enabled ? (ctx.unread ? `蓝图 Live · ${ctx.unread} 条未读` : '打开蓝图 Live 手机') : '蓝图 Live（点开即启用）';
+        el.setAttribute?.('aria-label', el.title);
     },
     screens,
     parts: {
