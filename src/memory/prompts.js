@@ -95,7 +95,7 @@ export function validatePromptOverrides(raw) {
     const out = {};
     for (const [id, entry] of Object.entries(src)) {
         const def = hasTemplate(id) ? PROMPT_TEMPLATES[id] : null;
-        if (!def || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        if (!def || def.locked || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
         const clean = {};
         for (const field of ['text', 'system', 'user']) {
             if (typeof def[field] !== 'string') continue;

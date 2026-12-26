@@ -5,7 +5,7 @@ import { describeBlock, normalizeLayout } from './prompt-layout.js';
 import { renderTemplate, resolvePrompt } from './prompts.js';
 
 // 不靠资料、开着就发的词条。其余词条由调用方给出内容，没给就当这次用不上。
-const FIXED = new Set(['head_core', 'head_grant', 'head_mission', 'archive_open', 'archive_close', 'core_output', 'bilingual', 'confirm', 'format', 'tail', 'rich_rules', 'retract_rules']);
+const FIXED = new Set(['head_core', 'head_grant', 'head_mission', 'archive_open', 'archive_close', 'core_output', 'bilingual', 'confirm', 'format', 'tail', 'rich_rules', 'photo_rules', 'photo_draw', 'retract_rules']);
 
 export function estimateTokens(text) {
     let n = 0;
@@ -41,7 +41,8 @@ export function assembleRequest(settings, scene, render = {}, { charName = '', u
         const info = describeBlock(block, scene);
         let text = '';
         if (block.enabled) {
-            if (block.kind === 'custom') text = raw(block.text);
+            if (block.id === 'photo_draw' && !settings?.draw?.enabled) text = '';
+            else if (block.kind === 'custom') text = raw(block.text);
             else if (Object.hasOwn(render, block.id)) text = String(render[block.id](tpl) || '').trim();
             else if (FIXED.has(block.id)) text = tpl(info.template);
             // 没开的任务在尾部不留空行；开着的每块【标题】前空一行，分得清。

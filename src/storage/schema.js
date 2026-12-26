@@ -249,7 +249,7 @@ export function normalizeSettings(raw) {
     const rawOverrides = isPlain(s.prompts.overrides) ? s.prompts.overrides : {};
     const cleanOverrides = {};
     for (const [id, entry] of Object.entries(rawOverrides)) {
-        if (!isPlain(entry)) continue;
+        if (!isPlain(entry) || id.startsWith('brain_persona_')) continue; // 主脑人格由作者写定
         const item = {};
         for (const field of ['text', 'system', 'user']) {
             if (typeof entry[field] === 'string' && entry[field].trim()) item[field] = entry[field].slice(0, 12_000);

@@ -52,8 +52,8 @@ export function describePromptModules(settings) {
     const entries = Object.fromEntries(listPromptTemplates(settings).map(entry => [entry.id, entry]));
     return PROMPT_MODULES.map(({ id, title, templates }) => ({ id, title, templates: templates.map(key => {
         const { name, stage, purpose, overridden, defaults, current, variables } = entries[key];
-        const { tips, persona, credit } = PROMPT_TEMPLATES[key];
-        return { id: key, name, stage, purpose, tips: tips ?? '', persona: persona ?? null, credit: credit ?? null, overridden,
+        const { tips, persona, credit, locked } = PROMPT_TEMPLATES[key];
+        return { id: key, name, stage, purpose, tips: tips ?? '', persona: persona ?? null, credit: credit ?? null, locked: !!locked, overridden,
             variables: variables.map(name => ({ name, label: variableLabels[name] ?? '发送请求时填入的资料' })),
             fields: Object.fromEntries(Object.keys(defaults).map(field => [field, { default: defaults[field], current: current[field] }])) };
     }) }));
@@ -138,12 +138,12 @@ function sceneOf(id) {
 
 /** 试看时把默认关着的词条也打开，否则改了看不见。 */
 function switchOn(settings, scene, id) {
-    const block = { chat_inner_voice_rules: 'inner_voice_rules', chat_rich_rules: 'rich_rules', chat_retract_rules: 'retract_rules',
+    const block = { chat_inner_voice_rules: 'inner_voice_rules', chat_rich_rules: 'rich_rules', chat_photo_rules: 'photo_rules', chat_photo_draw: 'photo_draw', chat_retract_rules: 'retract_rules',
         chat_share_rules: 'share_rules', chat_feed_rules: 'feed_rules', summary_relation: 'relation_rules', floor_group_rich: 'group_actions', mail_chat_rules: 'mail_rules' }[id] ?? id;
     if (!scenesOf(block).includes(scene)) return settings;
     const layouts = normalizeLayouts(settings.prompts?.layouts);
     layouts[scene] = layouts[scene].map(b => b.id === block ? { ...b, enabled: true } : b);
-    return { ...settings, prompts: { ...settings.prompts, layouts } };
+    return { ...settings, prompts: { ...settings.prompts, layouts }, ...(block === 'photo_draw' && { draw: { ...settings.draw, enabled: true } }) };
 }
 
 export function previewPrompt(id, { settings = createDefaultSettings(), view, contactId, draft } = {}) {

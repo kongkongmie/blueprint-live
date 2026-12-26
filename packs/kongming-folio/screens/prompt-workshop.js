@@ -98,12 +98,12 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
         return `<div class="lv-w-sheet lv-w-editor">
             <h2>${esc(title(item))}${item.overridden ? '<i>已改</i>' : ''}</h2>
             <p>${esc(item.purpose)}<small>${esc(item.stage)}</small></p>
-            ${item.tips ? `<blockquote>${esc(item.tips)}</blockquote>` : ''}
-            ${bar((Object.keys(draft).length === 1 ? '' : Object.keys(draft).map(k => btn('tab:' + k, names[k], chosen(k === field))).join('')) + '<small data-count></small>' + btn('full','全屏写'))}
-            <textarea data-body maxlength="12000" spellcheck="false" aria-label="${names[field]}"></textarea>
+            ${item.locked ? '<blockquote>主脑人格由作者写定，这里只能看。想换一种，到「常用」或主脑资料里挑。</blockquote>' : ''}${item.tips ? `<blockquote>${esc(item.tips)}</blockquote>` : ''}
+            ${bar((Object.keys(draft).length === 1 ? '' : Object.keys(draft).map(k => btn('tab:' + k, names[k], chosen(k === field))).join('')) + '<small data-count></small>' + (item.locked ? '' : btn('full','全屏写')))}
+            <textarea data-body maxlength="12000" spellcheck="false" ${item.locked ? 'readonly' : ''} aria-label="${names[field]}"></textarea>
             ${item.variables.length ? '<small>会自动填进来的内容：点一下插入，长按看现在是什么</small><div class="lv-w-bar lv-w-vars">' + item.variables.map((v,i) =>
                 btn('var:' + i, v.label, 'data-var="' + i + '" title="按住或按 Shift 和回车查看内容"')).join('') + '</div>' : ''}
-        </div>${bar(btn('diff','和默认比') + btn('preview','看真实请求') + (item.overridden ? btn('reset','恢复默认') : '') + '<small data-state></small>' + btn('save','保存',primary + ' title="Ctrl + S"'))}`;
+        </div>${item.locked ? bar(btn('preview','看真实请求')) : bar(btn('diff','和默认比') + btn('preview','看真实请求') + (item.overridden ? btn('reset','恢复默认') : '') + '<small data-state></small>' + btn('save','保存',primary + ' title="Ctrl + S"'))}`;
     }
     function paint() {
         if (left.clientHeight) listScroll = left.scrollTop;
@@ -144,8 +144,8 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
         if (page && !find('.lv-w-grid').inert) right.focus({ preventScroll: true });
     }
     function state() {
-        find('[data-state]').textContent = dirty() ? '未保存' : '';
-        find('[data-state]').nextElementSibling.disabled = !dirty();
+        const mark = find('[data-state]'); // 锁住的词条没有保存键
+        if (mark) { mark.textContent = dirty() ? '未保存' : ''; mark.nextElementSibling.disabled = !dirty(); }
         const count = find('[data-count]');
         if (count) count.textContent = `${Array.from(draft[field]).length} 字`;
     }

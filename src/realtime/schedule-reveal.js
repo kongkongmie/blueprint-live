@@ -4,6 +4,7 @@ import { labeled } from '../memory/prompts.js';
 import { selectVisibleContext } from '../core/visibility.js';
 import { renderTemplate, resolvePrompt } from '../memory/prompts.js';
 import { messageLine } from '../memory/message-format.js';
+import { plannedPayload } from '../memory/line-protocol.js';
 import { buildTask } from '../memory/request.js';
 import { clockText } from '../memory/relative-time.js';
 import { makeId } from '../storage/basics.js';
@@ -122,8 +123,7 @@ export async function revealDueMessages(d, run) {
                     const msg = {
                         id: makeId('msg', pm.scheduledAt),
                         from: pm.contactId,
-                        kind: 'text',
-                        text: String(line).trim(),
+                        ...plannedPayload(line),
                         createdAt: pm.scheduledAt,
                         displayTime: clockText(pm.scheduledAt, zone.offsetMinutes),
                         deliveryState: 'sent',

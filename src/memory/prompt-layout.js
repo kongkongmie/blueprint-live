@@ -71,6 +71,8 @@ const catalog = [
     row('brain_wall', '破墙聊剧情', '任务', '任务', ['brain'], { template: 'brain_wall' }),
     row('group_actions', '群里的表情与动作', '任务', '任务', ['group'], { template: 'floor_group_rich' }),
     row('rich_rules', '图片、语音、转账、位置', '任务', '任务', ['dm', 'group', 'brain'], { template: 'chat_rich_rules' }),
+    row('photo_rules', '主动分享图片', '任务', '任务', ['dm', 'group', 'brain'], { template: 'chat_photo_rules' }),
+    row('photo_draw', '分享图片时写好画面（生图）', '任务', '任务', ['dm', 'group', 'brain'], { template: 'chat_photo_draw' }),
     row('retract_rules', '撤回与引用', '任务', '任务', ['dm', 'group', 'brain'], { template: 'chat_retract_rules' }),
     row('share_rules', '随手分享', '任务', '任务', ['dm'], { template: 'chat_share_rules' }),
     row('inner_voice_rules', '透视', '任务', '任务', ['dm', 'brain'], { template: 'chat_inner_voice_rules' }),
@@ -85,7 +87,7 @@ const catalog = [
 
     row('input', '最新输入', '尾部', '最新输入', ALL, { role: 'user', always: true, pin: -1, template: { group: 'group_watch', brain: 'brain_opener', morning: 'morning_page', daily: 'daily_page' } }),
     row('confirm', '确认任务', '尾部', '头尾', ALL, { template: 'confirm', role: 'assistant' }),
-    row('brain_persona', '主脑人格', '尾部', '风格', BRAIN, { template: 'brain_persona_yuansheng' }),
+    row('brain_persona', '主脑人格', '尾部', '风格', BRAIN, { template: 'brain_persona_yuansheng', always: true }),
     row('brain_custom', '你给主脑定的样子', '尾部', '风格', BRAIN, { template: 'brain_custom' }),
     row('format', '格式强调', '尾部', '头尾', ALL, { template: 'format', always: true, pin: 1 }),
     row('tail', '系统尾', '尾部', '头尾', ALL, { template: 'tail', locked: true }),

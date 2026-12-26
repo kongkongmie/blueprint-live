@@ -1,7 +1,7 @@
 import { turnImages } from '../media/turn-images.js';
 import brainTemplates from '../../prompts/modules/brain.js';
 import { createContact, createDefaultPhoneState, createThread, makeId } from '../storage/schema.js';
-import { parseReply, stripThinking } from '../memory/line-protocol.js';
+import { plannedPayload, parseReply, stripThinking } from '../memory/line-protocol.js';
 import { unfoldBlocks } from '../memory/reply-blocks.js';
 import { isBlankNote } from '../memory/output-protocol.js';
 import { messageLine } from '../memory/message-format.js';
@@ -90,7 +90,7 @@ export function createBrain(ctx) {
             p.reminders = (p.reminders ?? []).filter(item => item.at > now);
             if (p.later?.at <= now) { due.push(p.later); delete p.later; }
             return due.sort((a, b) => a.at - b.at).map(item => {
-                const msg = { id: makeId('msg', item.at), from: BRAIN, kind: 'text', text: item.text,
+                const msg = { id: makeId('msg', item.at), from: BRAIN, ...plannedPayload(item.text),
                     createdAt: item.at, displayTime: realTime(item.at, getSettings(), offsetMinutes).clock,
                     deliveryState: 'sent', visibility: 'private', origin: 'live' };
                 thread.hotMessages.push(msg);

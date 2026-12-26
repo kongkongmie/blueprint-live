@@ -215,8 +215,10 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
     }
 
     // —— 自动：新到的才画，翻旧账要自己点
-    function auto(lifeId, desc, contactId, place) {
-        const text = drawText(desc), key = drawKey(text);
+    function auto(lifeId, desc, contactId, place, ready) {
+        const text = drawText(desc), key = drawKey(text), scene = decent(ready?.scene);
+        // 发照片时已经写好画面的，不再为它单独请求一次；没排上的留着，之后手动点也用得上。
+        if (text && on() && scene) drafts.set(slot(lifeId, key), { size: Object.hasOwn(DRAW_SIZES, ready.size) ? ready.size : 'tall', scene, people: [] });
         if (!text || !on() || host.storage?.readOnly || record(lifeId, key) || tried.has(slot(lifeId, key)) || (config().daily != null && used() >= config().daily)) return;
         enqueue({ lifeId, key, desc: text, contactId, place });
     }
@@ -235,7 +237,7 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
         const hit = find(event);
         if (!hit || hit.msg.from === 'me') return;
         const { msg, lifeId } = hit, who = phoneOf(lifeId)?.contacts?.[msg.from] ? msg.from : event.threadId;
-        if (msg.kind === 'image' && !msg.src) auto(lifeId, msg.desc, who, 'chat');
+        if (msg.kind === 'image' && !msg.src) auto(lifeId, msg.desc, who, 'chat', msg.draw);
         else if (msg.kind === 'mail' && msg.mail?.type === 'postcard') auto(lifeId, msg.mail.desc, who, 'postcard');
     }
     function onFeed({ lifeId = store.getLifeId() } = {}) {

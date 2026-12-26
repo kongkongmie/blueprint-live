@@ -29,6 +29,22 @@ function agreement(body) {
     return candidate;
 }
 
+/** 「描述｜横｜英文画面」：只有英文且写明没人时才算画面，直接拿去画；拍到人的另照长相写。描述里自己带的竖线不动。 */
+function photo(body) {
+    const parts = body.split(/[｜|]/).map(part => part.trim());
+    let scene = '', size = 'tall';
+    if (parts.length > 1 && /^[\x20-\x7e‘’“”]*[a-z]{3}[\x20-\x7e‘’“”]*$/i.test(parts.at(-1))) scene = parts.pop();
+    if (parts.length > 1 && /^[竖横方]$/.test(parts.at(-1))) size = { 竖: 'tall', 横: 'wide', 方: 'square' }[parts.pop()];
+    return { ...richPayload({ kind: 'image', desc: parts.join('｜') }), ...(/\bno humans\b/i.test(scene) && { draw: { size, scene: scene.slice(0, 1500) } }) };
+}
+
+/** 预先写好、到点才发的一条：写成「图片：…」就是照片，其余是文字。 */
+export function plannedPayload(line) {
+    const text = String(line ?? '').trim();
+    const [bubble, more] = /^[\[［【]?图片/.test(text) ? parseReply(text).bubbles : [];
+    return bubble?.kind === 'image' && !more ? bubble : { kind: 'text', text };
+}
+
 function parseRich({ keyword, args, body }) {
     switch (keyword) {
         case '收款':
@@ -37,7 +53,7 @@ function parseRich({ keyword, args, body }) {
         case '拍一拍': return { kind: 'poke' };
         case '未接来电': return { kind: 'call', missed: true };
         case '通话': return args ? { kind: 'call', duration: args } : null;
-        case '图片': return richPayload({ kind: 'image', desc: body });
+        case '图片': return photo(body);
         case '语音': return richPayload({ kind: 'voice', seconds: args.replace(/\s*[秒″"]$/, ''), text: body });
         case '转账':
         case '红包': return richPayload({ kind: keyword === '转账' ? 'transfer' : 'redpacket', amount: args, note: body });

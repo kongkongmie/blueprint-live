@@ -26,6 +26,7 @@ function details(b, i, last, entry, draft, memory) {
         ${memory ? `<p class="lv-brick-from">${esc(memory.rule)}<br>内容来自：${esc(memory.from)}</p>` : ''}
         ${b.count != null ? `<strong>这一轮带了 ${b.count} 条</strong>` : ''}${sent}
         <div>${moves}${b.kind === 'custom' ? btn('edit:' + i, '编辑', 'lv-paperbtn') + btn('copy:' + i, '复制', 'lv-paperbtn') + btn('remove:' + i, '删除', 'lv-paperbtn') : ''}</div></div>`;
+    if (entry.locked) return `<div class="lv-brick-more"><p class="lv-brick-from">主脑人格由作者写定，只能挑，不能改。</p>${sent}<div>${moves}</div></div>`;
     const [field, value] = Object.entries(entry.fields)[0];
     const changed = draft != null && draft !== value.current;
     return `<div class="lv-brick-more">

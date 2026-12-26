@@ -26,38 +26,36 @@ function chatNotes(data, v) {
     return [originNote, searchPrompt, costNote, tokenTip].filter(Boolean);
 }
 
+const MEET = '<span class="lv-meetword"><span>线下</span><span>模式</span></span>'; // 窄屏叠成两行，给名字让地方
 const fold = html => html.replace('class="', 'class="lv-fold ');
 
-// 顶栏窄到放不下名字时，CSS 藏掉 .lv-fold；藏了哪几个，「⋯」里就补哪几个带字的。
+// 资料和透视一直留在顶栏。窄到放不下名字时，CSS 藏掉 .lv-fold（电话），「⋯」里补一个带字的。
 const FOLDED = {
-    profile: () => '资料：人设与口吻',
-    'brain-profile': () => '主脑资料',
     call: () => '打电话',
-    perspective: c => (c.perspective === true ? '透视：已开，点一下关掉' : '透视：看 TA 的心声'),
 };
-function foldedKeys(button, contact) {
+function foldedKeys(button) {
     const win = button?.ownerDocument?.defaultView;
     const keys = [...(button?.closest?.('header')?.querySelectorAll('.lv-fold') ?? [])];
     return keys.filter(x => win.getComputedStyle(x).display === 'none')
-        .map(x => btn(x.dataset.act, FOLDED[x.dataset.act](contact), 'lv-paperbtn')).join('');
+        .map(x => btn(x.dataset.act, FOLDED[x.dataset.act](), 'lv-paperbtn')).join('');
 }
 
 export function topActions(page, v, c) {
     const { data, life, locked, select } = page;
     const m = v.meeting;
-    const meetBtn = life ? btn('openmeet', icon('meet', 16) + '线下模式', 'lv-topact') : m.channel === 'offline'
-        ? btn('offlinemeet', `${icon('meet', 16)}线下模式`, 'lv-topact lv-topact-muted', '了解线下模式')
+    const meetBtn = life ? btn('openmeet', icon('meet', 16) + MEET, 'lv-topact', '线下模式') : m.channel === 'offline'
+        ? btn('offlinemeet', `${icon('meet', 16)}${MEET}`, 'lv-topact lv-topact-muted', '了解线下模式')
         : (m.active && !m.pending
             ? btn('part', `${icon('meet', 16)}散场`, 'lv-topact')
-            : btn('openmeet', `${icon('meet', 16)}${m.pending ? '写入中…' : '线下模式'}`, 'lv-topact', '线下模式'));
+            : btn('openmeet', `${icon('meet', 16)}${m.pending ? '写入中…' : MEET}`, 'lv-topact', '线下模式'));
     const notes = c.kind === 'group' ? [] : chatNotes(data, v);
     page.noticeHTML = notes.join('');
     // 私聊和主脑有窄屏时收进「⋯」的键（.lv-fold），所以「⋯」一直要在。
     const more = v.enabled || notes.length || c.kind !== 'group' ? btn('chat-more', icon('more', 20) + (notes.length ? '<i class="lv-reddot" aria-hidden="true"></i>' : ''), 'lv-iconbtn lv-peek-more' + (notes.length ? ' lv-hasdot' : ''), notes.length ? '更多私聊操作（有提示）' : '更多私聊操作') : '';
-    const eye = v.enabled && data.setPerspective ? fold(perspectiveButton(c.perspective === true)) : '';
+    const eye = v.enabled && data.setPerspective ? perspectiveButton(c.perspective === true) : '';
     const canCall = v.enabled && life && data.call && c.kind !== 'group';
     const lifeGroup = life && c.kind === 'group';
-    const topAct = locked() ? '' : c.isBrain ? btn('brain-profile', icon('persona', 19), 'lv-iconbtn lv-brain-link lv-fold', '主脑资料') + eye + more : c.kind === 'group' ? (lifeGroup ? btn('group-info', icon('group', 19), 'lv-iconbtn', '群资料') + more : select.groupMore()) : `${btn('profile', icon('persona', 17), 'lv-iconbtn lv-fold', '资料：人设、口吻与提示词预览')}${canCall ? fold(callKey()) : ''}${eye}${meetBtn}${more}`;
+    const topAct = locked() ? '' : c.isBrain ? btn('brain-profile', icon('persona', 19), 'lv-iconbtn lv-brain-link', '主脑资料') + eye + more : c.kind === 'group' ? (lifeGroup ? btn('group-info', icon('group', 19), 'lv-iconbtn', '群资料') + more : select.groupMore()) : `${btn('profile', icon('persona', 17), 'lv-iconbtn', '资料：人设、口吻与提示词预览')}${canCall ? fold(callKey()) : ''}${eye}${meetBtn}${more}`;
     return { topAct, lifeGroup };
 }
 
@@ -109,7 +107,7 @@ export function headerHandlers(page) {
             const v = ctl.view();
             const group = v.contact?.kind === 'group';
             ui.sheet(`<h2>${group ? '群聊' : '私聊'}操作</h2>` + (page.noticeHTML ? `<div class="lv-chatnotes">${page.noticeHTML}</div>` : '')
-                + (v.enabled && data.peek && !v.contact?.isBrain && !group ? peekEntry : '') + '<div class="lv-morelist">' + foldedKeys(button, v.contact ?? {}) + (group ? btn('watch', '看他们聊', 'lv-paperbtn') : '') + (v.contact?.isBrain && data.morning ? go('morning/brain', '今天的一页', 'lv-paperbtn') : '') + select.moreHTML()
+                + (v.enabled && data.peek && !v.contact?.isBrain && !group ? peekEntry : '') + '<div class="lv-morelist">' + foldedKeys(button) + (group ? btn('watch', '看他们聊', 'lv-paperbtn') : '') + (v.contact?.isBrain && data.morning ? go('morning/brain', '今天的一页', 'lv-paperbtn') : '') + select.moreHTML()
                 + (editable() ? btn('branches', `聊天分支${data.chatEdit.list(id).list.length ? ` · ${data.chatEdit.list(id).list.length} 条` : ''}`, 'lv-paperbtn') + btn('clear-chat', '清空聊天，重新开始', 'lv-paperbtn') : '') + btn('text-size', '字号', 'lv-paperbtn') + '</div>' + btn('close', '关闭', 'lv-link'), {
                 ariaLabel: group ? '更多群聊操作' : '更多私聊操作',
                 wire: s => wire(s, {

@@ -26,7 +26,7 @@ export function createPromptsApi(ctx) {
         listPromptTemplates: () => listPromptTemplates(getSettings()),
         getPromptTemplate: id => resolvePrompt(id, getSettings()),
         async setPromptOverride(id, patch) {
-            resolvePrompt(id, null); // 验证 id 存在
+            if (resolvePrompt(id, null).locked) throw new Error('主脑人格由作者写定，只能挑选，不能修改');
             await store.mutateSettings(s => {
                 const cur = s.prompts.overrides ??= {};
                 const cleaned = validatePromptOverrides({ [id]: { ...(cur[id] ?? {}), ...(patch ?? {}) } });
