@@ -57,7 +57,8 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
                 };
                 win.addEventListener('storage', sync);
                 win.addEventListener('focus', observe);
-                off = [host.on(host.eventTypes.CHAT_CHANGED, clear), () => win.removeEventListener('storage', sync),
+                // 开手机时聊天还没载入完，上次没换回的身份要等这时才认得出。
+                off = [host.on(host.eventTypes.CHAT_CHANGED, () => { clear(); void st.takeOffLeftover?.(); }), () => win.removeEventListener('storage', sync),
                     () => win.removeEventListener('focus', observe)];
             },
             async deactivate() {

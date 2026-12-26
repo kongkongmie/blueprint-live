@@ -1,6 +1,7 @@
 // 与蓝图 V145 保持同一画风表和名字清洗。种子分两种：
 // 用着蓝图预设头像的照搬它的种子协议（聊天编号|名字），正文和手机是同一张脸，正文那边本来就这样发；
 // 没装预设的只发盐加原标识的短哈希，认不出聊天和名字。
+import { chatLoaded } from '../core/host-st/story-chat.js';
 import { sha256 } from '../core/account.js';
 import { newId } from '../core/uuid.js';
 
@@ -82,7 +83,7 @@ export function npcFace(c, win, name, sex = '', preview = '', salt = passing) {
     return state;
 }
 
-export async function changeNpc(c, win, name, chat, action, value) {
+export async function changeNpc(c, win, name, chat, action, value, save = async () => {}) {
     const n = cleanName(name);
     if (!n || ['__proto__', 'prototype', 'constructor', '?'].includes(n)) throw new Error('名字无效');
     const preset = usesPreset(c, win);
@@ -97,9 +98,11 @@ export async function changeNpc(c, win, name, chat, action, value) {
         prefs.style = value === 'mix' ? 'auto' : value;
         c.saveSettingsDebounced?.();
     } else {
-        if (!chat || c.getCurrentChatId?.() !== chat || !c.chatMetadata) throw new Error('请在当前聊天重新打开资料卡');
-        if (!preset && !c.chatMetadata.blueprintNPC) c.chatMetadata.blueprintLiveNpc = true;
-        const all = c.chatMetadata.blueprintNPC ??= {};
+        if (!chat || c.getCurrentChatId?.() !== chat || !chatLoaded(c)) throw new Error('请在当前聊天重新打开资料卡');
+        const meta = c.chatMetadata;
+        const before = structuredClone({ blueprintNPC: meta.blueprintNPC, blueprintLiveNpc: meta.blueprintLiveNpc });
+        if (!preset && !meta.blueprintNPC) meta.blueprintLiveNpc = true;
+        const all = meta.blueprintNPC ??= {};
         const p = { ...all[n] };
         if (action === 'reroll') { p.salt = (Number(p.salt) || 0) + 1; p.hide = false; }
         else if (action === 'sex' && ['m', 'f'].includes(value)) p.sex = p.sex === value ? '' : value;
@@ -107,7 +110,10 @@ export async function changeNpc(c, win, name, chat, action, value) {
         else if (action === 'reset') { delete p.salt; delete p.sex; delete p.hide; }
         else throw new Error('未知操作');
         if (Object.keys(p).length) all[n] = p; else delete all[n];
-        await (c.saveMetadataDebounced ?? c.saveMetadata)?.call(c);
+        try { await save(); } catch (error) {
+            for (const [key, old] of Object.entries(before)) if (old === undefined) delete meta[key]; else meta[key] = old;
+            throw error;
+        }
     }
     win?.BlueprintNPC?.repaint?.();
 }

@@ -167,6 +167,8 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             const avatar = ensured || meetAvatar(life, contactId);
             const effective = chosen === 'original' && avatar !== contact.cardAvatar ? 'phone' : chosen;
             if (dedicated && !(avatar && st.hasCard(avatar))) throw lifeMeetError('CARD_MISSING', '联系人没有可用角色卡');
+            // 载入途中拿不到原聊天，记成空会让散场时把聊天关掉。
+            if (host.chatLoading?.()) throw lifeMeetError('HOST_BUSY', '酒馆正在载入聊天');
             const returnKey = current();
             const draft = st.draft();
             const bindings = clone(life);

@@ -1,6 +1,5 @@
 // SillyTavern 宿主适配器：把酒馆 getContext() 的一堆函数收成 Live 用的 host 接口。
 // 纯函数式工厂，注入 getContext / win，便于用假上下文在 Node 里测试。
-import { storyChatKey } from './story-chat-key.js';
 import { isOlder } from './update-st.js';
 import { npcFace, changeNpc } from '../media/npc.js';
 import { createTavernSave } from './save-st.js';
@@ -8,6 +7,7 @@ import { createTavernDrawKey } from './draw-key.js';
 import { createMiaoReader } from './draw-miao/host-st.js';
 import { createLifeMeetHost } from './host-life-meet.js';
 import { createStoryChat } from './host-st/story-chat.js';
+import { createChatWrite } from './host-st/chat-write.js';
 import { createStoryTurn } from './host-st/story-turn.js';
 import { createUserFiles } from './host-st/user-files.js';
 import { createMainGeneration } from './host-st/main-generation.js';
@@ -33,7 +33,7 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
         drawKey: createTavernDrawKey({ win, headers: () => ctx().getRequestHeaders?.() ?? {} }),
         miao: createMiaoReader(ctx),
         npcFace: (name, sex, style, salt) => npcFace(ctx(), win, name, sex, style, salt),
-        changeNpc: (...args) => changeNpc(ctx(), win, ...args),
+        changeNpc: (name, chat, action, value) => changeNpc(ctx(), win, name, chat, action, value, host.saveCurrentChat),
         eventTypes: new Proxy({}, { get: (_, k) => ctx().eventTypes?.[k] }),
         on(eventName, fn) {
             const { eventSource } = ctx();
@@ -51,7 +51,6 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
             return res.text();
         },
         getVariable: name => ctx().variables?.local?.get?.(name),
-        setVariable: (name, value) => ctx().variables?.local?.set?.(name, value),
         clearLiveVariable(name) {
             // 只清当前内存中的注入值。local.set 会安排保存聊天元数据。
             const variables = ctx().chatMetadata?.variables;
@@ -70,38 +69,6 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
         readSettings: () => save.current(),
         writeSettings: obj => save.set(obj),
         readChatState: () => ctx().chatMetadata?.[SETTINGS_KEY],
-        /** 失败须还原旧对象再抛错（失败保旧）。chatId 不是当前聊天时拒绝写。 */
-        async writeChatState(chatId, obj, identity) {
-            const c = ctx();
-            if (c.getCurrentChatId?.() !== chatId) throw new Error('聊天已切换');
-            if (identity != null && identity !== (storyChatKey(host.getHomeChatRef()) ?? c.getCurrentChatId?.())) throw new Error('聊天已切换，本次操作已放弃');
-            const meta = c.chatMetadata;
-            const previous = meta[SETTINGS_KEY];
-            meta[SETTINGS_KEY] = obj;
-            try { await c.saveMetadata(); } catch (error) { meta[SETTINGS_KEY] = previous; throw error; }
-        },
-
-        /**
-         * 「记入剧情」：在当前聊天末尾追加一条旁白楼层（和 /sys 同形：is_system:false、extra.type narrator），
-         * 渲染并保存。chatId 不是当前聊天时拒绝。返回新楼层号。保存失败时把这条撤回再抛错（失败保旧）。
-         */
-        async appendStoryNote(chatId, message) {
-            const c = ctx();
-            if (c.getCurrentChatId?.() !== chatId) throw new Error('聊天已切换');
-            const msg = { ...message, send_date: message.send_date || new Date().toISOString() };
-            c.chat.push(msg);
-            const floor = c.chat.length - 1;
-            try {
-                await c.saveChat?.();
-            } catch (error) {
-                const at = c.chat.indexOf(msg);
-                if (at >= 0) c.chat.splice(at, 1);
-                throw error;
-            }
-            try { c.addOneMessage?.(msg); } catch { /* 渲染失败不影响存档，刷新后可见 */ }
-            return floor;
-        },
-
         ...createUserFiles(context),
         ...createMainGeneration(context),
         ...createCardLibrary(context),
@@ -124,6 +91,7 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
         },
         requestStoryTurn,
     };
+    Object.assign(host, createChatWrite(context, host, SETTINGS_KEY));
     host.lifeMeet = createLifeMeetHost({ getContext, win, getKey: () => host.getHomeChatRef() });
     return host;
 }

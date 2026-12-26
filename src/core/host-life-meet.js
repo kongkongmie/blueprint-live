@@ -1,5 +1,6 @@
 import { createAccountOwner } from './account-owner.js';
 import { newId } from './uuid.js';
+import { chatLoading } from './host-st/story-chat.js';
 import { lifeMeetError, sameChat } from './life-meet.js';
 import { hashText } from '../memory/context-reader.js';
 
@@ -101,6 +102,8 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
             const s = await script();
             if (s.isGenerating()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             if (key == null) {
+                // 正在载入时 getKey() 也是 null，不能当成已经在空白页。
+                if (chatLoading(context())) throw lifeMeetError('CHAT_CHANGED', '酒馆正在载入聊天');
                 if (getKey() != null && !await s.closeCurrentChat()) throw lifeMeetError('CHAT_CHANGED', '未能回到酒馆空白页');
                 if (getKey() != null) throw lifeMeetError('CHAT_CHANGED', '酒馆仍有聊天打开');
                 return;

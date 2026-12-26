@@ -2,10 +2,18 @@ import { storyChatKey } from '../story-chat-key.js';
 import { sameStoryChat } from '../state-view.js';
 import { newId } from '../uuid.js';
 
+/**
+ * 切聊天 / 刷新时酒馆先清空 chat 和 chat_metadata 再去取正文：这段空档里聊天号已经是新的，正文却是空的。
+ * 载入完成的聊天一定有 integrity。
+ */
+export const chatLoaded = c => typeof c.chatMetadata?.integrity === 'string' && c.chatMetadata.integrity !== '';
+export const chatLoading = c => (c.getCurrentChatId?.() ?? '') !== '' && !chatLoaded(c);
+
 export function createStoryChat({ ctx, win }, cleanStory) {
     return {
         setStoryPhonePrompt(key, text) { ctx().setExtensionPrompt?.(key, text, 1, 4, false, 0); },
-        getChatId: () => ctx().getCurrentChatId?.() ?? null,
+        getChatId: () => (chatLoaded(ctx()) ? ctx().getCurrentChatId?.() ?? null : null),
+        chatLoading: () => chatLoading(ctx()),
         getChat: () => ctx().chat ?? [],
         cleanStory,
         storyDraftKey() {
@@ -42,23 +50,31 @@ export function createStoryChat({ ctx, win }, cleanStory) {
             const file = `Live-K3-backup-${newId()}`;
             return this.saveChat(file).then(() => file);
         },
-        async saveChat(backupFile) {
-            const c = ctx();
+        /** 当场取正文快照直接存并核对回执。群聊只有传了 allowGroup 才存，备份一律只支持单聊。 */
+        async saveChat(backupFile, { allowGroup = false } = {}) {
+            let c = ctx();
+            if (!chatLoaded(c)) throw new Error('正文还没载入完，这次没有保存');
             const home = this.getHomeChatRef();
-            if (!home?.avatar || !home.fileName || home.isGroup || !Array.isArray(c.chat)) {
+            const group = !!home?.isGroup;
+            if (!home?.fileName || !Array.isArray(c.chat) || (group ? !allowGroup || backupFile != null : !home.avatar)) {
                 throw new Error('当前没有可保存的角色聊天');
             }
+            if (!c.chat.length) {
+                // 酒馆清空正文和换掉元数据之间还隔着一个微任务；没开场白的卡又确实可以是 0 楼。让一拍再认。
+                const id = c.getCurrentChatId?.();
+                const meta = c.chatMetadata;
+                await new Promise(resolve => setTimeout(resolve, 0));
+                c = ctx();
+                if (c.getCurrentChatId?.() !== id || c.chatMetadata !== meta || !chatLoaded(c)) throw new Error('聊天已切换');
+            }
+            const chat = [{ chat_metadata: c.chatMetadata, user_name: 'unused', character_name: 'unused' }, ...c.chat];
             // getContext().saveChat 会吞 HTTP 失败。使用同一存档协议并核对回执。
-            const response = await (win.fetch ?? globalThis.fetch)('/api/chats/save', {
+            const response = await (win.fetch ?? globalThis.fetch)(group ? '/api/chats/group/save' : '/api/chats/save', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', ...c.getRequestHeaders?.() },
-                body: JSON.stringify({
-                    ch_name: home.charName,
-                    file_name: backupFile ?? home.fileName,
-                    avatar_url: home.avatar,
-                    chat: [{ chat_metadata: c.chatMetadata, user_name: 'unused', character_name: 'unused' }, ...c.chat],
-                }),
+                body: JSON.stringify(group ? { id: home.fileName, chat }
+                    : { ch_name: home.charName, file_name: backupFile ?? home.fileName, avatar_url: home.avatar, chat }),
             });
             if (!response.ok || (await response.json()).ok !== true) {
                 throw Object.assign(new Error('酒馆未确认聊天存档'), { httpStatus: response.status });
@@ -74,7 +90,7 @@ export function createStoryChat({ ctx, win }, cleanStory) {
         getHomeChatRef() {
             const c = ctx();
             const chatId = c.getCurrentChatId?.() ?? c.chatId;
-            if (chatId == null || chatId === '') return null;
+            if (chatId == null || chatId === '' || !chatLoaded(c)) return null;
             if (c.groupId != null && c.groupId !== '') {
                 const group = (c.groups ?? []).find(g => g.id === c.groupId);
                 return {
