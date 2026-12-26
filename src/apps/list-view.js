@@ -1,4 +1,4 @@
-// 消息列表视图模型（纯逻辑，无 DOM）：置顶在前，其余按最近消息/草稿时间倒序，标出纯手机/跨卡来源、草稿预览与见面状态。
+// 消息列表视图模型（纯逻辑，无 DOM）：置顶在前，其余按最近消息/草稿时间倒序，标出纯手机/跨卡来源、草稿预览与线下模式状态。
 import { describeMessagePlain } from '../memory/message-format.js';
 
 export function buildListView(data, filter = '') {

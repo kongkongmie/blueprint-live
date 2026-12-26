@@ -241,7 +241,7 @@ export function createContactsApi(ctx) {
             const phone = store.getPhoneState();
             if (requireContact(phone, id).isBrain) throw new LiveError('rejected', '主脑一直都在，删不掉');
             const meeting = await ctx.lifeMeet?.status?.();
-            if (meeting?.contactId === id && meeting.lifeId === lifeId && meeting.phase !== 'idle') throw new LiveError('rejected', '正在和 TA 见面，先散场再删');
+            if (meeting?.contactId === id && meeting.lifeId === lifeId && meeting.phase !== 'idle') throw new LiveError('rejected', '和 TA 的线下模式还没散场，先散场再删');
             await ctx.cadence.drop(id, new Error('联系人已删除'));
             const scope = store.scoped(lifeId);
             await scope.mutatePhone(p => removeContact(p, id));

@@ -1,3 +1,4 @@
+import { isStoryGuide } from '../core/guide-retract.js';
 // 正文只读适配器：从酒馆 chat 现读 <meow_FM>，不存任何副本。
 import { normalizeStoryHistory } from '../storage/basics.js';
 import { MEOW_FM_KEYS, patchFloorPhone, readFloorPhoneSummary } from './floor-phone.js';
@@ -136,7 +137,7 @@ const readable = (m, clean = asIs) => stripTags(bodyOnly(cleanStoryText(clean(m.
 
 /** 整段正文，不设上限（破墙用）。有大总结时，被它收走而隐藏的楼层不再重复给；没有就连隐藏楼层一起给。 */
 export function readFullStory(chat, { chatId, metadata, clean = asIs } = {}) {
-    const rows = (Array.isArray(chat) ? chat : []).filter(m => m && m.extra?.type !== 'narrator');
+    const rows = (Array.isArray(chat) ? chat : []).filter(m => m && !isStoryGuide(m) && m.extra?.type !== 'narrator');
     const summary = readStorySummaries(rows, metadata, chatId, Infinity, clean);
     const lines = [];
     for (const m of rows) {
@@ -160,7 +161,7 @@ export function readStoryContext(chat, { floors, chatId, summaryMetadata, megaTa
 
     for (let i = list.length - 1; i >= 0; i--) {
         const m = list[i];
-        if (!m || m.is_system) continue;
+        if (!m || m.is_system || isStoryGuide(m)) continue;
         if (!m.is_user && recent.length < floors) {
             const fm = parseMeowFM(m.mes);
             if (fm) recent.push({ floor: i, anchor: floorAnchor(list, i), fm: cleanFields(fm, clean) });

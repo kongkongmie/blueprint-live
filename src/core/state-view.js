@@ -1,4 +1,4 @@
-// 全局层 + 正文层组合视图：把全局手机数据（联系人/消息/约定/纪事）与当前聊天的正文状态（世界模式/见面会话）合成一张视图。
+// 全局层 + 正文层组合视图：把全局手机数据（联系人/消息/约定/纪事）与当前聊天的正文状态（世界模式/线下模式会话）合成一张视图。
 import { groupContact } from './life-groups.js';
 import { createDefaultChatState, createDefaultMeetingSession, createDefaultPhoneState } from '../storage/schema.js';
 
@@ -40,7 +40,7 @@ export function composeState({ phone, chat, chatId = null, home = chatId } = {})
     const contacts = {};
     for (const [id, base] of Object.entries(p.contacts)) {
         const copy = structuredClone(base);
-        // 跨卡联系人：不把对方在原卡里的见面态带入当前聊天
+        // 跨卡联系人：不把对方在原卡里的线下模式状态带入当前聊天
         const meeting = isContactHomeChat(copy, home) ? c.meetings?.[id] : null;
         const prevPresence = (meeting ?? copy.meetingSession)?.prevPresence;
         copy.meetingSession = { ...createDefaultMeetingSession(), ...structuredClone(meeting ?? {}) };

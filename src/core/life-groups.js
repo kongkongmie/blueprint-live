@@ -48,7 +48,7 @@ export function createLifeGroups(ctx) {
     function scope() {
         kernel.guard();
         if (!available()) throw new LiveError('rejected', '请先进入一段人生再建群');
-        if (ctx.lifeMeet?.paused?.(store.getLifeId())) throw new LiveError('rejected', '正在见面，散场之后再来群里');
+        if (ctx.lifeMeet?.paused?.(store.getLifeId())) throw new LiveError('rejected', '线下模式进行中，散场之后再来群里');
         return store.scoped(store.getLifeId());
     }
     const need = (phone, id) => {

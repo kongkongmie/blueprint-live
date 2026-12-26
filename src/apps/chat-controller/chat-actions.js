@@ -126,10 +126,11 @@ export function createChatActions(context) {
             touch('archive-loaded');
             return r;
         },
-        // —— 见面
+        // —— 线下模式
         async openMeet() { ui.meetError = ''; return guarded(() => data.openMeetPreview(contactId)); },
         setAnchor: anchor => guarded(() => data.updateMeetDraft(contactId, { anchor })),
         setLines: lines => guarded(() => data.updateMeetDraft(contactId, { lines })),
+        setIntent: intent => guarded(() => data.updateMeetDraft(contactId, { intent })),
         async setLine(index, text) {
             const lines = [...(data.getMeetDraft(contactId)?.lines ?? [])];
             lines[index] = String(text ?? '');
@@ -148,7 +149,7 @@ export function createChatActions(context) {
             ui.meetBusy = true; ui.meetError = ''; touch('meet-busy');
             const r = await guarded(() => data.confirmMeet(contactId));
             ui.meetBusy = false;
-            if (!r.ok) ui.meetError = r.error?.message ?? '见面没成';
+            if (!r.ok) ui.meetError = r.error?.message ?? '没写成';
             touch('meet-done');
             return r;
         },

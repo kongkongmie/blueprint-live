@@ -10,6 +10,7 @@ import { resolvePrompt } from '../memory/prompts.js';
 import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
 import { resolvePhoneClock } from '../realtime/clocks.js';
 import { lifeMeetError } from './life-meet.js';
+import { automaticOpening, startsMeet } from './life-meet/meet-shared.js';
 import { composeState } from './state-view.js';
 
 const CODES = { cancelled: 'STOPPED', timeout: 'TIMEOUT', unknown_outcome: 'UNKNOWN_OUTCOME', unconfigured: 'SUBAPI_UNCONFIGURED' };
@@ -30,12 +31,13 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
     /** 长文和对戏是同一段对话：index 之前、上一则总结之后的每一轮。 */
     function talkBefore(index) {
         const { start } = lifeMeet.current();
-        const floors = lifeMeet.replyFloors().filter(floor => floor > start && floor < index);
+        const floors = lifeMeet.replyFloors().filter(floor => floor >= start && floor < index && !rows()[floor].is_system);
         const at = floors.findLastIndex(floor => rows()[floor].extra?.[DIGEST]);
         return { digest: rows()[floors[at]]?.extra[DIGEST] ?? '', rounds: floors.slice(at + 1).map(floor => {
             const row = rows()[floor], user = rows()[floor - 1];
             const stage = readStage(row);
-            return { floor, user: readStage(user)?.mes ?? splitNovel(user?.mes).body, ...(stage
+            const userText = user?.is_system || automaticOpening(user) ? '' : readStage(user)?.mes ?? splitNovel(user?.mes).body;
+            return { floor, user: userText, ...(stage
                 ? { kind: 'stage', reply: stage.mes, capsule: '' }
                 : { kind: 'novel', reply: splitNovel(row.mes).body, capsule: lifeMeet.capsuleOf(row) }) };
         }) };
@@ -44,7 +46,8 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
     async function summarize({ digest, rounds }, signal) {
         const { lifeId, contactId } = lifeMeet.current();
         const charName = store.getSettings().lives[lifeId].phone.contacts[contactId].name, userName = me(lifeId).name || '用户';
-        const messagesText = [digest, ...rounds.map(r => `【${userName}】\n${r.user}\n${r.kind === 'novel' && r.capsule || r.reply}`)].filter(Boolean).join('\n');
+        const messagesText = [digest, ...rounds.flatMap(r => [r.user && `【${userName}】\n${r.user}`, r.kind === 'novel' && r.capsule || r.reply])].filter(Boolean).join('\n');
+        if (!messagesText) return '';
         const { messages } = buildTask(getSettings(), 'summary', {
             source: tpl => tpl.raw(resolvePrompt('meet_digest', getSettings()).user, { messagesText }), task: tpl => tpl('meet_digest'),
         }, { charName, userName });
@@ -67,7 +70,7 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
             return { digest, rounds: rounds.slice(at) };
         } catch (error) {
             if (signal?.aborted) throw error;
-            logger.warn?.('[蓝图Live] 见面总结没写成，这一轮照旧带原文', error);
+            logger.warn?.('[蓝图Live] 剧情总结没写成，这一轮照旧带原文', error);
             return talk;
         }
     }
@@ -81,9 +84,12 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
         const contact = chatState.contacts[session.contactId];
         if (!contact) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
         const who = me(session.lifeId), userLabel = who.name || '用户';
+        const opening = startsMeet(rows(), session.start, index);
+        const generatedInput = rows()[index] ? automaticOpening(rows()[index]) : !session.pending?.text?.trim();
         const { messages } = buildStageMessages({
-            storyOpening: lifeMeet.openingContext?.(), place: session.place, sky: session.weather || session.sky, length: session.length, mode,
-            settings, chatState, contactId: session.contactId, input, userLabel, offsetMinutes, budget: budgetTokens, now: session.at,
+            storyOpening: lifeMeet.openingContext?.(), place: opening ? session.place : '',
+            intent: opening && !generatedInput ? session.intent : '', sky: session.weather || session.sky, length: session.length, mode,
+            settings, chatState, contactId: session.contactId, input, generatedInput, userLabel, offsetMinutes, budget: budgetTokens, now: session.at,
             ...talk,
             tavernPersona: who.tavernPersona,
             clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now: session.at,
@@ -113,11 +119,14 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
         const original = beats ? serializeBeats(beats) : String(text ?? '');
         const name = me(lifeMeet.current()?.lifeId).name || '你';
         const input = stageText(original, { self: true, names: [name] });
-        if (!input.mes) throw lifeMeetError('EMPTY_TEXT', '心声 TA 听不见，再写一句台词或动作');
+        if (original.trim() && !input.mes) throw lifeMeetError('EMPTY_TEXT', '心声 TA 听不见，再写一句台词或动作');
         return lifeMeet.appendPair({
             sessionId, text: original,
-            user: { name, mes: input.mes, extra: { [STAGE_KEY]: { v: 1, ...input } } },
-            produce: (signal, index) => produce({ input: input.mes, index, signal }),
+            user: opening => {
+                const content = original.trim() ? input : { raw: opening, mes: opening };
+                return { name, mes: content.mes, extra: { [STAGE_KEY]: { v: 1, ...content } } };
+            },
+            produce: (signal, index, onText, input) => produce({ input, index, signal }),
         });
     }
 

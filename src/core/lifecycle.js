@@ -4,6 +4,7 @@
 
 import { createBus } from './bus.js';
 import { LiveError, makeAbortReason } from './errors.js';
+import { frozenError } from './session-freeze.js';
 
 export function createKernel({ clock, logger = console } = {}) {
     if (!clock) throw new TypeError('createKernel 需要 clock');
@@ -13,12 +14,13 @@ export function createKernel({ clock, logger = console } = {}) {
     const beforeDisable = [];
     const timerIds = new Set();
     const requests = new Set();
+    const frozen = new AbortController();
     let state = 'created'; // created | enabled | disabled | disposed
     let chain = Promise.resolve();
 
     const timers = {
         setTimeout(fn, ms) {
-            if (state === 'disposed') return null;
+            if (state === 'disposed' || frozen.signal.aborted) return null;
             const id = clock.setTimeout(() => { timerIds.delete(id); fn(); }, ms);
             timerIds.add(id);
             return id;
@@ -30,7 +32,11 @@ export function createKernel({ clock, logger = console } = {}) {
 
     const requestRegistry = {
         /** 登记一个 AbortController；返回登记句柄的释放函数。 */
-        track(controller) { requests.add(controller); return () => requests.delete(controller); },
+        track(controller) {
+            if (frozen.signal.aborted) controller.abort(frozen.signal.reason);
+            else requests.add(controller);
+            return () => requests.delete(controller);
+        },
         abortAll(reason) { for (const c of [...requests]) { try { c.abort(reason); } catch { /* ignore */ } } requests.clear(); },
         count: () => requests.size,
     };
@@ -38,10 +44,29 @@ export function createKernel({ clock, logger = console } = {}) {
     const kernel = {
         bus, timers, requests: requestRegistry, clock, logger,
         get state() { return state; },
-        isEnabled: () => state === 'enabled',
+        isEnabled: () => state === 'enabled' && !frozen.signal.aborted,
         isDisposed: () => state === 'disposed',
+        isFrozen: () => frozen.signal.aborted,
+        freezeSignal: frozen.signal,
+        guardSession: () => frozen.signal.throwIfAborted(),
+        freeze(clearBridge) {
+            if (frozen.signal.aborted) return;
+            frozen.abort(frozenError());
+            requestRegistry.abortAll(frozen.signal.reason);
+            timers.clearAll();
+            try { clearBridge(); } catch (e) { logger.error?.('[蓝图Live] 清理旧注入失败', e); }
+            bus.emit('session:frozen', { message: frozen.signal.reason.message });
+            const run = chain.then(async () => {
+                await shutdown();
+                bus.emit('enabled:changed', { enabled: false });
+            });
+            chain = run.catch(() => {});
+        },
         /** 所有会产生请求 / 定时器 / 注入的入口先过这里。 */
-        guard() { if (state !== 'enabled') throw new LiveError('disabled', 'Live 总开关未开启', { retryable: false }); },
+        guard() {
+            kernel.guardSession();
+            if (state !== 'enabled') throw new LiveError('disabled', 'Live 总开关未开启', { retryable: false });
+        },
         registerModule(mod) {
             if (!mod?.id) throw new TypeError('模块需要 id');
             if (modules.some(m => m.id === mod.id)) throw new Error(`模块重复注册：${mod.id}`);
@@ -88,13 +113,16 @@ export function createKernel({ clock, logger = console } = {}) {
     }
 
     async function transition(next, opts) {
+        kernel.guardSession();
         if (state === 'disposed') return false;
         if (next) {
             if (state === 'enabled') return true;
             state = 'enabled';
             for (const mod of modules) {
+                kernel.guardSession();
                 try { await mod.activate?.(kernel); active.add(mod.id); } catch (e) { logger.error?.(`[蓝图Live] 模块 ${mod.id} activate 出错`, e); }
             }
+            kernel.guardSession();
             bus.emit('enabled:changed', { enabled: true });
             return true;
         }
@@ -102,6 +130,7 @@ export function createKernel({ clock, logger = console } = {}) {
         if (wasEnabled && opts.consolidate) {
             for (const fn of [...beforeDisable]) { try { await fn(); } catch (e) { logger.error?.('[蓝图Live] 关闭前整理出错', e); } }
         }
+        kernel.guardSession();
         if (state === 'disabled' && !opts.initial) return false; // 已经关了：不重复清理
         // 初始启动为 disabled：让模块清掉上次遗留的注入（只写本地变量，不发请求）。
         if (!wasEnabled) {

@@ -3,7 +3,7 @@ import { resolveContactWorld } from '../../core/contact-world.js';
 import { buildPromptPreview } from '../prompt-preview.js';
 import { groupMessages } from './message-list.js';
 
-export const STATUS_TEXT = { online: '在线', busy: '忙线', asleep: '可能睡了', meeting: 'TA 就在你身边' };
+export const STATUS_TEXT = { online: '在线', busy: '忙线', asleep: '可能睡了', meeting: '线下模式中' };
 /** 引用上写谁说的；撤回的那条自己会说清楚。 */
 const speakerOf = (msg, contact) => !msg || msg.kind === 'retracted' ? '' : msg.from === 'me' ? '我' : msg.speaker || contact?.remark || contact?.name || '';
 
@@ -47,8 +47,8 @@ export function buildChatView(context) {
         ? 'coming_soon'
         : (!inCurrentChat ? (hasHomeApi && curChatId == null ? 'no_chat' : 'wrong_chat') : '');
     const actionLabel = cw.phoneOnly
-        ? '线下见面'
-        : (session.active && !session.storyPending ? '散场' : (session.storyPending ? '写入中…' : '去见面'));
+        ? '线下模式'
+        : (session.active && !session.storyPending ? '散场' : (session.storyPending ? '写入中…' : '线下模式'));
     const searchStatus = data.getSearchStatus?.() ?? null;
     const canSearch = data.canContactSearch?.(contactId) ?? false;
     const contactAllowsWeb = contact?.allowWebShare !== false && contactId !== 'brain';
@@ -152,8 +152,8 @@ export function buildChatView(context) {
             error: ui.archiveError,
         },
         meeting: {
-            active: !!session.active, pending: !!session.storyPending, lines: [...(session.injectedLines ?? [])], anchor: session.anchor ?? 'continue_story',
-            error: session.error || ui.meetError, hasDraft: !!draft, draft: draft ? { anchor: draft.anchor, lines: [...draft.lines] } : null,
+            active: !!session.active, pending: !!session.storyPending, lines: [...(session.injectedLines ?? [])], anchor: session.anchor ?? 'continue_story', intent: session.intent ?? '',
+            error: session.error || ui.meetError, hasDraft: !!draft, draft: draft ? { anchor: draft.anchor, lines: [...draft.lines], intent: draft.intent ?? '' } : null,
             lastMeet: session.lastMeet ?? null,
             channel,
             canOpen: !cw.phoneOnly && inCurrentChat,

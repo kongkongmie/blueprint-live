@@ -8,7 +8,7 @@ import { registerBuiltinApps } from './src/apps/builtin.js';
 import { createShell } from './src/ui/shell.js';
 import { mountInline, registerPacks } from './packs/index.js';
 
-const VERSION = '0.3.39';
+const VERSION = '0.3.40';
 const MIN_TAVERN = '1.15.0'; // 1.13.5 真跑过：楼层里发出去收不到回信
 
 // 楼层入口独立建档，不依赖主屏的清洗引导。锁屏时由 shell.navigate 保存解锁后的目标。
@@ -58,7 +58,7 @@ export function createFloorOpener({ api, host, shell }) {
 
 const isStoryRow = row => row && !row.is_user && !row.is_system && row.extra?.type !== 'narrator' && !row.is_hidden && !row.extra?.isHidden;
 
-/** 桌面手机里「去剧情里的手机」要用：当前聊天有没有可用的同层楼。见面用的专属聊天不算。 */
+/** 桌面手机里「去剧情里的手机」要用：当前聊天有没有可用的同层楼。线下模式用的专属聊天不算。 */
 export function createStoryDoor({ api, host, open }) {
     const latest = () => host.getChat?.()?.findLastIndex(isStoryRow) ?? -1;
     return {
@@ -88,6 +88,7 @@ export async function bootstrap(root = globalThis) {
     let openFloor = () => {};
     const story = createStoryDoor({ api: live.api, host, open: index => openFloor(index) });
     const shell = createShell({ live, doc, win: root, baseUrl: import.meta.url, query: new URLSearchParams(root.location?.search ?? ''), story });
+    if (opened.journalClash) shell.toast('上次离页前的改动有冲突，原稿会保存在自动备份里。');
     let seeds = null;
     // 蓝图主脑靠这几个事件刷新面板上的开关和按钮。
     const announce = name => doc?.dispatchEvent?.(new root.CustomEvent('bp:live-' + name));

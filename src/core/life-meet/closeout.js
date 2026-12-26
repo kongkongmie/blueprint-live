@@ -16,18 +16,19 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             clear();
             const segments = await collect(true);
+            const visible = segments.filter(segment => !rows()[segment.floor]?.is_system);
             bound();
             // 全是长文：每段自带摘要，接起来就行。有对戏：整段对话压成一则总结，没写成就用现有的。
-            const digest = segments.some(s => s.kind === 'stage') && await state.digest?.({ signal: AbortSignal.timeout(DIGEST_WAIT) }).catch(() => '');
+            const digest = visible.some(s => s.kind === 'stage') && await state.digest?.({ signal: AbortSignal.timeout(DIGEST_WAIT) }).catch(() => '');
             kernel.guard();
             bound();
-            const summary = digest || segments.map(s => s.capsule).filter(Boolean).join('\n');
-            const last = segments.at(-1);
+            const summary = digest || visible.map(s => s.capsule).filter(Boolean).join('\n');
+            const last = visible.at(-1);
             const spoken = last?.stage?.reply?.flatMap(item => item.beats ?? []).find(beat => beat.kind !== 'think')?.text;
             const excerpt = clean(spoken || last?.display).match(/[^。！？!?\r\n]+[。！？!?]?/)?.[0].trim().slice(0, 100) ?? '';
             const text = summary || excerpt;
-            const capsule = text ? { text, ...(!summary && { excerpt: true }), firstFloor: segments[0].userIndex, lastFloor: segments.at(-1).floor,
-                candidates: segments.map(({ floor, swipeId }) => ({ floor, swipeId })) } : null;
+            const capsule = text ? { text, ...(!summary && { excerpt: true }), firstFloor: visible[0].userIndex, lastFloor: last.floor,
+                candidates: visible.map(({ floor, swipeId }) => ({ floor, swipeId })) } : null;
             await controls.verifyOwner(true);
             await store.mutateSettings(settings => {
                 const life = settings.lives[state.session.lifeId];
@@ -120,7 +121,7 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
                 if (pending && record.committedTurn !== pending.id) state.session.restoredText = pending.text;
                 delete state.session.pending;
                 state.session.start = 0;
-                ({ place: state.session.place, kind: state.session.kind, sky: state.session.sky, length: state.session.length } = record);
+                ({ intent: state.session.intent, place: state.session.place, kind: state.session.kind, sky: state.session.sky, length: state.session.length } = record);
                 persist();
                 pause();
                 state.segments = await collect();
@@ -162,7 +163,7 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
         const view = active ? null : await controls.readFresh(VIEW);
         return { sessionId: s.sessionId, lifeId: s.lifeId, contactId: s.contactId, chatKey: s.chatKey,
             phase: (active ? state.job?.phase : null) ?? (!active || s.pending || s.leaving || s.chatKey && !sameChat(current(), s.chatKey) ? 'recovery' : 'ready'), text: s.restoredText,
-            place: s.place, sky: s.sky, kind: s.kind,
+            intent: s.intent, place: s.place, sky: s.sky, kind: s.kind,
             segments: active && (!s.chatKey || sameChat(current(), s.chatKey)) ? await collect() : view?.sessionId === s.sessionId ? view.segments : [] };
     }
 

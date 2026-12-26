@@ -8,11 +8,11 @@ export function openOfflineMeetSheet(ctx, contact) {
     const { ui } = ctx;
     const name = contact?.remark || contact?.name || '这位好友';
     ui.sheet(
-        `<h2>和 TA 线下见面</h2>`
+        `<h2>线下模式</h2>`
         + `<p class="lv-note">「${esc(name)}」是纯手机好友，不绑定任何酒馆正文，不会出现在正文的《手机近况》里。</p>`
-        + `<p class="lv-note">想线下见面，请从桌面的手机进入一段人生，在那里加 TA 为好友，再点「去见面」。见面的故事就写在手机里。</p>`
+        + `<p class="lv-note">想写聊天之外的故事，请从桌面的手机进入一段人生，在那里加 TA 为好友，再点「线下模式」。故事会留在手机里。</p>`
         + `<div class="lv-sheetactions">${btn('close', '知道了', 'lv-primary')}</div>`,
-        { ariaLabel: '线下见面说明', wire: s => wire(s, {}) },
+        { ariaLabel: '线下模式说明', wire: s => wire(s, {}) },
     );
 }
 
@@ -29,7 +29,7 @@ export function openContactProfileSheet(ctx, contactId, { onUpdated } = {}) {
     const about = String(c.signature || (c.personaCard ?? '').replace(/\s+/g, ' ').trim()).slice(0, 90);
     const actions = [
         [data.peek && on && !c.isBrain, 'peek', 'phone', '查手机'],
-        [life && data.lifeMeet && on && !c.isBrain, `go:chat/${contactId}/pages`, 'meet', '见面'],
+        [life && data.lifeMeet && on && !c.isBrain, `go:chat/${contactId}/pages`, 'meet', '线下模式'],
         [life && data.diary && !c.isBrain, `go:diary/${contactId}`, 'book', '交换日记'],
         [!c.isBrain, 'go:schedule', 'schedule', '日程'],
     ].filter(([show]) => show);

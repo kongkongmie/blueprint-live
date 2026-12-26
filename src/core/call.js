@@ -155,7 +155,7 @@ export function createCall(ctx) {
         if (!call || call.phase !== 'talking') throw new LiveError('rejected', '电话已经挂了');
     };
     return {
-        /** 开始见面、切走人生时顺手挂掉。 */
+        /** 进线下模式、切走人生时顺手挂掉。 */
         end: lifeId => call?.lifeId === lifeId ? finish() : undefined,
         api: {
             get: snapshot,
@@ -167,7 +167,7 @@ export function createCall(ctx) {
                 const lifeId = store.getLifeId();
                 const contact = store.getPhoneState()?.contacts?.[contactId];
                 if (lifeId == null || !contact || contact.isBrain || contact.kind === 'group') throw new LiveError('rejected', '现在只能给人生里的联系人打电话');
-                if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '你们正在见面，散场之后再打');
+                if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '线下模式进行中，散场之后再打');
                 if (ctx.stay?.with(contactId)) throw new LiveError('rejected', '正在一起待着，先结束再打');
                 if (call && call.phase !== 'ended') {
                     if (call.contactId === contactId && call.lifeId === lifeId) return snapshot();

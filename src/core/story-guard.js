@@ -2,7 +2,7 @@
 // 不得把已不存在的正文内容继续当事实喂给手机聊天。规则见 架构\01_数据契约.md 5.4。
 //
 // 受守卫的引用（都存 StoryFloorAnchor：楼号 + send_date + swipe_id + 正文前 60 字哈希）：
-//   - contacts[*].meetingSession.storyRef  见面时正文落下的那一楼（引导句之后的 AI 楼）
+//   - contacts[*].meetingSession.storyRef  线下模式开场时正文落下的那一楼（引导句之后的 AI 楼）
 //   - chronicles[*].storyRef               引用正史事件的纪事（现用：散场 meet_recap）
 // 不受守卫（只是手机侧事实 / 时间标签，不抄正文内容）：约定、手机消息、storyTime 字符串。
 // 手机聊天 / Live近况 的「读取位置」本来就是每轮现读最新楼层，不存副本，所以只要这两类引用被守住即可。
@@ -31,9 +31,9 @@ function reconcileMeeting(s, chat, { keepMeeting = false, now = 0 } = {}) {
         if (keepMeeting) return null;
     }
     Object.assign(s, {
-        active: false, startedAt: null, injectedLines: [], storyPending: false, storyRef: null,
-        error: '见面所在的正文楼被删除或改写，见面已撤回，草稿还在',
-        draft: s.draft ?? { anchor: s.anchor ?? 'continue_story', lines: [...(s.injectedLines ?? [])], createdAt: now },
+        active: false, startedAt: null, injectedLines: [], intent: '', storyPending: false, storyRef: null,
+        error: '线下模式那一楼正文被删除或改写，已撤回，草稿还在',
+        draft: s.draft ?? { anchor: s.anchor ?? 'continue_story', lines: [...(s.injectedLines ?? [])], intent: s.intent ?? '', createdAt: now },
     });
     return 'rolledBack';
 }
@@ -60,7 +60,7 @@ function reconcileChronicles(chronicles, contacts, chat, { currentChatId } = {})
 
 /**
  * 就地对账（state 是可写草稿）。返回 { rolledBack[], invalidated[], restored[], rebound[] }。
- * opts.keepMeeting：正在为见面那一楼重生成 / 切候选 → 活跃见面不撤回，改为跟着新内容走（rebind）。
+ * opts.keepMeeting：正在为开场那一楼重生成 / 切候选 → 进行中的会话不撤回，改为跟着新内容走（rebind）。
  */
 export function reconcileStoryRefs(state, chat, { keepMeeting = false, now = 0, currentChatId } = {}) {
     const out = { rolledBack: [], invalidated: [], restored: [], rebound: [] };
@@ -95,7 +95,7 @@ export function effectiveState(state, chat, opts = {}) {
  */
 export function createStoryGuard({ kernel, host, store, getState, clock, bus, isStoryChat = () => true }) {
     const offs = [];
-    let rebind = false; // 刚为见面那一楼重生成 / 滑动过：生成结束后让活跃见面跟到新内容
+    let rebind = false; // 刚为开场那一楼重生成 / 滑动过：生成结束后让进行中的会话跟到新内容
 
     async function sweep(opts = {}) {
         const chatId = host.getChatId();
@@ -151,7 +151,7 @@ export function createStoryGuard({ kernel, host, store, getState, clock, bus, is
 
             if (touched(result)) {
                 bus.emit('story:guard', result);
-                if (result.rolledBack.length) for (const contactId of result.rolledBack) bus.emit('meet:failed', { contactId, error: '见面所在的正文楼被删除或改写，见面已撤回', rolledBack: true });
+                if (result.rolledBack.length) for (const contactId of result.rolledBack) bus.emit('meet:failed', { contactId, error: '线下模式那一楼正文被删除或改写，已撤回', rolledBack: true });
                 if (result.invalidated.length || result.restored.length) bus.emit('chronicle:changed', { status: 'story-guard' });
             }
             return result;

@@ -2132,10 +2132,9 @@
 
 /* 提示词页：色条和词条共用分组墨色，取自当前日夜主题。 */
 #bp-live-root .lv-arrange {padding:10px 18px 12px;flex:none;}
-#bp-live-root .lv-arrange-nav,
-#bp-live-root .lv-token-caption {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+#bp-live-root .lv-arrange-nav, #bp-live-root .lv-token-caption {display:flex;align-items:center;justify-content:space-between;gap:12px;}
 #bp-live-root .lv-arrange-nav > div {display:flex;padding:3px;background:var(--lv-sheet);border-radius:var(--lv-r-pill);}
-#bp-live-root .lv-arrange-nav button {padding:5px 16px;color:var(--lv-ink-muted);border-radius:var(--lv-r-pill);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-arrange-nav button {white-space:nowrap;padding:5px 10px;color:var(--lv-ink-muted);border-radius:var(--lv-r-pill);font-size:calc(13px*var(--lv-fs));}
 #bp-live-root .lv-arrange-nav button[aria-pressed=true] {background:var(--lv-accent);color:var(--lv-on-accent);font-weight:600;}
 #bp-live-root .lv-arrange-nav select,
 #bp-live-root .lv-arrange-nav > span {min-width:0;max-width:38%;background:var(--lv-clear);font:calc(13px*var(--lv-fs)) var(--lv-font-sans);color:var(--lv-accent-ink);border:0;text-overflow:ellipsis;}

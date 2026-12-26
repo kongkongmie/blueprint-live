@@ -64,7 +64,7 @@ export function weather(el, ctx) {
         if (v.selectedContact) contactId = v.selectedContact.id;
 
         if (v.isParallel) {
-            el.innerHTML = `${heading({ title: '天气', mode: ctx.theme.mode })}<div class="lv-folio lv-scroll">${intro('天气笺', '双城天气')}${offNote(ctx)}${empty({ iconName: 'cloud', title: '各过各的日子', desc: '现在各自保留自己的时间与天气，不会在聊天与见面中混入同一世界天气。', actionHTML: go('settings', '去设置里改', 'lv-paperbtn') })}</div>`;
+            el.innerHTML = `${heading({ title: '天气', mode: ctx.theme.mode })}<div class="lv-folio lv-scroll">${intro('天气笺', '双城天气')}${offNote(ctx)}${empty({ iconName: 'cloud', title: '各过各的日子', desc: '现在各自保留自己的时间与天气，不会在聊天与线下模式中混入同一世界天气。', actionHTML: go('settings', '去设置里改', 'lv-paperbtn') })}</div>`;
             wire(el, {});
             return;
         }

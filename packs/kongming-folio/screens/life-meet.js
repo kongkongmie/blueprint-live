@@ -21,7 +21,7 @@ function createLifePage(weather) {
         const options = { weather: wx?.current?.text, hour: Number(now.clock.split(':')[0]), city: wx?.city, forest: /森(林)?|林区|山林/.test(wx?.city || who.city || ''),
             season: '冬春夏秋'[Math.floor(month % 12 / 3)], date: now.dateStr };
         const initial = { sky: chooseSky(options), way: 'novel', length: 800, kind: 'say', beats: [], novel: '', stage: '',
-            date: now.displayDate, time: now.clock, place: agreements.find(a => a.whereText)?.whereText || '', think: true, segments: [] };
+            date: now.displayDate, time: now.clock, place: '', intent: '', think: true, segments: [] };
         if (!sessions.has(data)) sessions.set(data, new Map());
         const drafts = sessions.get(data);
         const s = card ? initial : drafts.get(key) ?? initial;
@@ -51,11 +51,17 @@ function createLifePage(weather) {
             ui.toast('暂时打不开');
         });
         page.oninput = e => {
-            if (e.target.matches('textarea')) {
+            if (e.target.name === 'intent') s.intent = e.target.value;
+            else if (e.target.matches('textarea')) {
                 s[s.way] = e.target.value;
+                const start = find('[data-m="start"]');
+                if (start) start.hidden = !!s[s.way].trim();
                 e.target.style.height = '44px';
                 e.target.style.height = e.target.scrollHeight + 'px';
-            } else s.place = e.target.value;
+            } else {
+                s.place = e.target.value;
+                page.querySelectorAll('[data-m^="place:"]').forEach(b => b.setAttribute('aria-pressed', b.textContent === s.place));
+            }
         };
         page.onclick = async e => {
             const raw = e.target.closest('[data-m]')?.dataset.m;
@@ -67,6 +73,12 @@ function createLifePage(weather) {
                 return;
             }
             if (s.busy) return;
+            if (a === 'skies') {
+                const box = find('.lv-beforebody');
+                box.scrollTop = box.scrollHeight;
+                find('.lv-skyrow [aria-pressed=true]')?.focus();
+                return;
+            }
             if (a === 'way') {
                 s.error = '';
                 if (s.sessionId && !card) {
@@ -79,8 +91,7 @@ function createLifePage(weather) {
             else if (a === 'eye') s.think = !s.think;
             else if (card) return;
             else if (a === 'sky') s.sky = chooseSky({ manual: v });
-            else if (a === 'place') { s.other = false; s.place = context.places[v]; }
-            else if (a === 'other') { s.other = true; s.place = ''; }
+            else if (a === 'place') { s.place = s.place === context.places[v] ? '' : context.places[v]; }
             else if (a === 'kind') s.kind = v;
             else if (a === 'plus') {
                 if (!s.stage.trim()) return find('textarea').focus();
@@ -92,13 +103,15 @@ function createLifePage(weather) {
                 s.kind = b.kind;
                 s.stage = b.text;
             } else {
-                if (a.startsWith('length:')) { s.length = Number(a.split(':')[1]); return paint(); }
+                if (a === 'length') { s.length = Number(v); return paint(); }
+                if (a === 'start') {
+                    if (!s.segments.length && !s[s.way].trim() && !(stage() && s.beats.length)) return run('send');
+                    return;
+                }
                 if (a === 'send' && !s[s.way].trim() && !(stage() && s.beats.length)) return find('textarea').focus();
-                if (a === 'enter' && !s.place.trim()) { ui.toast('请填一个见面地点'); return find('input')?.focus(); }
                 return run(a);
             }
             paint();
-            if (a === 'other') find('input').focus();
             if (['plus', 'edit', 'kind'].includes(a)) find('textarea').focus();
         };
     };

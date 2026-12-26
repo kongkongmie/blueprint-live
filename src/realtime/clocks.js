@@ -1,5 +1,5 @@
 // 三只钟与故事日历锚点：现实钟（发消息时机）、故事钟（正文时间）、手机展示（同世用故事日历日期 + 现实星期/时刻，防 2023 卡跳 2026）。
-// 另含自定义纪念日倒数与同世见面时间锚构建。
+// 另含自定义纪念日倒数与同世线下模式的时间锚构建。
 import { relativeTime } from '../memory/relative-time.js';
 import { DAY_MS, addDaysToDateStr, diffDateStrDays, pad2, parseDateStr } from './date-str.js';
 import { deviceOffset } from './device-zone.js';
@@ -162,9 +162,9 @@ export function buildMeetTimeAnchorLine({ worldMode, anchor, lastMeetAt = null, 
     const parts = [];
     if (Number.isFinite(lastMeetAt) && lastMeetAt > 0 && lastMeetAt < now) {
         const span = relativeTime(lastMeetAt, now, { offsetMinutes: z.offsetMinutes });
-        parts.push(`按现实此刻重逢（距上次见面约：${span.replace(/前$/, '')}）`);
+        parts.push(`时间按现实此刻算（上一段剧情是${span}）`);
     } else {
-        parts.push('按现实此刻见面');
+        parts.push('时间按现实此刻算');
     }
     parts.push(`${z.weekday}${z.period} ${z.clock}`);
     if (weatherSummary) parts.push(weatherSummary);

@@ -2,12 +2,12 @@ import { esc } from '../../parts.js';
 import { chooseSky } from '../meet-sky.js';
 
 export function createMemoryCard(photo) {
-    const setups = new WeakMap(); // data → 过往见面的地点与窗景
+    const setups = new WeakMap(); // data → 过往剧情的地点与窗景
 
     function memoryHTML(ctx, msg, setup) {
         const sky = chooseSky({ manual: setup.sky });
         const time = new Date(msg.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-        return `<button class="lv-memory" type="button" data-act="reread:${esc(msg.id)}"><i>${photo(ctx, sky)}</i><div><b>${esc(setup.place || '见面')}</b>${msg.capsule.excerpt ? '<small>正文摘录</small>' : ''}<p>${esc(msg.capsule.text)}</p><span>${esc(time)}<span>重读这一页</span></span></div></button>`;
+        return `<button class="lv-memory" type="button" data-act="reread:${esc(msg.id)}"><i>${photo(ctx, sky)}</i><div><b>${esc(setup.place?.trim() || '线下模式')}</b>${msg.capsule.excerpt ? '<small>正文摘录</small>' : ''}<p>${esc(msg.capsule.text)}</p><span>${esc(time)}<span>重读这一页</span></span></div></button>`;
     }
     return function memoryCard(ctx, msg, el) {
         const { data } = ctx, { lifeId } = data.context.get();

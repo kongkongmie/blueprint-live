@@ -1,2 +1,34 @@
 /* 根宿主样式：只留 #bp-live-root 的最薄定位。版式包样式由包自己挂载（同样限定在 #bp-live-root 下）。 */
 #bp-live-root[hidden] { display: none !important; }
+
+/* 换了账号或存档：旧内容全撤掉，只留中间一张小卡，酒馆照常能点。 */
+#bp-live-root[data-frozen] {
+    display: grid;
+    place-items: center;
+    width: auto;
+    height: auto;
+    background: transparent;
+    pointer-events: none;
+}
+#bp-live-root .lv-session-frozen {
+    max-width: min(20rem, calc(100vw - 3rem));
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--lv-line);
+    border-radius: 14px;
+    background: var(--lv-sheet);
+    color: var(--lv-ink);
+    text-align: center;
+    text-wrap: balance;
+    pointer-events: auto;
+}
+#bp-live-root .lv-session-frozen p { margin: 0 0 1rem; }
+#bp-live-root .lv-session-frozen button {
+    min-height: 44px;
+    padding: 0 1.5rem;
+    border: 0;
+    border-radius: 12px;
+    background: var(--lv-ink);
+    color: var(--lv-sheet);
+    font: inherit;
+    cursor: pointer;
+}

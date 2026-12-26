@@ -1,4 +1,4 @@
-// 见面引导句撤回：正文没写出来（生成失败 / 被中止 / 超时）时，只删本次写入的那一条引导用户楼。
+// 开场引导句撤回：正文没写出来（生成失败 / 被中止 / 超时）时，只删本次写入的那一条引导用户楼。
 // 纯函数，便于不用酒馆就测。双重核对：①楼层 id（MESSAGE_SENT 事件给的下标）②内容；
 // 再加两道保险：必须是本次发送之后才出现的楼（下标 >= 发送前楼数），且它后面没有任何 AI 楼（有 AI 楼说明正文其实写了东西，不删）。
 
@@ -21,4 +21,9 @@ export function findGuideFloor(chat, { before, line, sentIdx = null }) {
     }
     for (let i = index + 1; i < list.length; i++) if (list[i] && !list[i].is_user && !list[i].is_system) return { index: -1, reason: 'story_written' };
     return { index };
+}
+
+export function isStoryGuide(row) {
+    return row?.is_user === true && typeof row.extra?.blueprintLiveStoryGuide === 'string'
+        && row.mes === row.extra.blueprintLiveStoryGuide;
 }

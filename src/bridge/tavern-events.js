@@ -36,7 +36,7 @@ export function createBridge({ kernel, host, store, getState, getSettings, isSto
         return true;
     }
     function onGenerationStarted(type, options, dryRun) {
-        if (dryRun === true) return;
+        if (dryRun === true || kernel.isFrozen?.()) return;
         clearStoryPhone();
         const window = previewStoryPhone(type);
         if (window.text && host.setStoryPhonePrompt) {
@@ -45,7 +45,7 @@ export function createBridge({ kernel, host, store, getState, getSettings, isSto
         }
         if (isStoryChat()) onGenerationStart(type);
         if (!kernel.isEnabled() || type === 'quiet') { write(''); return; }
-        write(currentText({ keepMeeting: type === 'regenerate' || type === 'swipe', type })); // 重生成见面那一楼：这一轮仍带「见面中」
+        write(currentText({ keepMeeting: type === 'regenerate' || type === 'swipe', type })); // 重生成开场那一楼：这一轮仍带上这段会话的近况
     }
 
     return {
@@ -62,7 +62,12 @@ export function createBridge({ kernel, host, store, getState, getSettings, isSto
                 if (event) off.push(host.on(event, clearStoryPhone));
             }
         },
-        deactivate() { this.dispose(); write(''); },
+        deactivate() { if (kernel.isFrozen?.()) this.freeze(); else { this.dispose(); write(''); } },
+        freeze() {
+            this.dispose();
+            if (host.clearLiveVariable) host.clearLiveVariable(LIVE_VAR);
+            else write('');
+        },
         cleanupWhenDisabled() { clearStoryPhone(); write(''); },
         dispose() { for (const unsubscribe of off.splice(0)) unsubscribe(); clearStoryPhone(); },
         isListening: () => off.length > 0,

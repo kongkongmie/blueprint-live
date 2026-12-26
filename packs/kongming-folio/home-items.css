@@ -152,7 +152,7 @@
 #bp-live-root .lv-whofacts {margin:8px 0 0;}
 #bp-live-root .lv-whofacts > div {display:grid;grid-template-columns:4em 1fr auto;align-items:baseline;gap:8px;padding:9px 0;}
 #bp-live-root .lv-whofacts dt {color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
-#bp-live-root .lv-whofacts dd {margin:0;font-size:calc(14.5px*var(--lv-fs));line-height:1.65;overflow-wrap:anywhere;}
+#bp-live-root .lv-whofacts dd {margin:0;font-size:calc(14.5px*var(--lv-fs));line-height:1.65;overflow-wrap:anywhere;text-wrap:balance;}
 #bp-live-root .lv-linerow > .lv-btn {flex:none;width:auto;min-height:36px;padding:0 14px;}
 #bp-live-root .lv-linerow > .lv-btn.lv-smallprimary {color:var(--lv-on-accent);}
 /* 酒馆自己给滑杆画了一套，这里画回手机的样子 */

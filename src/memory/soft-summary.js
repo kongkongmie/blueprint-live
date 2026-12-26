@@ -1,3 +1,4 @@
+import { storyChatKey } from '../core/story-chat-key.js';
 import { isBlankNote, tokenize } from './output-protocol.js';
 // 手机软小结：每满约 40 条新消息或跨日满 10 条时，只把上次游标之后的新消息压成日记体小结，并可顺带抽出剧情相关纪事。
 // 遵循三层可见性裁剪与外部可管理提示词；仅在存在副 API 时运行，绝不偷用主 API。
@@ -83,7 +84,7 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
     const thread = vis.threads[threadId];
     if (!contact || !thread) return { summarized: false, reason: 'missing' };
 
-    const switched = () => store.getPhoneState().contacts[threadId]?.homeChat?.chatId !== contact.homeChat?.chatId
+    const switched = () => storyChatKey(store.getPhoneState().contacts[threadId]?.homeChat) !== storyChatKey(contact.homeChat)
         || store.getPhoneState().threads[threadId]?.branchId !== thread.branchId; // 小结途中换了聊天分支
     const threshold = settings.rules?.softSummaryEvery ?? 40;
     if (!shouldSummarizeThread(thread, { threshold, todayStr: today, offsetMinutes, force })) {

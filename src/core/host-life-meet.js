@@ -39,7 +39,7 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
     }
 
     // 建卡和更新：备注第二行记着是谁的卡、上次写进去的内容指纹，靠它认卡，也靠它看出用户有没有手改过。
-    const LABEL = 'Live 角色｜蓝图小手机自动建的，见面写正文用';
+    const LABEL = 'Live 角色｜蓝图小手机自动建的，线下模式写正文用';
     const stamp = card => hashText(card.name + '\n' + card.description, Infinity);
     const notes = (marker, card) => `${LABEL}\n${marker}#${stamp(card)}`;
     const post = (action, body) => win.fetch('/api/characters/' + action, {

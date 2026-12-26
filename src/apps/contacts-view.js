@@ -1,6 +1,6 @@
 // 通讯录视图模型（纯逻辑，无 DOM）：按首字母分组，列出待加朋友与纯手机 / 跨卡来源标记。
 
-const PRESENCE_TEXT = { busy: '忙线', asleep: '可能睡了', meeting: 'TA 就在你身边' };
+const PRESENCE_TEXT = { busy: '忙线', asleep: '可能睡了', meeting: '线下模式中' };
 /** 通讯录副标题：此刻在做什么 / 状态；都没有就留空（人设只在资料卡里出现）。 */
 export const contactSubtitle = c => String(c.doing || '').trim() || PRESENCE_TEXT[c.presence] || '';
 

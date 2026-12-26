@@ -1,7 +1,7 @@
 import { newId } from '../uuid.js';
 import { lifeMeetError } from './meet-shared.js';
 
-const busy = () => lifeMeetError('WRITER_BUSY', '另一标签页持有见面写锁，请回到原标签页或稍后重试');
+const busy = () => lifeMeetError('WRITER_BUSY', '另一标签页正在用线下模式，请回到原标签页或稍后重试');
 
 export async function acquireMeetLease(win, key, {
     now = Date.now, settle = 100, renew = 5000, active = 30000, hidden = 300000,

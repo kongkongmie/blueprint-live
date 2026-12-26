@@ -1,12 +1,29 @@
 import { validSavePart } from './schema.js';
+import { mergeSave } from './save-merge.js';
+
+const validParts = parts => parts?.main &&
+    Object.entries(parts).every(([key, text]) => validSavePart(JSON.parse(text), key));
 
 export function recoverJournal(left, doc, base) {
-    if (!left || left.id !== (doc?.id ?? null) || left.base !== (doc?.stamp ?? null)) return null;
-    const parts = { ...base, ...left.parts };
-    for (const key of left.gone ?? []) delete parts[key];
-    if (!parts.main) return null;
+    if (!left?.parts || !Array.isArray(left.gone ?? [])) return null;
+    const pending = left.first?.id === doc?.id && left.first?.stamp === doc?.stamp && !!doc;
+    if (!pending && left.id !== (doc?.id ?? null)) return null;
+    if (!left.before && left.base !== (doc?.stamp ?? null)) return null;
+    const before = { ...base };
+    if (left.before) {
+        for (const key of [...Object.keys(left.parts), ...left.gone ?? []]) delete before[key];
+        Object.assign(before, left.before);
+    }
+    const mine = { ...before, ...left.parts };
+    for (const key of left.gone ?? []) delete mine[key];
     try {
-        return Object.values(parts).every(text => validSavePart(JSON.parse(text))) ? parts : null;
+        if (!validParts(mine)) return null;
+        if (!doc) return { parts: mine };
+        const merged = mergeSave(before, mine, base, { strict: true });
+        if (JSON.parse(mine.main).enabled === false) {
+            merged.parts.main = JSON.stringify({ ...JSON.parse(merged.parts.main), enabled: false });
+        }
+        return { parts: merged.parts, lost: validParts(left.clash) ? left.clash : merged.clash.length ? mine : null };
     } catch { return null; }
 }
 

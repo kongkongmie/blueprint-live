@@ -1,14 +1,16 @@
 import { selectVisibleContext } from '../visibility.js';
 import { composeState } from '../state-view.js';
 import { resolveContactProfile } from '../../memory/card-cleaner.js';
-import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
+import { labeled, renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { fillNames } from '../../memory/macros.js';
-import { personaOf } from '../../memory/notebook.js';
+import { offlinePhoneLine, recentPhoneMessages } from '../../memory/message-format.js';
+import { stripThinking } from '../../memory/output-protocol.js';
+import { knownText, noteLines, personaOf, rankNotes, RECALL_LIMIT } from '../../memory/notebook.js';
 import { scrubStage } from '../../memory/stage-format.js';
 import { splitNovel } from '../../memory/novel-format.js';
-import { PROMPT, sameChat, trimmed } from './meet-shared.js';
+import { PROMPT, automaticOpening, sameChat, startsMeet, trimmed } from './meet-shared.js';
 
-export function createTavernGeneration({ me, host, st, store, kernel, state }, { rows, current, emit, clear }, { mark }) {
+export function createTavernGeneration({ me, host, st, store, kernel, clock, state }, { rows, current, emit, clear }, { mark }) {
     function openingContext() {
         if (!state.session || !state.job || rows().some(row => row.is_user && row.extra?.blueprintLiveStoryOpening)) return '';
         const text = store.getSettings().lives[state.session.lifeId]?.phone.contacts[state.session.contactId]?.storyOpening?.text ?? '';
@@ -24,25 +26,40 @@ export function createTavernGeneration({ me, host, st, store, kernel, state }, {
         return await st.wear?.({ name, persona }) ?? (() => {});
     }
 
-    function supplements() {
-        const life = store.getSettings().lives[state.session.lifeId];
+    function supplements(index) {
+        const settings = store.getSettings();
+        const user = rows()[index - 1];
+        const opening = startsMeet(rows(), state.session.start, index - 1);
+        const life = settings.lives[state.session.lifeId];
         const thread = life.phone.threads[state.session.contactId];
         const contact = life.phone.contacts[state.session.contactId];
         const view = composeState({ phone: life.phone, chat: life.chat });
         const { agreements } = selectVisibleContext(view, { kind: 'dm', contactId: state.session.contactId });
-        const summaries = (thread?.softSummaries ?? []).filter(summary => (summary.at ?? summary.createdAt ?? 0) >= (thread?.lifeMeetLastAt ?? 0));
+        const summaries = (thread?.softSummaries ?? [])
+            .filter(summary => summary.diaryText?.trim() && (summary.at ?? summary.createdAt ?? 0) >= (thread?.lifeMeetLastAt ?? 0)).slice(-3);
+        const userName = me(state.session.lifeId).name;
+        const recent = recentPhoneMessages(thread, 8, { summaries });
+        const phoneLines = recent.map(message => offlinePhoneLine(message, contact.name, userName)).filter(Boolean);
+        const notes = rankNotes(thread?.notebook, [stripThinking(user?.mes), ...phoneLines].join('\n'), RECALL_LIMIT,
+            { now: clock.now(), options: settings.notebook });
+        const block = (id, value) => value && renderTemplate(resolvePrompt(id, settings).text, { content: value, charName: contact.name });
         const content = [
-            state.session.place,
+            opening && labeled(settings, 'place', state.session.place),
+            opening && !automaticOpening(user) && labeled(settings, 'intent', state.session.intent),
             // 专属聊天的第一楼已经是角色卡开场白，不再重复给。
             state.session.chatKey && life.source?.type === 'card' ? '' : openingContext(),
-            // 送出门还没回来：见面就是在那边碰上的。
+            // 出门期间也保留联系人当前的活动。
             view.away?.[state.session.contactId] && `${contact.name}此刻：${view.contacts[state.session.contactId].doing}`,
-            thread?.relationNow?.text && '现在的关系：' + thread.relationNow.text,
+            block('relation_now', thread?.relationNow?.text),
+            block('c_knows_u', knownText(thread)),
+            block('notebook_recall', notes.length && noteLines(notes)),
             ...agreements.filter(a => a.state === 'active' && a.withContactId === state.session.contactId).slice(-6).map(a => a.text),
-            ...summaries.slice(-3).map(summary => summary.diaryText),
+            ...summaries.map(summary => summary.diaryText),
+            labeled(settings, 'recentPhone', phoneLines.join('\n'), '\n'),
             resolveContactProfile(contact).history,
-        ].filter(v => typeof v === 'string' && v.trim()).map(trimmed).join('\n');
-        return content ? trimmed(renderTemplate(resolvePrompt('life_meet_supplement', store.getSettings()).text, { content })) : '';
+        ].filter(v => typeof v === 'string' && v.trim()).map(stripThinking).filter(Boolean).join('\n');
+        return trimmed(fillNames(renderTemplate(resolvePrompt('life_meet_supplement', settings).text, { content, charName: contact.name }),
+            { charName: contact.name, userName }));
     }
 
     async function generate(p, index, execute) {
@@ -62,7 +79,7 @@ export function createTavernGeneration({ me, host, st, store, kernel, state }, {
         ];
         try {
             rows().forEach(scrubStage);
-            st.prompt(PROMPT, supplements(), () => kernel.isEnabled() && same());
+            st.prompt(PROMPT, supplements(index), () => kernel.isEnabled() && same());
             const takeOff = await wearIdentity();
             try {
                 const result = await execute();

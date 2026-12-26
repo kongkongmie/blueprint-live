@@ -34,7 +34,7 @@ export function requestLog(el, ctx) {
         const row = opened;
         el.innerHTML = heading({ title: row ? row.title : '最近发出的请求', ...(row ? { backAction: 'back' } : { back: 'settings' }), mode: ctx.theme.mode })
             + `<div class="lv-scroll lv-sent">${row ? detailPage(row)
-                : '<p class="lv-note">留最近 12 次，刷新就清空，不进存档。见面的长文在酒馆里由写正文的模型写，不在这里。</p>' + listPage(data.requestLog.list())}</div>`
+                : '<p class="lv-note">留最近 12 次，刷新就清空，不进存档。线下模式的长文在酒馆里由写正文的模型写，不在这里。</p>' + listPage(data.requestLog.list())}</div>`
             + (row ? `<footer class="lv-brick-tools">${btn('copy', '复制全文', 'lv-smallprimary')}</footer>` : '');
     };
     wire(el, {

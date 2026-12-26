@@ -1,7 +1,7 @@
 import { parseMeowFM } from '../../memory/context-reader.js';
 import { STAGE_KEY, stageItems } from '../../memory/stage-format.js';
 import { novelDisplay, splitNovel } from '../../memory/novel-format.js';
-import { MARK, trimmed } from './meet-shared.js';
+import { automaticOpening, MARK, trimmed } from './meet-shared.js';
 
 export function createTurnView({ st, state }, { rows }) {
     function capsuleOf(row) {
@@ -21,7 +21,7 @@ export function createTurnView({ st, state }, { rows }) {
         const swipeId = row.swipe_id ?? 0;
         const stage = !!row.extra?.[STAGE_KEY];
         return {
-            kind: stage ? 'stage' : 'novel', ...(stage && { stage: { user: stageItems(user), reply: stageItems(row) } }),
+            kind: stage ? 'stage' : 'novel', ...(stage && { stage: { user: automaticOpening(user) ? [] : stageItems(user), reply: stageItems(row) } }),
             floor: index, userIndex: index - 1, userText: user?.extra?.blueprintLiveMeetText ?? user?.mes ?? '',
             ...await novel(row.mes), capsule: capsuleOf(row),
             swipeId, swipeCount: row.swipes?.length ?? 1,
@@ -35,7 +35,7 @@ export function createTurnView({ st, state }, { rows }) {
             const extra = swipeId === result.swipeId ? row.extra : row.swipe_info?.[swipeId]?.extra;
             const candidate = { mes, extra };
             return { swipeId, ...await novel(mes), capsule: capsuleOf(candidate),
-                ...(extra?.[STAGE_KEY] && { stage: { user: stageItems(source[index - 1]), reply: stageItems(candidate) } }) };
+                ...(extra?.[STAGE_KEY] && { stage: { user: result.stage?.user ?? [], reply: stageItems(candidate) } }) };
         }));
         return { ...result, candidates };
     }

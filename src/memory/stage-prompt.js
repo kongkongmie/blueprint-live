@@ -5,11 +5,12 @@ import { matchLocalCardBook } from './card-book.js';
 import { selectVisibleContext } from '../core/visibility.js';
 import { resolveContactProfile } from './card-cleaner.js';
 import { groupRecent } from './group-recent.js';
-import { describeTranscript, messageLine } from './message-format.js';
+import { recentPhoneMessages, offlinePhoneLine, messageLine } from './message-format.js';
 import { knownText, noteLines, personaOf, rankNotes, RECALL_LIMIT } from './notebook.js';
 import { agreementLine } from './prompt-builder.js';
 import { describeBlock } from './prompt-layout.js';
 import { labeled, promptAmount, promptLabel } from './prompts.js';
+import { stripThinking } from './output-protocol.js';
 import { assembleRequest } from './request.js';
 import { STAY_KINDS } from './stay-format.js';
 
@@ -17,7 +18,7 @@ const NOVEL_CHARS = 300; // 对戏里带出更早的长文，没有摘要时取�
 const CALL_LINES = 120;
 const STAY_LINES = { 15: 10, 25: 14, 45: 18, 60: 21 };
 const STAY_SHARE = { less: 0.6, normal: 0.8 };
-const WHEN = { letter: '收到信、写回信的这天：', trip: '出门的时候：', diary: 'TA 写日记的这会儿：', heart: '现在：', call: '现在：', stay: '现在：', stage: '见面开始时：', novel: '见面开始时：' };
+const WHEN = { letter: '收到信、写回信的这天：', trip: '出门的时候：', diary: 'TA 写日记的这会儿：', heart: '现在：', call: '现在：', stay: '现在：', stage: '', novel: '' };
 const PAST = { letter: 'pastLetters', trip: 'pastTrips', diary: 'pastDiary' };
 const VOICE = { call: 'life_call_voice', stay: 'life_stay_voice', letter: 'mail_voice', trip: 'mail_voice', diary: 'mail_voice', heart: 'heart_voice' };
 const clip = (text, max) => text.length > max ? '…' + text.slice(-max) : text;
@@ -29,8 +30,8 @@ const clip = (text, max) => text.length > max ? '…' + text.slice(-max) : text;
  * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。写信、出门、日记时 mail = { past:[行], vars }。心声不带以前写过的：那些只给用户看。
  * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，人设保留。
  */
-export function buildStageMessages({ settings, chatState, contactId, rounds = [], digest = '', input, clockInfo, now, offsetMinutes,
-    userLabel, tavernPersona, storyOpening, place, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null, story = null, whenText = '' }) {
+export function buildStageMessages({ settings, chatState, contactId, rounds = [], digest = '', input, generatedInput = false, clockInfo, now, offsetMinutes,
+    userLabel, tavernPersona, storyOpening, place, intent, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null, story = null, whenText = '' }) {
     const budget = given > 0 ? given : settings.rules?.sendBudget ?? 0;
     const visible = selectVisibleContext(chatState, { kind: 'dm', contactId });
     const contact = visible.contacts[contactId];
@@ -41,13 +42,13 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
     const mailing = mode === 'heart' || Object.hasOwn(PAST, mode); // 一次写完，没有来回
     const phoneLimit = mailing ? 24 : line ? 16 : 8;
 
+    const when = WHEN[mode] || promptLabel(settings, 'storyStart');
     const deck = resolveContactProfile(contact);
-    const recentPhone = (thread?.hotMessages ?? []).filter(m => !m.capsule && m.kind !== 'retracted'
-        && !(mode === 'diary' && m.mail?.type?.startsWith('diary')) && !['pending', 'failed'].includes(m.deliveryState)).slice(-phoneLimit);
+    const recentPhone = recentPhoneMessages(thread, phoneLimit, { excludeDiary: mode === 'diary' });
     const earlierMeets = (thread?.hotMessages ?? []).filter(m => m.capsule?.text).slice(-12);
     const extras = [...deck.loreEntries, ...deck.customCards, ...matchLocalCardBook(settings, contact.cardAvatar,
         line ? [...[...recentPhone, ...rounds].slice(-12).map(r => r.text ?? ''), input ?? ''] : [...rounds.slice(-4).flatMap(r => [r.user, r.reply]), input])];
-    const notes = rankNotes(thread?.notebook, [call ? rounds.slice(-6).map(r => r.text).join('\n') : input, ...recentPhone.map(m => m.text)].join('\n'), RECALL_LIMIT,
+    const notes = rankNotes(thread?.notebook, [call ? rounds.slice(-6).map(r => r.text).join('\n') : input, ...recentPhone.map(m => stripThinking(m.text))].join('\n'), RECALL_LIMIT,
         { now, options: settings.notebook });
     const agreements = visible.agreements.filter(a => a.state === 'active').slice(-6);
     const summaries = visible.softSummaries.filter(s => (s.at ?? s.createdAt ?? 0) >= (thread?.lifeMeetLastAt ?? 0));
@@ -77,21 +78,20 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         story_recent: () => list(promptLabel(settings, 'storyRecent'), (story?.recent ?? []).slice(0, 6).reverse().map(({ fm }) => [fm.time, fm.plot || fm.scene].filter(Boolean).join('｜'))),
         past: () => mail.past?.length && [promptLabel(settings, PAST[mode]), ...mail.past].filter(Boolean).join('\n'),
         recent_phone: () => !line && !mailing
-            ? list(promptLabel(settings, 'recentPhone'), last(recentPhone, limits.phone).filter(m => m.text || m.kind === 'mail')
-                .map(m => (m.from === 'me' ? userLabel : m.speaker || charName) + '：' + (m.text || describeTranscript(m))))
+            ? list(promptLabel(settings, 'recentPhone'), last(recentPhone, limits.phone).map(m => offlinePhoneLine(m, charName, userLabel)).filter(Boolean))
             : list(promptLabel(settings, call ? 'beforeCall' : line ? 'beforeStay' : 'transcript'), [
-                ...(mailing ? last(earlierMeets, Math.min(3, limits.meets)).map(m => '（此前见面）' + m.capsule.text) : []),
+                ...(mailing ? last(earlierMeets, Math.min(3, limits.meets)).map(m => promptLabel(settings, 'earlierPlot') + m.capsule.text) : []),
                 ...last(recentPhone, limits.phone).map(m => messageLine(m, charName, userLabel))]),
         chronicles: () => list(promptLabel(settings, 'chronicles'), last(visible.chronicles, limits.summaries).map(c => c.text).filter(Boolean)),
-        now: () => labeled(settings, 'now', [clockInfo && `${WHEN[mode]}${[clockInfo.displayDate, clockInfo.weekday + clockInfo.period, clockInfo.clock].filter(Boolean).join(' ')}`,
-            whenText && WHEN[mode] + whenText,
+        now: () => labeled(settings, 'now', [clockInfo && `${when}${[clockInfo.displayDate, clockInfo.weekday + clockInfo.period, clockInfo.clock].filter(Boolean).join(' ')}`,
+            whenText && when + whenText,
             (line || chatState.away?.[contactId]) && mode !== 'letter' && contact.doing && labeled(settings, 'doing', contact.doing),
             line && contact.presence === 'asleep' && 'TA 这个钟点多半睡着了。',
             place && labeled(settings, 'place', place), sky && labeled(settings, 'weather', sky)].filter(Boolean).join('\n'), '\n'),
         transcript,
         task: tpl => tpl(describeBlock({ id: 'task' }, mode).template, { length: '约 ' + length + ' 字', ...mail.vars, ...(stay && stayVars(tpl)),
             amount: novel || ['heart', 'stage'].includes(mode) ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
-        input: () => [promptLabel(settings, 'signalOpen'), signal(), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n'),
+        input: () => [labeled(settings, 'intent', intent), promptLabel(settings, 'signalOpen'), signal(), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n'),
     };
     const mine = `【${userLabel}】\n`;
 
@@ -107,11 +107,11 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         if (call) return cues[input] ?? callLines(last(rounds, spoken), names).join('\n');
         if (stay) return `（${userLabel}把手机立好，连上了线。接下来 ${stay.minutes} 分钟：${STAY_KINDS[stay.what]}${stay.goal ? `，想弄完「${stay.goal}」` : ''}）`;
         if (mode === 'heart') return `（${userLabel}不在旁边，${charName}一个人想着。）`;
-        return mailing ? input : mine + input;
+        return mailing || generatedInput ? input : mine + input;
     }
 
     function transcript() {
-        const met = last(earlierMeets, limits.meets).map(m => (line ? '（此前见面）' : '（此前散场）') + m.capsule.text);
+        const met = last(earlierMeets, limits.meets).map(m => promptLabel(settings, 'earlierPlot') + m.capsule.text);
         if (stay) return met.join('\n');
         if (call) {
             const past = rounds.slice(0, rounds.length - spoken);
@@ -128,7 +128,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
             ...met,
             digest && labeled(settings, 'stageDigest', digest),
             ...earlier.map(text => '- ' + text),
-            shown.join('\n') || (earlier.length || digest ? '' : '刚见到面。'),
+            shown.join('\n'),
         ].filter(Boolean).join('\n');
     }
     const assemble = () => assembleRequest(settings, mode, render, { charName, userName: userLabel });

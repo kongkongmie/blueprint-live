@@ -7,6 +7,7 @@ import {
 import { deepFreeze, shardFileName } from '../storage/schema.js';
 import { canRetract } from './retractions.js';
 import { LiveError } from './errors.js';
+import { storyChatKey } from './story-chat-key.js';
 
 export function createArchiveModule(ctx) {
     const { host, store, kernel, clock, bus, logger = console, getSettings, getComposedState } = ctx;
@@ -17,15 +18,16 @@ export function createArchiveModule(ctx) {
     const eligible = threadId => msg => !canRetract(msg, clock.now())
         && !ctx.retractions?.api.isRetractionPending(threadId, msg.id);
 
-    async function archiveThreadLocked(threadId, opts = {}) {
+    async function archiveThreadLocked(threadId, opts, lifeId, assertTarget) {
         const created = [];
-        const lifeId = threadId === 'brain' ? 'brain' : store.getLifeId();
+
         const scope = store.scoped(lifeId);
         let totalCount = 0;
         let stopReason = '';
 
         for (let round = 0; round < 50; round++) {
             if (!kernel.isEnabled()) { stopReason = 'disabled'; break; }
+            assertTarget();
             const phone = scope.getPhoneState();
             const thread = phone?.threads?.[threadId];
             if (!thread) { stopReason = 'missing'; break; }
@@ -39,6 +41,7 @@ export function createArchiveModule(ctx) {
 
             const contact = phone.contacts?.[threadId];
             const homeChatId = contact?.homeChat?.chatId ?? '';
+            const homeKey = storyChatKey(contact?.homeChat);
             const fileName = shardFileName(shardScopeKey(threadId, lifeId == null ? homeChatId : lifeId + ':' + homeChatId), plan.seq);
             const payload = buildShardPayload({ threadId, homeChatId, plan, sealedAt: clock.now() });
 
@@ -53,6 +56,7 @@ export function createArchiveModule(ctx) {
 
             if (!kernel.isEnabled()) { stopReason = 'disabled'; break; }
 
+            assertTarget();
             const batch = new Map(plan.messages.map(m => [m.id, m]));
             const batchIds = new Set(batch.keys());
             let shardMeta = null;
@@ -60,7 +64,7 @@ export function createArchiveModule(ctx) {
             try {
                 await scope.mutatePhone(p => {
                     const t = p.threads?.[threadId];
-                    if ((p.contacts[threadId]?.homeChat?.chatId ?? '') !== homeChatId) { aborted = 'switched'; return; }
+                    if (storyChatKey(p.contacts[threadId]?.homeChat) !== homeKey) { aborted = 'switched'; return; }
                     if (!t) { aborted = 'missing'; return; }
                     t.archiveShards ??= [];
                     if (t.archiveShards.some(s => s && Number(s.seq) === plan.seq)) { aborted = 'conflict'; return; }
@@ -110,8 +114,15 @@ export function createArchiveModule(ctx) {
         if (typeof host.writeArchiveShard !== 'function') {
             return Promise.resolve({ archived: false, reason: 'unsupported', shards: [], count: 0 });
         }
+        const lifeId = threadId === 'brain' ? 'brain' : store.getLifeId();
+        const key = () => storyChatKey(host.getHomeChatRef?.()) ?? host.getChatId?.();
+        const expected = key();
+        const assertTarget = () => {
+            kernel.guardSession();
+            if (lifeId == null && key() !== expected) throw new LiveError('storage', '聊天已切换，本次操作已放弃');
+        };
         const prev = inflight.get(threadId) ?? Promise.resolve();
-        const run = prev.then(() => archiveThreadLocked(threadId, opts));
+        const run = prev.then(() => archiveThreadLocked(threadId, opts, lifeId, assertTarget));
         const settled = run.catch(() => {});
         inflight.set(threadId, settled);
         return run.finally(() => {

@@ -10,7 +10,7 @@ const groups = {
     '记忆 · 正文': 'story', '记忆 · 手机': 'phone', '任务': 'task', '风格': 'voice', '最新输入': 'input', '自定义': 'custom',
 };
 const roleNames = { system: '系统', user: '用户', assistant: 'AI' };
-const sceneGroups = [['聊天', ['dm', 'group', 'brain', 'morning', 'daily']], ['见面与相处', ['stage', 'novel', 'call', 'stay', 'letter', 'trip', 'diary', 'heart']]];
+const sceneGroups = [['聊天', ['dm', 'group', 'brain', 'morning', 'daily']], ['线下模式与相处', ['stage', 'novel', 'call', 'stay', 'letter', 'trip', 'diary', 'heart']]];
 sceneGroups.push(['后台任务', Object.keys(SCENES).filter(id => !sceneGroups.some(([, ids]) => ids.includes(id)))]);
 const handle = '<svg width="16" height="22" viewBox="0 0 16 22" fill="currentColor" aria-hidden="true">'
     + [5, 11, 17].map(y => `<circle cx="5" cy="${y}" r="1.5"/><circle cx="11" cy="${y}" r="1.5"/>`).join('') + '</svg>';

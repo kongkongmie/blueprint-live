@@ -17,7 +17,7 @@ export const FEATS = [
     ['first', 'photo', '有图有真相', '发出第一张图片', 1, 'image'],
     ['first', 'packet', '收钱不手软', '收到第一个红包', 1, 'packet'],
     ['first', 'kept', '说到做到', '第一个约定完成', 1, 'kept', 1, ['agreement:changed', e => e.state === 'fulfilled']],
-    ['first', 'meet', '屏幕外见', '第一次从手机约到见面', 1, 'meet', 1, ['meet:started']],
+    ['first', 'meet', '屏幕之外', '第一次从手机进线下模式', 1, 'meet', 1, ['meet:started']],
     ['first', 'moment', '广而告之', '发第一条朋友圈', 1, 'moment', 1, ['feed:changed', posted]],
     ['first', 'alt', '换个马甲', '开第一个微博小号', 1, 'alt', 1, ['feed:changed', e => e.op === 'alt' && Array.isArray(e.result?.told)]],
     ['first', 'oops', '手比脑子快', '第一次撤回消息', 1, 'retract'],
@@ -35,7 +35,7 @@ export const FEATS = [
     ['often', 'close500', '置顶的人', '和同一个人来往 500 条', 2, 'closest', 500],
     ['often', 'close3000', '聊天记录舍不得删', '和同一个人来往 3000 条', 3, 'closest', 3000],
     ['often', 'circle', '通讯录有点挤', '和 10 个人各聊过 20 条', 2, 'circle', 10],
-    ['often', 'meet10', '不止在屏幕里', '约见面 10 次', 2, 'meet', 10],
+    ['often', 'meet10', '不止在屏幕里', '进线下模式 10 次', 2, 'meet', 10],
     ['often', 'days', '一百个日子', '在 100 个不同的日子打开过手机，不用连续', 3, 'days', 100],
 
     ['itch', 'poke', '戳戳怪', '拍一拍或戳一戳 30 次', 1, 'poke', 30],

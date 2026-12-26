@@ -7,7 +7,7 @@ export function createNotices({ api, privacy, hostWin, state }) {
         hostWin.clearTimeout(state.toastTimer);
         state.toastTimer = hostWin.setTimeout(() => { el.classList.remove('lv-show'); if (text === featLine) featLine = ''; showFeats(); }, 2600);
     }
-    // 拿到成就只在底部说一行；别的提示先说完，锁着、收着、去见面时先攒着。
+    // 拿到成就只在底部说一行；别的提示先说完，锁着、收着、线下模式中先攒着。
     let featLine = '';
     function showFeats() {
         if (!state.root || !state.slots?.toastEl || state.root.dataset.collapsed === 'yes' || privacy.isLocked() || state.route.id === 'meet' || state.route.path?.includes('/pages')) return;

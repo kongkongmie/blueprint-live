@@ -1,6 +1,6 @@
 import { requireSameSave } from './api-saves.js';
 import { brainUserSpoke } from './brain.js';
-// api 子模块：手机聊天消息（发送 / 戳一戳 / 重试 / 取消 / 已读）、约定账本动作、见面入口与启动恢复。
+// api 子模块：手机聊天消息（发送 / 戳一戳 / 重试 / 取消 / 已读）、约定账本动作、线下模式入口与启动恢复。
 import { userRichPayload } from '../memory/rich-message.js';
 import { messageCard } from './message-card.js';
 import { clockText } from '../memory/relative-time.js';
@@ -13,7 +13,8 @@ export function createMessagesApi(ctx) {
     const { host, store, kernel, clock, bus, stickers, cadence, ledger, scheduler, meetFlow, getSettings, getComposedState, storyNow, offsetMinutes } = ctx;
 
     function requirePhoneAvailable() {
-        if (ctx.lifeMeet?.paused(store.getLifeId())) throw Object.assign(new Error('见面期间暂停手机发送'), { code: 'LIFE_MEET_ACTIVE' });
+        kernel.guardSession();
+        if (ctx.lifeMeet?.paused(store.getLifeId())) throw Object.assign(new Error('线下模式期间暂停手机发送'), { code: 'LIFE_MEET_ACTIVE' });
     }
 
     return {
@@ -32,7 +33,7 @@ export function createMessagesApi(ctx) {
             requirePhoneAvailable();
             return Promise.resolve(cadence.flush(threadId));
         },
-        // —— 见面（架构 02 §四）
+        // —— 线下模式（架构 02 §四）
         getMeetDraft: meetFlow.getMeetDraft,
         openMeetPreview: meetFlow.openMeetPreview,
         updateMeetDraft: meetFlow.updateMeetDraft,
@@ -61,7 +62,7 @@ export function createMessagesApi(ctx) {
             if (!rich && !body && sticker === undefined) throw new LiveError('unknown', '消息不能为空');
             const now = clock.now();
             const settings = getSettings();
-            const curChatId = host.getChatId?.();
+            const curChatId = host.getChatId?.(), storyKey = store.getChatKey(null);
             const curView = getComposedState(curChatId);
             const targetContact = curView.contacts[threadId];
             if (!targetContact) throw new LiveError('unknown', `没有这个联系人：${threadId}`);
@@ -69,7 +70,7 @@ export function createMessagesApi(ctx) {
             if (preparing) {
                 await preparing;
                 kernel.guard();
-                if (host.getChatId?.() !== curChatId) throw new LiveError('rejected', '当前正文已切换，请重新发送');
+                if (store.getChatKey(null) !== storyKey) throw new LiveError('rejected', '当前正文已切换，请重新发送');
             }
             const inHome = isContactHomeChat(targetContact, host.getHomeChatRef?.() ?? null);
             const stamp = inHome && curView.worldMode === 'story_attached' ? storyNow().time : '';

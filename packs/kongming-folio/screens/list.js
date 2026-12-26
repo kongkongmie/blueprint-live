@@ -1,4 +1,4 @@
-// 空明手札 · 消息列表：搜索、置顶与会话分组、未读数、待发送草稿预览、见面中与纯手机 / 跨卡来源标签。
+// 空明手札 · 消息列表：搜索、置顶与会话分组、未读数、待发送草稿预览、线下模式中与纯手机 / 跨卡来源标签。
 import { buildListView } from '../../../src/apps/list-view.js';
 import { btn, empty, esc, go, heading, icon } from '../parts.js';
 import { brainEntry } from './brain.js';
@@ -14,7 +14,7 @@ export function list(el, ctx) {
     const previewHTML = r => (r.draftCount > 0
         ? `<em class="lv-drafttag">[待发送${r.draftCount > 1 ? `·${r.draftCount}` : ''}]</em>${esc(r.draftPreview)}`
         : esc(r.lastText || '暂无消息'));
-    const row = r => `${btn(`go:chat/${r.contact.id}`, `${faceOf(data, r.contact)}<span class="lv-rowtext"><b>${esc(r.name)}${r.meeting ? '<span class="lv-chip">见面中</span>' : ''}${originChip(r)}</b><small>${previewHTML(r)}</small></span><span class="lv-rowtail"><time>${esc(r.time)}</time>${r.unread ? `<i class="lv-count">${r.unread}</i>` : ''}</span>`, 'lv-entry')}`;
+    const row = r => `${btn(`go:chat/${r.contact.id}`, `${faceOf(data, r.contact)}<span class="lv-rowtext"><b>${esc(r.name)}${originChip(r)}</b><small>${r.meeting ? '<span class="lv-chip">线下模式中</span> ' : ''}${previewHTML(r)}</small></span><span class="lv-rowtail"><time>${esc(r.time)}</time>${r.unread ? `<i class="lv-count">${r.unread}</i>` : ''}</span>`, 'lv-entry')}`;
     const rows = () => {
         const v = buildListView(data, filter);
         if (!v.rows.length) return empty({ title: filter ? '没有匹配的来信' : brain ? '这段人生还没有会话' : '信箱还空着', desc: filter ? '换一个名字或关键词。' : '先在通讯录加一位朋友，再说句话。', actionHTML: filter ? '' : go('contacts', '打开通讯录', 'lv-paperbtn') });

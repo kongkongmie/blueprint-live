@@ -30,6 +30,11 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
     let wiped = false;
     let quiet = false; // 总开关关着：只写用户主动改的，不定时重试、不复看别的设备
     let repair = false;
+    let firstWrite = null;
+    let restoring = false, deferred = null;
+    function assertWritable() {
+        if (restoring) throw fail('SAVE_RESTORING', '正在换回备份，请等恢复完成后再试。');
+    }
     let recoveredJournal = null;
     const removed = new Set();
     const archiveRefs = new Map();
@@ -65,6 +70,11 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
         try { doc = JSON.parse(text); } catch (cause) { throw fail('SAVE_BROKEN', '存档索引读不出来', cause); }
         if (doc?.kind !== KIND || !doc.parts?.main) throw fail('SAVE_BROKEN', '存档索引读不出来');
         if (doc.version > FORMAT) throw fail('SAVE_NEWER', '这份存档是更新的蓝图 Live 写的，请先更新扩展');
+        if (firstWrite && doc.id === firstWrite.id && doc.stamp === firstWrite.stamp) {
+            owner.bind(doc);
+            adopt(doc, firstWrite.parts);
+            firstWrite = null;
+        }
         return owner.check(doc);
     }
     async function readParts(files, known = {}) {
@@ -73,7 +83,7 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
             const text = await io.get(file);
             if (text == null) throw fail('SAVE_BROKEN', '存档少了一块：' + key);
             try {
-                if (!validSavePart(JSON.parse(text))) throw new Error('分块类型错误');
+                if (!validSavePart(JSON.parse(text), key)) throw new Error('分块类型错误');
             } catch (cause) { throw fail('SAVE_BROKEN', '存档有一块读不出来：' + key, cause); }
             return [key, text];
         }));
@@ -104,7 +114,9 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
         const doc = { kind: KIND, version: FORMAT, id: from?.id ?? random() + random(), stamp, line: [stamp, ...(from?.line ?? [])].slice(0, KEEP_LINE), at, app: version, parts: ordered, past, trash,
             archiveTrash: archiveTrash(from?.archiveTrash, base, parts, at, removed) };
         if ((await readIndex())?.stamp !== from?.stamp) throw fail('SAVE_MOVED', '存档刚在别处更新过，稍后重试');
+        if (!from) firstWrite = { id: doc.id, stamp, parts };
         await io.put(INDEX_FILE, JSON.stringify(doc));
+        firstWrite = null;
         owner.bind(doc);
         if (repair) {
             const readback = await readIndex();
@@ -137,7 +149,9 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
         const common = known.has(index?.stamp) ? base : steps.find(step => known.has(step.stamp))?.parts;
         if (!common) {
             if (!same(mine, base)) lost ??= mine;
+            const keepOff = recoveredJournal && value?.enabled === false;
             value = joinSave(theirs);
+            if (keepOff) value.enabled = false;
             adopt(remote, theirs);
             onNotice({ type: lost ? 'clash' : 'merged' });
             return;
@@ -146,7 +160,9 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
         if (clash.length) lost ??= mine;
         // 我刚写的那版被别人盖掉了：线上索引不认识那几块，记下来随下次保存清掉
         if (index && !known.has(index.stamp)) stray.push(...Object.values(index.parts));
+        const keepOff = recoveredJournal && value?.enabled === false;
         value = joinSave(parts);
+        if (keepOff) value.enabled = false;
         adopt(remote, theirs);
         onNotice({ type: clash.length ? 'clash' : 'merged' });
     }
@@ -215,7 +231,16 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
 
     const api = {
         current: () => value,
-        set(next) { if (wiped || owner.frozen) return; value = next; dirty = true; schedule(); },
+        assertWritable,
+        set(next) {
+            if (wiped || owner.frozen) return;
+            if (restoring) {
+                deferred ??= { base: splitSave(value ?? {}), mine: null };
+                deferred.mine = splitSave(next);
+                return;
+            }
+            value = next; dirty = true; schedule();
+        },
         flush,
         /** 读存档。一份都没有就是新用户。 */
         async open() {
@@ -225,7 +250,7 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
             if (!doc) {
                 const mine = recoverJournal(left, null, {});
                 if (!mine) return { fresh: true };
-                value = joinSave(mine);
+                value = joinSave(mine.parts);
                 recoveredJournal = left;
                 dirty = repair = true;
                 schedule();
@@ -247,23 +272,27 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
                 const backup = await recoverBackup(doc.past ?? [], readParts);
                 if (!backup) throw cause;
                 used = backup.item;
+                const damaged = new Set(Object.values(doc.parts));
+                stray = stray.filter(file => !damaged.has(file));
                 adopt({ ...doc, parts: used.parts, past: backup.past }, backup.parts);
                 dirty = repair = true;
                 logger.warn?.('[蓝图Live] 最新存档坏了，已用自动备份', cause);
             }
             value = joinSave(base);
-            const mine = !used && recoverJournal(left, doc, base);
+            const mine = recoverJournal(left, doc, base);
             if (mine) {
-                value = joinSave(mine);
+                value = joinSave(mine.parts);
+                lost = mine.lost;
+                if (lost) onNotice({ type: 'clash' });
                 recoveredJournal = left;
                 dirty = repair = true;
             }
             if (dirty) schedule();
-            return { restored: used ? used.at : null };
+            return { restored: used ? used.at : null, ...(lost ? { journalClash: true } : {}) };
         },
         /** 回到前台时看一眼别的设备有没有写过，写过就取回来。 */
         async refresh() {
-            if (running || wiped || quiet || owner.frozen) return;
+            if (running || restoring || wiped || quiet || owner.frozen) return;
             if (!dirty && (await readIndex())?.stamp === index?.stamp) return;
             dirty = true;
             await flush();
@@ -275,8 +304,14 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
             const mine = splitSave(value);
             const parts = Object.fromEntries(Object.entries(mine).filter(([key, text]) => text !== base[key]));
             const gone = Object.keys(base).filter(key => !(key in mine));
-            if (Object.keys(parts).length || gone.length) {
-                recoveredJournal = { id: index?.id ?? null, base: index?.stamp ?? null, parts, gone };
+            if (Object.keys(parts).length || gone.length || lost) {
+                recoveredJournal = {
+                    id: index?.id ?? null, base: index?.stamp ?? null, parts, gone,
+                    before: Object.fromEntries([...Object.keys(parts), ...gone]
+                        .filter(key => key in base).map(key => [key, base[key]])),
+                    clash: lost,
+                    first: firstWrite && { id: firstWrite.id, stamp: firstWrite.stamp },
+                };
                 journal.write(recoveredJournal);
                 repair = true;
             }
@@ -300,22 +335,38 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
             past: (index?.past ?? []).map((item, i) => ({ id: i + ':' + item.at, at: item.at, app: item.app ?? '', clash: !!item.clash })) }),
         /** 换回某一份自动备份；换之前的这份也留进备份里。 */
         async restore(id) {
-            await flush();
-            await readIndex();
-            const item = index?.past.find((entry, i) => i + ':' + entry.at === id);
-            if (!item) throw fail('SAVE_MISSING', '这份备份已经不在了');
-            running = locked(async () => {
-                const from = index, parts = await readParts(item.parts);
-                if ((await readIndex())?.stamp !== from.stamp) throw fail('SAVE_MOVED', '存档刚在别处更新过，请重新打开这一页');
-                await commit(parts, [{ at: from.at, app: from.app, parts: from.parts }, ...from.past].slice(0, KEEP_PAST), from);
-                value = joinSave(parts);
-                dirty = false;
-            });
-            try { await running; } finally { running = null; }
+            assertWritable();
+            restoring = true;
+            try {
+                await flush();
+                await readIndex();
+                const item = index?.past.find((entry, i) => i + ':' + entry.at === id);
+                if (!item) throw fail('SAVE_MISSING', '这份备份已经不在了');
+                running = locked(async () => {
+                    const from = index, parts = await readParts(item.parts);
+                    if ((await readIndex())?.stamp !== from.stamp) throw fail('SAVE_MOVED', '存档刚在别处更新过，请重新打开这一页');
+                    await commit(parts, [{ at: from.at, app: from.app, parts: from.parts }, ...from.past].slice(0, KEEP_PAST), from);
+                    value = joinSave(parts);
+                });
+                await running;
+            } finally {
+                running = null;
+                restoring = false;
+                if (deferred) {
+                    const { parts, clash } = mergeSave(deferred.base, deferred.mine, splitSave(value ?? {}), { strict: true });
+                    if (clash.length) lost ??= deferred.mine;
+                    deferred = null;
+                    value = joinSave(parts);
+                    dirty = true;
+                    schedule();
+                    if (clash.length) onNotice({ type: 'clash' });
+                }
+            }
             onNotice({ type: 'restored' });
         },
         /** 清空：先撤索引（从这一刻起就是新用户），再删分块、自动备份和存档里提到的图片与旧聊天。之后这一页不再写，要刷新。 */
         async wipe() {
+            assertWritable();
             const unsaved = dirty;
             wiped = true; // 先封住写入，再等手上这次写完；反过来会在空当里又写出一块没人认领的
             if (running) await running.catch(() => {});

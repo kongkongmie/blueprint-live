@@ -136,7 +136,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
     }
 
     function render() {
-        if (!state.root || !state.pack) return;
+        if (!state.root || !state.pack || live.kernel.isFrozen()) return;
         const locked = privacy.isLocked();
         if (locked && state.root.dataset.locked !== 'yes' && state.slots.toastEl) {
             hostWin.clearTimeout(state.toastTimer);

@@ -91,7 +91,8 @@ export function createDraftsApi(ctx) {
          * 返回 { msgIds, deliveryState, done }；忙线 / 睡着（拟真节奏）时只标已送达不请求，等戳一戳或对方醒来。
          */
         async commitDrafts(threadId, { text, quoteId, feedPostId, peekRef, confirmLargePrompt, confirmation } = {}) {
-            if (ctx.lifeMeet?.paused(store.getLifeId())) throw Object.assign(new Error('见面期间暂停手机发送'), { code: 'LIFE_MEET_ACTIVE' });
+            kernel.guardSession();
+            if (ctx.lifeMeet?.paused(store.getLifeId())) throw Object.assign(new Error('线下模式期间暂停手机发送'), { code: 'LIFE_MEET_ACTIVE' });
             kernel.guard();
             if (store.getLifeId() == null && ctx.floor?.status().unsupportedGroup) throw new LiveError('rejected', '同层手机暂不支持酒馆原生群聊');
             if (store.getLifeId() == null && confirmLargePrompt === true) {
@@ -117,12 +118,12 @@ export function createDraftsApi(ctx) {
             const scope = store.scoped(lifeId);
             const queued = getComposedState().threads[threadId]?.draftMessages ?? [];
             if (!queued.length && !extra) throw new LiveError('rejected', '没有要发送的消息');
-            const curChatId = host.getChatId?.();
+            const curChatId = host.getChatId?.(), storyKey = store.getChatKey(null);
             const preparing = !contact.isBrain && contact.kind !== 'group' && ctx.api.prepareFirstCardMessage(threadId, { message: extra ? { kind: 'text', text: extra, quoteId, feedPostId, peekRef } : null });
             if (preparing) {
                 await preparing;
                 kernel.guard();
-                if (host.getChatId?.() !== curChatId) throw new LiveError('rejected', '当前正文已切换，请重新发送');
+                if (store.getChatKey(null) !== storyKey) throw new LiveError('rejected', '当前正文已切换，请重新发送');
             }
 
             const now = clock.now();

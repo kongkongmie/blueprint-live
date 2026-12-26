@@ -2,6 +2,8 @@ import { acquireMeetLease } from './lease.js';
 import { meetAvatar } from '../../storage/life-chats.js';
 import { PROMPT, JOURNAL, VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
 
+const cleanIntent = value => Array.from(clean(value)).slice(0, 300).join('').trim();
+
 export function createMeetSession({ host, st, win, kernel, store, bus, clock, scheduler, stopPhone, uuid, state }) {
     // 独立版没有酒馆聊天，场次用自己的楼层，沿用轮次解析与候选逻辑。
     const canNovel = () => !!(state.localNovel && host.capabilities?.localNovel);
@@ -60,7 +62,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
         state.assertLease?.();
         const owner = await scope({ fresh });
         state.confirmedOwner = owner;
-        if (state.owner !== owner) throw lifeMeetError('SAVE_OWNER', '酒馆账号已切换，请切回原账号继续见面');
+        if (state.owner !== owner) throw lifeMeetError('SAVE_OWNER', '酒馆账号已切换，请切回原账号继续');
         if (state.session && !belongs(state.session)) throw lifeMeetError('CONTACT_MISSING', '这段人生或联系人已不在当前存档');
         state.assertLease?.();
     }
@@ -110,7 +112,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
         }
         await new Promise((resolve, reject) => {
             win.navigator.locks.request(key(JOURNAL), { ifAvailable: true }, lock => {
-                if (!lock) return reject(lifeMeetError('WRITER_BUSY', '另一标签页持有见面写锁'));
+                if (!lock) return reject(lifeMeetError('WRITER_BUSY', '另一标签页正在用线下模式'));
                 return new Promise(done => { state.release = done; resolve(); });
             }).catch(reject);
         });
@@ -123,7 +125,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     function check(id) {
         kernel.guard();
         requireHost();
-        if (!state.session || state.session.sessionId !== id) throw lifeMeetError('STALE_SESSION', '见面场次已变化');
+        if (!state.session || state.session.sessionId !== id) throw lifeMeetError('STALE_SESSION', '线下模式的场次已变化');
         if (state.job || state.opening) throw lifeMeetError('HOST_BUSY', '当前操作尚未完成');
         if (state.session.pending || state.session.leaving) throw lifeMeetError('RECOVERY_REQUIRED', '请先恢复上次中断的轮次');
         bound();
@@ -146,14 +148,14 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     /** 在酒馆里：长文和对戏都写进专属聊天；独立版：写在手机自己的存档里。 */
     const route = () => st && host.capabilities?.dedicatedMeet !== false ? 'dedicated' : 'local';
 
-    async function enter({ lifeId, contactId, kind = 'novel', place = '', sky = '', weather = '', length = 800 }) {
+    async function enter({ lifeId, contactId, kind = 'novel', place = '', intent = '', sky = '', weather = '', length = 800 }) {
         kernel.guard();
-        if (state.opening || state.session) throw lifeMeetError('HOST_BUSY', '已有见面场次');
+        if (state.opening || state.session) throw lifeMeetError('HOST_BUSY', '线下模式已在进行');
         state.opening = true;
         try {
             await lock();
             await verifyOwner();
-            if (read()) throw lifeMeetError('RECOVERY_REQUIRED', '请先恢复上次见面');
+            if (read()) throw lifeMeetError('RECOVERY_REQUIRED', '请先恢复上次的线下模式');
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             if (!store.getSettings().lives?.[lifeId]?.phone.contacts[contactId]) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
             const dedicated = route() === 'dedicated';
@@ -175,7 +177,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             if (chatKey && Object.entries(bindings.dedicatedChats ?? {}).some(([id, ref]) => id !== contactId && sameChat(ref, chatKey))) {
                 throw lifeMeetError('CHAT_CHANGED', '专属聊天已绑定到别的联系人');
             }
-            const setup = { kind, place: clean(place), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
+            const setup = { kind, place: clean(place), intent: cleanIntent(intent), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
             if (chatKey && (chatKey.avatar !== avatar || sameChat(chatKey, returnKey))) throw lifeMeetError('CHAT_CHANGED', '角色卡与专属聊天绑定不符，或已在专属聊天');
             await verifyOwner();
             if (chatKey && existing) await st.verify(chatKey);
@@ -205,7 +207,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
                 (target.dedicatedChats ??= {})[contactId] = chatKey;
                 if (carry) delete target.importedChats[contactId];
             });
-            return { sessionId: state.session.sessionId, chatKey, returnKey };
+            return { sessionId: state.session.sessionId, chatKey, returnKey, place: setup.place, intent: setup.intent };
         } catch (error) {
             if (state.session) {
                 try { await restore(); finish(); }
@@ -228,12 +230,13 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             const { rows: savedRows, committedTurn, ...record } = life.meets[sessionId];
             return clone(record);
         }
-        throw lifeMeetError('MEET_MISSING', '找不到这次见面');
+        throw lifeMeetError('MEET_MISSING', '找不到这一段');
     }
 
-    async function updateMeet({ lifeId, sessionId, place, sky, weather, kind, length }) {
+    async function updateMeet({ lifeId, sessionId, place, intent, sky, weather, kind, length }) {
         kernel.guard();
         const patch = {
+            ...(intent !== undefined && { intent: cleanIntent(intent) }),
             ...(place !== undefined && { place: clean(place) }),
             ...(sky !== undefined && { sky: String(sky ?? '') }),
             ...(weather !== undefined && { weather: clean(weather) }),
@@ -242,7 +245,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
         };
         await store.mutateSettings(settings => {
             const life = settings.lives?.[lifeId];
-            if (!Object.hasOwn(life?.meets ?? {}, sessionId)) throw lifeMeetError('MEET_MISSING', '找不到这次见面');
+            if (!Object.hasOwn(life?.meets ?? {}, sessionId)) throw lifeMeetError('MEET_MISSING', '找不到这一段');
             if (kind !== undefined && !['stage', 'novel'].includes(kind)) throw lifeMeetError('INVALID_ACTION', '未知写法');
             Object.assign(life.meets[sessionId], patch);
         });

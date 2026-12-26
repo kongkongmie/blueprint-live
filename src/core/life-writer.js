@@ -26,7 +26,7 @@ export function createLifeWriter(ctx, { purpose, changed }) {
             kernel.guard();
             const lifeId = store.getLifeId(), contact = phoneNow()?.contacts?.[contactId];
             if (!contact || contact.isBrain || contact.kind === 'group') throw new LiveError('rejected', refusal);
-            if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '你们正在见面，散场之后再来');
+            if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '线下模式进行中，散场之后再来');
             return { lifeId, contact, scope: store.scoped(lifeId) };
         },
         /**

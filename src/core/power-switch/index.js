@@ -4,15 +4,15 @@
 export function createPowerSwitch({ kernel, store, save = null, onEnabled, logger = console }) {
     let queue = Promise.resolve();
     const exclusive = task => {
-        const run = queue.then(task);
+        const run = queue.then(() => { kernel.guardSession(); return task(); });
         queue = run.catch(() => {});
         return run;
     };
     /** 存档层跟着内核走。关机方向要先把内存里排着的写完；返回的收尾不占队，断网时重新开机不用干等。 */
     function align() {
-        if (!save || kernel.isDisposed()) return Promise.resolve();
+        if (!save || kernel.isDisposed() || kernel.isFrozen()) return Promise.resolve();
         if (kernel.isEnabled()) { save.resume?.(); return Promise.resolve(); }
-        return store.flush().then(() => save.suspend?.()).catch(e => logger.warn?.('[蓝图Live] 关机收尾没做完', e));
+        return store.flush().then(() => { if (!kernel.isFrozen()) return save.suspend?.(); }).catch(e => logger.warn?.('[蓝图Live] 关机收尾没做完', e));
     }
     async function turnOn() {
         await kernel.setEnabled(true);

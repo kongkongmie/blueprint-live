@@ -104,9 +104,10 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
         if (lifeId !== store.getLifeId()) return summary;
         const curStory = lifeId == null && curChatId != null ? readStoryContext(host.getChat?.() ?? []) : null;
         // 固定作用域读到的永远是原人生；还能不能接着发请求，要看现在开着的是不是它。
-        const current = () => kernel.isEnabled() && !isGated() && store.getLifeId() === lifeId && store.getChatId() === curChatId;
+        const storyKey = store.getChatKey();
+        const current = () => kernel.isEnabled() && !isGated() && store.getLifeId() === lifeId && store.getChatKey() === storyKey;
         const refund = () => refundBudget({ store: store.scoped(lifeId), dateStr: zone.dateStr });
-        const run = { now, settings, zone, view, curChatId, curStory, isLongOffline, offlineMs, summary, current, refund };
+        const run = { now, settings, zone, view, curChatId, storyKey, curStory, isLongOffline, offlineMs, summary, current, refund };
 
         await generateSchedules(deps, run);   // 1. 每日首开 / 长离线：批生成日程
         if (!current()) return summary;

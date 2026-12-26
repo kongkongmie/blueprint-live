@@ -1,6 +1,6 @@
 // 联系人归属与世界模式的唯一真源。
 // 两种联系人：personaSource 'card'（来自酒馆角色卡，绑定 homeChat 正文）/ 'phone'（纯手机人设，不绑任何正文）。
-// 纯手机联系人：永远不属于任何正文（不进 Live近况、不受回溯守卫、不能走正文见面），世界模式挂在联系人自己身上，默认同世，禁止剧情附属。
+// 纯手机联系人：永远不属于任何正文（不进 Live近况、不受回溯守卫、不能走正文里的线下模式），世界模式挂在联系人自己身上，默认同世，禁止剧情附属。
 import { readStoryContext } from '../memory/context-reader.js';
 import { isContactHomeChat } from './state-view.js';
 

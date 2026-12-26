@@ -37,7 +37,7 @@ export function buildBatchRequest(contact, view, worldInfo, zone, settings, { co
     const name = contact.remark || contact.name;
     const tplId = compressed ? 'schedule_compressed' : 'schedule_batch';
     const recentMsgs = (vis.threads[contact.id]?.hotMessages ?? []).filter(m => !['pending', 'failed'].includes(m.deliveryState)).slice(-6)
-        .map(m => m.capsule?.text ? '（见面）' + m.capsule.text : messageLine(m, name, view.user?.displayName || undefined)).join('\n');
+        .map(m => m.capsule?.text ? promptLabel(settings, 'earlierPlot') + m.capsule.text : messageLine(m, name, view.user?.displayName || undefined)).join('\n');
     const agList = vis.agreements.filter(a => a.state === 'active').map(a => `- ${a.text}`).join('\n');
     const chrList = vis.chronicles.slice(-4).map(c => `- ${c.text}`).join('\n');
     const relation = vis.threads[contact.id]?.relationNow?.text;
@@ -101,7 +101,7 @@ export async function generateSchedules(d, run) {
             continue;
         }
 
-        if (store.getChatId() !== curChatId) return;
+        if (store.getChatKey() !== run.storyKey) return;
         const parsed = parseScheduleReply(res.text, { dateStr: zone.dateStr, offsetMinutes: zone.offsetMinutes, now, compressed: isLongOffline });
         await store.mutatePhone(p => {
             p.schedules ??= {};

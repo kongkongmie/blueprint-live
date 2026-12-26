@@ -34,13 +34,19 @@ export function createFeedService(ctx) {
         kernel.guard();
         return store.getChatId() ?? reject('请先打开聊天');
     };
+    const storyKey = () => storyChatKey(host.getHomeChatRef?.());
+    const target = () => JSON.stringify([store.getLifeId(), storyKey(), store.getChatId(), floor()?.signature()]);
+    const assertTarget = expected => { if (target() !== expected) reject('聊天已切换，本次操作已放弃'); };
     // 在途的手动刷新。放在服务里而不是页面上，退出再进来也接得上。
     const refreshing = new Map();
     const read = () => store.getChatId() == null ? null : floor()?.read() ?? store.getChatState().feed;
     async function change(op, fn, chatId = current(), options) {
         if (current() !== chatId) reject('聊天已切换，本次操作已放弃');
         const layer = floor();
-        const result = layer ? await layer.write(fn, options) : await store.mutateChat(s => fn(s.feed), chatId);
+        const expected = options?.target ?? target();
+        assertTarget(expected);
+        const apply = feed => { assertTarget(expected); return fn(feed); };
+        const result = layer ? await layer.write(apply, options) : await store.mutateChat(s => apply(s.feed), chatId);
         if (chatId === store.getChatId()) bus.emit('feed:changed', { op, chatId, unread: api.unread(),
             notifications: result?.notifications ?? [], result });
         return result;
@@ -157,10 +163,12 @@ export function createFeedService(ctx) {
             const chatId = current();
             if (!['moments', 'weibo'].includes(app)) reject('未知动态类型');
             if (visibleTo !== 'all' && !Array.isArray(visibleTo)) reject('可见范围无效');
+            const expected = target();
             const pics = [];
             for (const image of images) {
-                if (current() !== chatId) reject('聊天已切换');
+                assertTarget(expected);
                 const src = image.file && chatImageSrc(await prepareChatImage(image.file, host), host.capabilities?.localMedia);
+                assertTarget(expected);
                 const desc = clean(typeof image === 'string' ? image : image.desc);
                 if (!desc && !src) reject('图片上传失败，请补充图片描述');
                 pics.push({ desc: desc || '照片', ...(src && { src }) });
@@ -172,7 +180,7 @@ export function createFeedService(ctx) {
                     topic: tag && '#' + tag + '#' }, poster(feed, app, asAlt), 'user', clock.now());
                 if (!asAlt) rememberAction(feed, p, '发帖');
                 return p;
-            }, chatId);
+            }, chatId, { target: expected });
         },
         like: (id, liked) => change('like', feed => {
             const p = findPost(feed, id);
@@ -258,15 +266,16 @@ export function createFeedService(ctx) {
             if (!settings.feed.enabled || chatId == null || chatId !== turn.chatId) return 0;
             if (!turn.social || turn.social.chatId !== chatId) {
                 const writer = turn.lifeId != null ? store.scoped(turn.lifeId) : store;
+                const from = storyKey();
                 const round = await writer.mutateChat(s => ++s.feed.rounds, chatId);
-                turn.social = { chatId, lifeId: turn.lifeId, round };
+                turn.social = { chatId, lifeId: turn.lifeId, storyKey: from, round };
             }
             Object.assign(turn.social, { ids: feedAudience(view, turn.threadId), limits: settings.feed, userName: user().name });
             return turn.social.round;
         },
         async accept(turn) {
             const plan = turn.social;
-            if (!plan || plan.done || !kernel.isEnabled() || !getSettings().feed.enabled || (plan.lifeId == null && store.getChatId() !== plan.chatId)) return;
+            if (!plan || plan.done || !kernel.isEnabled() || !getSettings().feed.enabled || (plan.lifeId == null && (store.getChatId() !== plan.chatId || storyKey() !== plan.storyKey))) return;
             const layer = plan.lifeId == null ? floor()?.active() : null;
             if (layer && (layer.historical || layer.generating || layer.readOnly)) return;
             const { blocks, feedActionIds } = turn.promptMeta;

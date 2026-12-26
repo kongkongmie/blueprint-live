@@ -13,7 +13,7 @@ const button = (action, text, attr = '') => `<button type="button" data-m="${act
 const pressed = value => `aria-pressed="${!!value}"`;
 
 export const prose = (value, mine = false) => `<div class="lv-prose${mine ? ' lv-mineink' : ''}">${String(value ?? '').split(/\n+/).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</div>`;
-/** 对戏里各人的颜色：按这次见面里出场的先后排，同一个名字一直是同一色。TA 固定第一色。 */
+/** 对戏里各人的颜色：按这段剧情里出场的先后排，同一个名字一直是同一色。TA 固定第一色。 */
 export function castOf(segments, lead) {
     const names = [lead, ...segments.flatMap(x => (x.stage?.reply ?? []).filter(item => item.kind === 'turn').map(item => item.name))];
     return new Map([...new Set(names)].map((name, i) => [name, i < HUES ? i : 1 + (i - 1) % (HUES - 1)]));
@@ -21,7 +21,7 @@ export function castOf(segments, lead) {
 const beat = (b, mine) => `<span class="lv-${esc(b.kind)}">${b.kind === 'act' ? `（${esc(b.text)}）` : esc(b.text)}${mine && b.kind === 'think' ? '<small> · 仅自己可见</small>' : ''}</span>`;
 export function turns(items, mine, cast) {
     return items.map(x => {
-        if (x.kind === 'scene') return `<p class="lv-slate">${esc(x.time)}　${esc(x.place)}</p>`;
+        if (x.kind === 'scene') return [x.time, x.place].some(Boolean) ? `<p class="lv-slate">${esc([x.time, x.place].filter(Boolean).join('　'))}</p>` : '';
         if (x.kind === 'env') return `<p class="lv-env">${esc(x.text)}</p>`;
         const quiet = !mine && x.beats.every(b => b.kind === 'think');
         return `<section class="lv-turn${mine ? ' lv-me' : ''}${quiet ? ' lv-quiet' : ''}"${mine ? '' : ` data-hue="${cast?.get(x.name) ?? 0}"`}>${mine ? '' : `<h2>${esc(x.name)}</h2>`}<p>${x.beats.map(b => beat(b, mine)).join(' ')}</p></section>`;
@@ -50,7 +50,8 @@ export function createMeetView(context, weather) {
     const header = () => `<header class="lv-meetbar">${button('back', I.back, 'aria-label="返回聊天"')}${active() ? (
         stage() ? button('eye', I.eye, pressed(s.think) + ' aria-label="显示 TA 的心声"') : button('size', I.type, 'aria-label="调整字号"'))
         + `<div class="lv-style">${Object.entries(ways).map(([k, v]) => button('way:' + k, v, pressed(k === s.way))).join('')}</div>`
-        + (card || s.recovery ? '' : button('leave', '散场', 'class="lv-part"')) : ''}</header>`;
+        + (card || s.recovery ? '' : button('leave', '散场', 'class="lv-part"'))
+        : button('skies', '窗景' + I.next, 'class="lv-part" hidden')}</header>`;
     const skyrow = () => skyShelf().map(k => button('sky:' + k, photo(ctx, k, 'loading="lazy" ') + `<span>${esc(skyInfo(k)[0])}</span>`, pressed(k === s.sky))).join('');
     // 名单到了只换窗景这一排和画面的明暗，不重画整页，免得打断正在写的字。
     async function restock() {
@@ -74,23 +75,26 @@ export function createMeetView(context, weather) {
     }
     function before() {
         const dedicated = api.route?.({ lifeId, contactId: id }) === 'dedicated';
-        return `<div class="lv-beforebody"><small>今天 ${esc(s.time)}${skyInfo(s.sky)?.[1] ? '，' + skyInfo(s.sky)[1] : ''}</small><h1>去见${esc(who.remark || who.name)}</h1>
-        <div class="lv-places">${context.places.map((v, i) => button('place:' + i, esc(v), pressed(!s.other && s.place === v))).join('')}${button('other', '别处', pressed(s.other))}</div>
-        ${s.other || !context.places.length ? `<input class="lv-mplace" maxlength="40" aria-label="见面地点" placeholder="在哪里见？" value="${esc(s.place)}">` : ''}
+        return `<div class="lv-beforebody"><small>今天 ${esc(s.time)}${skyInfo(s.sky)?.[1] ? '，' + skyInfo(s.sky)[1] : ''}</small><h1>线下模式 · ${esc(who.remark || who.name)}</h1>
+        <label class="lv-midea">这段想写什么<small>选填</small><textarea name="intent" rows="3" maxlength="300" placeholder="不填就接着当前剧情写">${esc(s.intent)}</textarea></label>
+        <input class="lv-mplace" maxlength="40" aria-label="地点（选填）" placeholder="地点（选填）" value="${esc(s.place)}">
+        ${context.places.length ? `<div class="lv-places">${context.places.map((v, i) => button('place:' + i, esc(v), pressed(s.place === v))).join('')}</div>` : ''}
         <div class="lv-ways">${Object.entries(ways).map(([k, v]) => button('way:' + k, `<b>${v}</b><span>${k === 'novel' ? '写成小说，一次一段' : '一人一句，你演自己'}</span>`, pressed(k === s.way))).join('')}</div>
         ${!stage() && api.route ? '<p>' + (dedicated ? '由酒馆的主 API 按你的预设写，会比对戏慢。' + (who.cardAvatar ? '' : 'TA 还没有角色卡，进去时自动建一张「Live 角色」。') : '用手机档案和对话线路写长文。') + '</p>' : ''}
         ${data.capabilities?.localNovel && !dedicated && !stage() ? `<div class="lv-places" aria-label="篇幅">${[400, 800, 1500].map(n => button('length:' + n, '约 ' + n + ' 字', pressed(n === s.length))).join('')}</div>` : ''}
-        ${agreements.length ? `<details><summary class="lv-bring"><small>带去</small>${esc(agreements[0].text)}${I.next}</summary>${agreements.map(a => `<p>${esc([a.whenText, a.whereText, a.text].filter(Boolean).join(' · '))}</p>`).join('')}</details>` : ''}
-        <div class="lv-skyrow">${skyrow()}</div></div>
+        ${agreements.length ? `<details><summary class="lv-bring"><small>带去</small><span>${esc(agreements[0].text)}</span>${I.next}</summary>${agreements.map(a => `<p>${esc([a.whenText, a.whereText, a.text].filter(Boolean).join(' · '))}</p>`).join('')}</details>` : ''}
+        <div class="lv-skyrow" role="group" aria-label="窗景">${skyrow()}</div></div>
         <footer class="lv-go">${note()}${button('enter', s.busy ? '正在翻页…' : '翻开这一页')}</footer>`;
     }
     function pen() {
         if (card) return '';
-        if (s.recovery && !s.busy) return `<footer class="lv-pen">${note()}上次见面中断了<div class="lv-mtools">${button('rollback', '接着写')}${button('return', '放弃这一轮并返回')}</div></footer>`;
-        if (s.busy) return `<footer class="lv-pen">${s.writing && !stage() ? '<p class="lv-mwait">长文写得久，常要一两分钟。可以先去别的页面，写好了会留在这里。</p>' : ''}<div class="lv-mtools">${s.writing ? '正在写…' + button('stop', '停止') : s.leaving ? '正在收好这次见面…' : '请稍候…'}</div></footer>`;
+        if (s.recovery && !s.busy) return `<footer class="lv-pen">${note()}上次写到一半中断了<div class="lv-mtools">${button('rollback', '接着写')}${button('return', '放弃这一轮并返回')}</div></footer>`;
+        if (s.busy) return `<footer class="lv-pen">${s.writing && !stage() ? '<p class="lv-mwait">长文写得久，常要一两分钟。可以先去别的页面，写好了会留在这里。</p>' : ''}<div class="lv-mtools">${s.writing ? '正在写…' + button('stop', '停止') : s.leaving ? '正在收好这段故事…' : '请稍候…'}</div></footer>`;
         const row = stage() ? `<div class="lv-mtools">${Object.entries(labels).map(([k, v]) => button('kind:' + k, v, pressed(k === s.kind))).join('')}${button('plus', I.plus, 'aria-label="再添一段"')}</div>
         <div class="lv-mqueue">${s.beats.map((b, i) => button('edit:' + i, esc(labels[b.kind] + ' · ' + b.text))).join('')}</div>` : '';
-        return `<footer class="lv-pen">${note()}${row}<div class="lv-penrow"><textarea rows="1" aria-label="写下一段" placeholder="${stage() ? ({ say: '你说……', act: '你做了什么', think: '只有自己看得见' })[s.kind] : '接着写，或只说想做什么'}">${esc(s[s.way])}</textarea>${button('send', I.pen, 'class="lv-msend" aria-label="发出"')}</div></footer>`;
+        const start = s.segments.length || (stage() && s.beats.length) ? '' : button('start', '直接开始写', s[s.way].trim() ? 'hidden' : '');
+        const hint = stage() ? ({ say: '你说……', act: '你做了什么', think: '只有自己看得见' })[s.kind] : start ? '也可以自己写开头' : '接着写，或只说想做什么';
+        return `<footer class="lv-pen">${note()}${start}${row}<div class="lv-penrow"><textarea rows="1" aria-label="写下一段" placeholder="${hint}">${esc(s[s.way])}</textarea>${button('send', I.pen, 'class="lv-msend" aria-label="发出"')}</div></footer>`;
     }
     function content() {
         let list = s.segments;
@@ -100,11 +104,26 @@ export function createMeetView(context, weather) {
         const pending = s.writing ? (s.pending || '') + '<div class="lv-prose lv-stream" aria-live="off"></div>' : '';
         const excerpt = card?.capsule.excerpt ? `<p class="lv-excerpt"><small>没有整理出摘要，这一句摘自正文</small>${esc(card.capsule.text)}</p>` : '';
         const html = list.map(x => segment(x, castOf(list, who.name))).join('') + excerpt + versions + pending;
-        return stage() ? `<div class="lv-play">${html || `<p class="lv-slate">${esc(s.place || '见面')}</p>`}</div>`
-            : `<div class="lv-read"><div class="lv-mchapter"><small>${esc(s.date)}　${esc(s.time)}</small><h1>${esc(s.place || '见面')}</h1></div><div class="lv-mpaper">${html}</div></div>`;
+        const intent = !card && !s.segments.length && !s.recovery && !s.writing && s.intent?.trim();
+        const idea = intent ? `<aside class="lv-mbrief"><small>这段想写什么</small><p>${esc(intent)}</p></aside>` : '';
+        const place = s.place?.trim() || '线下模式', title = esc(place);
+        return stage() ? `<div class="lv-play">${html || `<p class="lv-slate">${title}</p>${idea}`}</div>`
+            : `<div class="lv-read"><div class="lv-mchapter"><small>${esc(s.date)}　${esc(s.time)}</small><h1${Array.from(place).length > 7 ? ' class="lv-longplace"' : ''}>${title}</h1></div><div class="lv-mpaper">${idea}${html}</div></div>`;
     }
     const reader = () => find('.lv-play,.lv-read,.lv-beforebody');
     const near = box => box.scrollHeight - box.clientHeight - box.scrollTop < 48;
+    // 窗景在纸页下方时，画面上留个入口。翻页和离开应用都停止观察。
+    let shelfObserver;
+    function watchShelf(row) {
+        shelfObserver?.disconnect();
+        if (!row || !win.IntersectionObserver) return;
+        const shortcut = find('[data-m="skies"]');
+        if (!shelfObserver) ui.onLeave(() => shelfObserver.disconnect());
+        shelfObserver = new win.IntersectionObserver(entries => {
+            shortcut.hidden = entries.at(-1).intersectionRatio >= .98;
+        }, { root: reader(), threshold: .98 });
+        shelfObserver.observe(row);
+    }
     function paint(scroll = '') {
         if (context.gone) return;
         const old = reader(), top = old?.scrollTop || 0, x = find('.lv-skyrow')?.scrollLeft || 0;
@@ -129,6 +148,7 @@ export function createMeetView(context, weather) {
             fresh.replaceWith(row);
         }
         if (fresh) (row ?? fresh).scrollLeft = x;
+        watchShelf(fresh && (row ?? fresh));
         if (find('.lv-stream')) find('.lv-stream').textContent = context.shown || s.partial || '';
         sync();
     }

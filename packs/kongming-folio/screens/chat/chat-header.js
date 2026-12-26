@@ -16,7 +16,7 @@ function chatNotes(data, v) {
     const costNote = v.enabled && v.costWarning ? `<div class="lv-note lv-chatnote">现在借用写正文的模型回信，会花正文的额度。</div>` : '';
     const originNote = v.phoneOnly
         ? data.capabilities?.localTools ? '' : `<div class="lv-note lv-chatnote">纯手机好友 · 和正文没有关系，点右上角可以改 TA 的人设</div>`
-        : (!v.inCurrentChat ? `<div class="lv-note lv-chatnote">TA 来自另一段故事（${esc(v.homeChat?.charName || '另一聊天')}）· 在这里聊的不会进当前正文，想见面请切回那边</div>` : '');
+        : (!v.inCurrentChat ? `<div class="lv-note lv-chatnote">TA 来自另一段故事（${esc(v.homeChat?.charName || '另一聊天')}）· 在这里聊的不会进当前正文，想用线下模式请切回那边</div>` : '');
     const searchPrompt = !data.capabilities?.localTools && v.needsSearchConsent
         ? `<div class="lv-note lv-chatnote lv-searchprompt"><span>打开「TA 会转真实网页」后，TA 会把网上看到的内容转给你</span>${btn('ask-search-consent', '看说明并打开', 'lv-link')}</div>`
         : '';
@@ -45,11 +45,11 @@ function foldedKeys(button, contact) {
 export function topActions(page, v, c) {
     const { data, life, locked, select } = page;
     const m = v.meeting;
-    const meetBtn = life ? btn('openmeet', icon('meet', 16) + '去见面', 'lv-topact') : m.channel === 'offline'
-        ? btn('offlinemeet', `${icon('meet', 16)}${esc(m.actionLabel)}`, 'lv-topact lv-topact-muted', '看看怎么线下见面')
+    const meetBtn = life ? btn('openmeet', icon('meet', 16) + '线下模式', 'lv-topact') : m.channel === 'offline'
+        ? btn('offlinemeet', `${icon('meet', 16)}线下模式`, 'lv-topact lv-topact-muted', '了解线下模式')
         : (m.active && !m.pending
             ? btn('part', `${icon('meet', 16)}散场`, 'lv-topact')
-            : btn('openmeet', `${icon('meet', 16)}${m.pending ? '写入中…' : '去见面'}`, 'lv-topact', '去见面'));
+            : btn('openmeet', `${icon('meet', 16)}${m.pending ? '写入中…' : '线下模式'}`, 'lv-topact', '线下模式'));
     const notes = c.kind === 'group' ? [] : chatNotes(data, v);
     page.noticeHTML = notes.join('');
     // 私聊和主脑有窄屏时收进「⋯」的键（.lv-fold），所以「⋯」一直要在。
@@ -66,7 +66,7 @@ export function chatHeading({ ctx, data, select }, v, { c, name, lifeGroup, cont
 }
 
 export function resumeBanner({ meeting, data, id }) {
-    return (meeting ? btn('resume-meet', '回到见面', 'lv-recap') : inCall(data, id) ? btn('call', icon('handset', 14) + '还在通话，点这里回去', 'lv-recap') : inStay(data, id) ? btn('stay-back', icon('stay', 15) + '还在一起待着，点这里回去', 'lv-recap') : '');
+    return (meeting ? btn('resume-meet', '回到线下模式', 'lv-recap') : inCall(data, id) ? btn('call', icon('handset', 14) + '还在通话，点这里回去', 'lv-recap') : inStay(data, id) ? btn('stay-back', icon('stay', 15) + '还在一起待着，点这里回去', 'lv-recap') : '');
 }
 
 export function headerHandlers(page) {

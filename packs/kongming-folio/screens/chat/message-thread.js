@@ -21,7 +21,7 @@ export function createThreadRenderer(page) {
         const m = v.meeting;
         const { topAct, lifeGroup } = topActions(page, v, c);
         const people = c.kind === 'group' ? groupSpeakers(data, lifeGroup ? data.getContacts().map(p => p.id) : c.participantIds) : null;
-        // 群聊不放经历胶囊：约定与见面都是私下的记录。
+        // 群聊不放经历胶囊：约定与线下模式都是私下的记录。
         page.experiences = v.floor && c.kind !== 'group' ? data.experiences?.list(c.id) ?? [] : [];
         const canSettle = v.enabled && (!v.floor || (!v.floor.generating && !v.floor.readOnly && !v.floor.historical)) && !locked();
         const slots = placeExperiences(v.items, page.experiences);

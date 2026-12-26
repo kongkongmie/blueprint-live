@@ -19,6 +19,7 @@ import { createWeatherService } from '../realtime/weather.js';
 import { createStore } from '../storage/store.js';
 import { createRealClock } from './clock.js';
 import { createKernel } from './lifecycle.js';
+import { guardSessionHost, watchSaveSession } from './session-freeze.js';
 import { createMeetFlow } from './meet.js';
 import { createStoryGuard } from './story-guard.js';
 import { composeState } from './state-view.js';
@@ -83,13 +84,14 @@ import { LINE_TEST_LIMIT } from '../transport/reply-limits.js';
 
 export const EVENTS = ['ready', 'feats:did', 'feats:changed', 'feats:news', 'brain:changed', 'brain:knowledge', 'enabled:changed', 'chat:switched', 'message:queued', 'message:added', 'message:updated', 'message:typing', 'call:changed', 'call:incoming', 'draw:changed', 'arrival:landed', 'mail:changed', 'stay:changed', 'diary:changed', 'morning:changed', 'daily:changed',
     'turn:debouncing', 'turn:status', 'agreement:changed', 'chronicle:changed', 'contact:changed', 'meet:requesting', 'meet:started', 'meet:ended', 'meet:failed', 'transport:progress', 'storage:error', 'storage:saved', 'image:missed', 'theme:changed', 'pack:changed', 'story:guard',
-    'realtime:tick', 'world:changed', 'weather:changed', 'prompt:changed', 'summary:created', 'draft:changed', 'stickers:changed', 'story-import:changed', 'archive:created', 'profile-deck:changed', 'peek:changed', 'privacy-lock:changed', 'floor:changed', 'context:changed', 'lives:changed', 'save:notice', 'lifeMeet:started', 'lifeMeet:text', 'lifeMeet:committed', 'lifeMeet:stopped', 'lifeMeet:failed', 'lifeMeet:recovered', 'lifeStory:clean'];
+    'realtime:tick', 'world:changed', 'weather:changed', 'prompt:changed', 'summary:created', 'draft:changed', 'stickers:changed', 'story-import:changed', 'archive:created', 'profile-deck:changed', 'peek:changed', 'privacy-lock:changed', 'floor:changed', 'context:changed', 'lives:changed', 'save:notice', 'session:frozen', 'lifeMeet:started', 'lifeMeet:text', 'lifeMeet:committed', 'lifeMeet:stopped', 'lifeMeet:failed', 'lifeMeet:recovered', 'lifeStory:clean'];
 
 export function createLive({ host, version = '', clock = createRealClock(), logger: baseLogger = console, maxTokens, budgetTokens = null, fetchImpl = null, offsetMinutes, peekRandom, dailyRandom, drawOptions, updates = null, crypto = host?.window?.crypto ?? globalThis.crypto } = {}) {
     const { rows: errors, logger } = rememberErrors(baseLogger, () => clock.now());
     const kernel = createKernel({ clock, logger });
     const bus = kernel.bus;
-    const store = createStore({ host, logger, onEvent: (name, payload) => bus.emit(name, payload) });
+    ({ host, fetch: fetchImpl } = guardSessionHost(host, kernel, fetchImpl));
+    const store = createStore({ host, logger, guardSession: kernel.guardSession, onEvent: (name, payload) => bus.emit(name, payload) });
     const registry = createRegistry({ bus });
     const getSettings = () => store.getSettings();
     const privacyLock = createPrivacyLock({ store, clock, bus, crypto, isEnabled: () => kernel.isEnabled() });
@@ -362,6 +364,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         experiences: createExperiencesApi({ host, kernel, privacyLock, floorStatus: () => floorApi.status(), getBaseState }),
         // —— 只读 / 总开关 / 设置
         isEnabled: () => kernel.isEnabled(),
+        isFrozen: kernel.isFrozen,
         getSettings: () => visibleSettings(getSettings()),
         ...createVisionApi({ ctx, kernel, getSettings, subApi, update: patch => api.updateSettings(patch) }),
         /** 发一句最短的话试试回信线路通不通；没通就抛出原因。 */
@@ -453,7 +456,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         usage: usage.api,
         requestLog: requestLog.api,
         ...(host.save && { save: createPowerSaveApi({ power, kernel, save: host.save }) }),
-        ...(updates && { updates }),
+        ...(updates && { updates: Object.fromEntries(Object.entries(updates).map(([name, fn]) => [name, (...args) => { kernel.guardSession(); return fn(...args); }])) }),
         diagnostics: createDiagnostics({ version, host, store, kernel, subApi, clock, errors }),
         rounds: createRoundsApi({ ...ctx, getFloor: () => floorApi }),
         // —— 事件
@@ -464,26 +467,13 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     };
     ctx.api = storyCtx.api = api;
 
-    // 存档从别的设备取回来、或换成了自动备份：手里的快照作废，正看着的人生没了就换一段。
-    host.save?.onNotice(({ type }) => {
-        if (['merged', 'clash', 'restored'].includes(type)) {
-            store.invalidate();
-            const id = store.getLifeId(), settings = getSettings();
-            if (id != null && (id === BRAIN ? !settings.brain : !settings.lives[id])) {
-                store.selectLife(settings.lives[settings.activeLifeId] ? settings.activeLifeId : Object.keys(settings.lives)[0] ?? null);
-                bus.emit('context:changed', lifeApi.context.get());
-            }
-            bus.emit('lives:changed', {});
-            bus.emit('world:changed', {});
-            void power.sync();
-        }
-        bus.emit('save:notice', { type });
-    });
+    const offSave = watchSaveSession({ save: host.save, kernel, store, bridge, power, context: lifeApi.context });
 
     return {
         lifeMeet, kernel, store, registry, stickers, subApi, cadence, bridge, storyGuard, ledger, weather, scheduler, api, adapters,
         /** 读开关并进入对应状态。开着的话顺手收拾上次残留的 pending。 */
         async start() {
+            if (kernel.isFrozen()) return;
             await store.getSettings();
             if (host.capabilities?.floor === false) await prepareActiveContext();
             await kernel.start(getSettings().enabled);
@@ -496,6 +486,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             bus.emit('ready', { chatId: host.getChatId(), enabled: kernel.isEnabled() });
         },
         async dispose() {
+            offSave?.();
             privacyLock.lock();
             await kernel.dispose();
             await store.flush();

@@ -1,6 +1,8 @@
+import { fillNames } from '../../memory/macros.js';
+import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { readStage } from '../../memory/stage-format.js';
 import { splitNovel } from '../../memory/novel-format.js';
-import { MARK, lifeMeetError, sameChat, clone, trimmed } from './meet-shared.js';
+import { MARK, lifeMeetError, sameChat, clone, startsMeet, trimmed } from './meet-shared.js';
 
 export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, state }, controls, journal, view, { generate }) {
     const { rows, current, emit, clear, check, persist, requireHost, bound, canNovel, refresh } = controls;
@@ -88,17 +90,30 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
         return active.done;
     }
 
+    function openingInput(text) {
+        if (trimmed(text)) return trimmed(text);
+        if (!startsMeet(rows(), state.session.start, rows().length)) {
+            throw lifeMeetError('EMPTY_TEXT', '请输入可发送的正文');
+        }
+        const { intent, lifeId, contactId } = state.session;
+        const settings = store.getSettings();
+        const charName = settings.lives[lifeId].phone.contacts[contactId].name;
+        const userName = me(lifeId).name;
+        const template = resolvePrompt(intent ? 'offline_open_intent' : 'offline_open_continue', settings).text;
+        return renderTemplate(fillNames(template, { charName, userName }), { charName, intent });
+    }
+
     async function send({ sessionId, text }) {
         await controls.verifyOwner();
         check(sessionId);
         if (!state.session.chatKey && canNovel()) {
             state.localNovel.requireRoute();
-            return appendPair({ sessionId, text, produce: (signal, index, onText) =>
-                state.localNovel.produce({ text, index, signal, onText }) });
+            return appendPair({ sessionId, text, produce: (signal, index, onText, input) =>
+                state.localNovel.produce({ text: input, index, signal, onText }) });
         }
         if (!state.session.chatKey) throw lifeMeetError('CARD_MISSING', '联系人没有可用角色卡');
-        if (!trimmed(text)) throw lifeMeetError('EMPTY_TEXT', '请输入可发送的正文');
-        const p = { id: uuid(), index: rows().length, text: String(text) };
+        const input = openingInput(text);
+        const p = { id: uuid(), index: rows().length, text: String(text ?? '') };
         return run(p, async assertTurn => {
             if (state.session.chatKey && !await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             assertTurn();
@@ -110,7 +125,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
                     mark(row, p, 'user');
                 }
             });
-            try { await st.send(trimmed(text), me(state.session.lifeId).name); } finally { stopSent(); }
+            try { await st.send(input, me(state.session.lifeId).name); } finally { stopSent(); }
             assertTurn();
             if (rows().length !== p.index + 1 || !tagged(rows()[p.index], p, 'user')) throw lifeMeetError('RECOVERY_REQUIRED', '用户楼未能绑定轮次');
             rows()[p.index].extra.blueprintLiveMeetText = p.text;
@@ -221,18 +236,19 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
         return { stopped: false };
     }
 
-    async function appendPair({ sessionId, text, user: mine, produce }) {
+    async function appendPair({ sessionId, text, user: makeUser, produce }) {
         await controls.verifyOwner();
         check(sessionId);
-        if (!trimmed(text)) throw lifeMeetError('EMPTY_TEXT', '请输入可发送的正文');
-        const p = { id: uuid(), index: rows().length, text: String(text) };
+        const input = openingInput(text);
+        const p = { id: uuid(), index: rows().length, text: String(text ?? '') };
         return run(p, async assertTurn => {
             if (state.session.chatKey && !await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             assertTurn();
-            const made = await ask(p, produce, assertTurn);
+            const mine = typeof makeUser === 'function' ? makeUser(input) : makeUser;
+            const made = await ask(p, (signal, index, onText) => produce(signal, index, onText, mine?.mes ?? input), assertTurn);
             if (rows().length !== p.index) throw lifeMeetError('STALE_REPLY', '正文尾楼已变化');
             const send_date = new Date(clock.now()).toISOString();
-            const user = { name: mine?.name ?? '你', is_user: true, is_system: false, send_date, mes: mine?.mes ?? trimmed(text),
+            const user = { name: mine?.name ?? '你', is_user: true, is_system: false, send_date, mes: mine?.mes ?? input,
                 extra: { ...mine?.extra, blueprintLiveMeetText: p.text } };
             const ai = { name: state.session.chatKey ? current().charName : store.getSettings().lives[state.session.lifeId].phone.contacts[state.session.contactId].name, is_user: false, is_system: false, send_date, mes: made.mes,
                 swipes: [made.mes], swipe_id: 0, extra: made.extra };

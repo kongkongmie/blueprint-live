@@ -1,6 +1,7 @@
 // 消息 → 纯文本（统一出口）：提示词、软小结、日程 / 改写的「最近聊天」都用它，不再各自手写 kind 判断。
 // 新消息 kind（表情 / 分享卡 / 图片）都在这里给出模型能读懂的文字回退。
 
+import { stripThinking } from './output-protocol.js';
 import { mailPlain, mailSentence } from './mail-format.js';
 import { safeHttpUrl } from '../media/sanitize.js';
 
@@ -106,4 +107,25 @@ export function messageLine(msg, name, me = '用户', { reply = false, lookup, i
     if (quote && target.from === 'me' && target.kind !== 'retracted' && quote === describeTranscript(target)) included?.add(target.id);
     const card = msg?.kind === 'text' && msg.feedPost ? `（发来${msg.feedPost.label}「${msg.feedPost.text}」）` : '';
     return `${speaker}${msg?.byUser ? `（这条是${me}拿 TA 的手机发的，不是 TA 本人）` : ''}${quote ? `（引用「${quote}」）` : ''}：${card}${d}`;
+}
+
+export function recentPhoneMessages(thread, limit = 8, { summaries = [], excludeDiary = false } = {}) {
+    const messages = thread?.hotMessages ?? [];
+    const after = summaries.map(summary => {
+        const end = summary.range?.toMsgId;
+        const index = end ? messages.findLastIndex(message => message.id === end) : -1;
+        const archived = end && thread?.archiveShards?.findLast(shard => shard.lastMsgId === end);
+        const at = archived?.toTs || summary.createdAt || summary.at || 0;
+        return { index, at };
+    });
+    return messages.filter((message, index) => !message.draft && !message.capsule && message.kind !== 'retracted'
+        && !['pending', 'queued', 'failed'].includes(message.deliveryState)
+        && !(excludeDiary && message.mail?.type?.startsWith('diary'))
+        && (['delivered_busy', 'delivered_asleep'].includes(message.deliveryState)
+            || after.every(cut => cut.index >= 0 ? index > cut.index : !cut.at || !Number.isFinite(message.createdAt) || message.createdAt > cut.at))).slice(-limit);
+}
+
+export function offlinePhoneLine(message, charName, userName) {
+    const text = stripThinking(message.text || (message.kind === 'mail' ? describeTranscript(message) : ''));
+    return text ? (message.from === 'me' ? userName : message.speaker || charName) + '：' + text : '';
 }

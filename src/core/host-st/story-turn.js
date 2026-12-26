@@ -1,3 +1,4 @@
+import { createStoryChat } from './story-chat.js';
 import { findGuideFloor } from '../guide-retract.js';
 
 export function createStoryTurn({ ctx, win }) {
@@ -33,11 +34,12 @@ export function createStoryTurn({ ctx, win }) {
         }
         return cleaned.get(key);
     }
+    const storyChat = createStoryChat({ ctx, win });
     let active = null;
     return {
         cleanStory,
         /**
-         * 见面确认后让正文续写一轮：把引导句写进酒馆输入框并点发送（和用户自己发一句完全同路径，S2 已验）。
+         * 进线下模式后让正文续写一轮：把引导句写进酒馆输入框并点发送（和用户自己发一句完全同路径，S2 已验）。
          * 实测：/trigger 与空输入直接 Generate 在这里不出请求，所以必须经输入框发送。
          * 成功 = 引导之后 GENERATION_ENDED 时楼层数 >= 发送前 + 2（用户楼 + 正文楼），返回 { floor }。
          * 失败（被中止 / 没写出新楼 / 超时 / 报错）：reject，并自动撤回引导用户楼——只删本次写入的那一条
@@ -45,10 +47,16 @@ export function createStoryTurn({ ctx, win }) {
          */
         async requestStoryTurn({ timeoutMs = 180_000, guide = '', validate = () => {} } = {}) {
             const c = ctx();
-            const line = String(guide).replace(/\s+/g, ' ').trim();
+            if (c.onlineStatus === 'no_connection') throw new Error('酒馆主线路未连接，请连接后重试');
+            // 宏在填进输入框前就展开：酒馆发送时也会展开，先展开才能按原文认回这一楼、撤得掉。
+            const line = String(c.substituteParams?.(String(guide)) ?? guide).replace(/\s+/g, ' ').trim();
             const box = win.document?.querySelector('#send_textarea');
             const send = win.document?.querySelector('#send_but');
             validate();
+            if (!line) throw new Error('线下开场引导为空，请检查开场词条后重试');
+            if (!box || typeof send?.click !== 'function') {
+                throw new Error('找不到酒馆输入框或发送按钮，线下开场未发送，请打开正文聊天后重试');
+            }
             const rows = c.chat;
             const chatId = c.getCurrentChatId?.();
             const group = c.groupId;
@@ -60,10 +68,11 @@ export function createStoryTurn({ ctx, win }) {
             };
             if (active?.sameSession()) throw new Error('正文正在生成');
             const before = (rows ?? []).length;
+            storyChat.restoreStoryDraft();
             const draft = box?.value;
+            const key = storyChat.storyDraftKey();
             let changed = false;
             const onInput = event => { if (event.isTrusted !== false) changed = true; };
-            const need = line && box && send ? 2 : 1;
             const { eventSource } = c;
             const types = c.eventTypes;
             let settle, sentIdx = null;
@@ -72,9 +81,15 @@ export function createStoryTurn({ ctx, win }) {
             const ownsTurn = () => active === ticket && !switched && sameSession();
             const ticket = { sameSession };
             active = ticket;
-            const onEnd = () => !ownsTurn() ? settle.reject(new Error("聊天已切换")) : ((ctx().chat ?? []).length >= before + need ? settle.resolve({ floor: ctx().chat.length - 1 }) : settle.reject(new Error('正文没有写出新的楼层')));
+            const onEnd = () => !ownsTurn() ? settle.reject(new Error("聊天已切换")) : ((ctx().chat ?? []).length >= before + 2 ? settle.resolve({ floor: ctx().chat.length - 1 }) : settle.reject(new Error('正文没有写出新的楼层')));
             const onStop = () => settle.reject(new Error('正文生成被中止'));
-            const onSent = id => { if (ownsTurn() && sentIdx == null && Number.isInteger(id) && id >= before) sentIdx = id; };
+            const onSent = id => {
+                if (!ownsTurn() || sentIdx != null || id !== before) return;
+                const row = rows[id];
+                if (row?.is_user !== true || String(row.mes ?? '').trim() !== line) return;
+                sentIdx = id;
+                (row.extra ??= {}).blueprintLiveStoryGuide = row.mes;
+            };
             eventSource.on(types.GENERATION_ENDED, onEnd);
             eventSource.on(types.GENERATION_STOPPED, onStop);
             if (types.MESSAGE_SENT) eventSource.on(types.MESSAGE_SENT, onSent);
@@ -85,24 +100,26 @@ export function createStoryTurn({ ctx, win }) {
             if (types.CHAT_CHANGED) eventSource.on(types.CHAT_CHANGED, onSwitch);
             const timer = setTimeout(() => { try { if (ownsTurn()) ctx().stopGeneration?.(); } catch { /* 停不了就算了 */ } settle.reject(new Error('正文生成超时')); }, timeoutMs);
             try {
-                if (need === 2) {
-                    box.value = line;
-                    box.dispatchEvent(new win.Event('input', { bubbles: true }));
-                    box.addEventListener?.('input', onInput);
-                    validate();
-                    if (!ownsTurn() || rows?.length !== before || box.value !== line) throw new Error('发送前正文或输入框已变化');
-                    send.click();
-                } else Promise.resolve(c.executeSlashCommandsWithOptions('/trigger await=true')).catch(error => settle.reject(error));
+                try { if (key && draft) win.localStorage.setItem(key, JSON.stringify({ draft, line })); } catch { /* 存不下就只留在内存里，不耽误开始。 */ }
+                box.value = line;
+                box.dispatchEvent(new win.Event('input', { bubbles: true }));
+                box.addEventListener?.('input', onInput);
+                validate();
+                if (!ownsTurn() || rows?.length !== before || box.value !== line) throw new Error('发送前正文或输入框已变化');
+                send.click();
                 return await finished;
             } catch (error) {
-                if (need === 2 && ownsTurn()) error.guideRetracted = await retractGuide({ before, line, sentIdx });
+                if (ownsTurn()) error.guideRetracted = await retractGuide({ before, line, sentIdx });
                 throw error;
             } finally {
                 clearTimeout(timer);
                 if (types.CHAT_CHANGED) eventSource.removeListener(types.CHAT_CHANGED, onSwitch);
                 box?.removeEventListener?.('input', onInput);
-                if (need === 2 && ownsTurn() && !changed && (box.value === '' || box.value === line)) {
+                if (ownsTurn() && !changed && (box.value === '' || box.value === line)) {
                     box.value = draft;
+                    if (key && draft) {
+                        try { win.localStorage.removeItem(key); } catch { /* 已回填，保留输入框内容。 */ }
+                    }
                     box.dispatchEvent(new win.Event('input', { bubbles: true }));
                 }
                 if (active === ticket) active = null;

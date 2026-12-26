@@ -1,5 +1,5 @@
 // 一起待着：开始时一次请求写好整段，之后只按起止时刻放出来，不再请求。只走副 API。
-// 进行中的存在 phone.stayNow；待满、提前结束、去见面、切走人生、关总开关都会收尾，变成聊天里的一张卡片。
+// 进行中的存在 phone.stayNow；待满、提前结束、进线下模式、切走人生、关总开关都会收尾，变成聊天里的一张卡片。
 // 中途关了网页，下次进来按最后记下的时刻补成一张。没放出来的话只留在这里，界面拿不到。
 import { describeStay, latest, MINUTE, parseStay, STAY_KINDS, STAY_MINUTES, stayElapsed, stayTime } from '../memory/stay-format.js';
 import { clockText } from '../memory/relative-time.js';
@@ -102,7 +102,7 @@ export function createStay(ctx) {
         }
     }
 
-    /** parted：用户自己说先到这儿，TA 会应一句；被见面、切走人生打断的没有。 */
+    /** parted：用户自己说先到这儿，TA 会应一句；被线下模式、切走人生打断的没有。 */
     async function finish(parted = false) {
         if (!open()) return snapshot();
         const was = stay, waiting = turn;
@@ -155,7 +155,7 @@ export function createStay(ctx) {
                 const lifeId = store.getLifeId(), contact = store.getPhoneState()?.contacts?.[contactId];
                 if (lifeId == null || !contact || contact.isBrain || contact.kind === 'group') throw new LiveError('rejected', '现在只能和人生里的联系人一起待着');
                 if (!Object.hasOwn(STAY_KINDS, what) || !STAY_MINUTES.includes(minutes)) throw new LiveError('rejected', '选一件事和一段时间');
-                if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '你们正在见面，散场之后再说');
+                if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '线下模式进行中，散场之后再说');
                 if (calling()) throw new LiveError('rejected', '电话还没挂');
                 if (open()) {
                     if (stay.contactId === contactId && stay.lifeId === lifeId) return snapshot();

@@ -65,6 +65,23 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
     let offEvents = [];
     let capsuleObserver = null;
 
+    function showFrozen({ message } = {}) {
+        if (!state.root) return;
+        pip.close();
+        const card = state.doc.createElement('div'), text = state.doc.createElement('p'), reload = state.doc.createElement('button');
+        card.className = 'lv-session-frozen';
+        card.setAttribute('role', 'alert');
+        text.textContent = message ?? '账号或存档已切换，请刷新页面';
+        reload.type = 'button';
+        reload.textContent = '刷新页面';
+        reload.addEventListener('click', () => hostWin.location.reload());
+        card.append(text, reload);
+        watchOutside(false);
+        state.root.replaceChildren(card);
+        state.root.dataset.frozen = 'yes';
+        state.root.dataset.collapsed = 'no';
+    }
+
     function mount({ expanded = true, readonly = false } = {}) {
         if (state.root) return state.root;
         const settings = api.getSettings();
@@ -82,6 +99,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
         // 挂在 html 而不是 body：酒馆窄屏给 body 加了 position:fixed，body 会自成一层，蓝图主脑面板（挂 html）就会整个盖住手机。
         state.doc.documentElement.appendChild(state.root);
         loadStyles();
+        if (live.kernel.isFrozen()) { showFrozen(); return state.root; }
         state.slots = state.pack.renderShell(state.root, { device: state.root.dataset.device, mode: state.mode, unread: unreadTotal() });
         if (state.root.dataset.collapsed !== 'yes') watchOutside(true);
         fitHandset();
@@ -117,6 +135,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
             else { progress.get(id)?.(); progress.delete(id); }
         });
         offEvents.push(() => { for (const finish of progress.values()) finish(); });
+        sc.on('session:frozen', showFrozen);
         sc.on('privacy-lock:changed', onPrivacyChange);
         sc.on('save:notice', ({ type }) => {
             if (SAVE_NOTES[type]) toast(SAVE_NOTES[type]);

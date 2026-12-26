@@ -3,21 +3,21 @@ export default {
     module: 'memory', title: '记忆与知情',
     templates: {
         user_persona: {
-            name: '我的人设（TA 未必知道）', stage: '私聊 / 群聊 / 见面', purpose: '给叙述者看的用户背景，防止角色一开口就全知道。', variables: ['content'],
+            name: '我的人设（TA 未必知道）', stage: '私聊 / 群聊 / 线下模式', purpose: '给叙述者看的用户背景，防止角色一开口就全知道。', variables: ['content'],
             tips: '想让 TA 本来就认识你，把信息写进「TA 知道的我」。',
             text: '【<user>的背景 · 仅主脑可见】角色没听说、没见过的，不在话里点破。\n{{content}}',
         },
         relation_now: {
-            name: '目前的关系', stage: '私聊 / 见面 / 主脑', purpose: '双方此刻走到哪一步。', variables: ['content'],
+            name: '目前的关系', stage: '私聊 / 线下模式 / 主脑', purpose: '双方此刻走到哪一步。', variables: ['content'],
             tips: '称呼、亲疏跑偏时先改联系人里的「目前关系」，再动这里。',
             text: '【目前的关系】{{content}}\n称呼、亲疏和分寸以此为准。',
         },
         c_knows_u: {
-            name: 'TA 知道的我', stage: '私聊 / 见面 / 主脑', purpose: '角色已经知道的用户信息。', variables: ['content'],
+            name: 'TA 知道的我', stage: '私聊 / 线下模式 / 主脑', purpose: '角色已经知道的用户信息。', variables: ['content'],
             text: '【TA 已经知道的<user>】\n{{content}}',
         },
         notebook_recall: {
-            name: '小本本', stage: '私聊 / 见面 / 主脑', purpose: 'TA 记着的关于用户的事，默认整本都带。', variables: ['content'],
+            name: '小本本', stage: '私聊 / 线下模式 / 主脑', purpose: 'TA 记着的关于用户的事，默认整本都带。', variables: ['content'],
             text: '【小本本】{{charName}}记着的<user>的事，心里有数就好，不逐条复述。\n{{content}}',
         },
         notebook_rules: {

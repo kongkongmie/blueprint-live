@@ -1,26 +1,34 @@
 // 见面：对戏（一句接一句）与长文。
 export default {
-    module: 'stage', title: '见面',
+    module: 'stage', title: '线下模式',
     templates: {
         life_meet_supplement: {
-            name: '带给正文的手机近况', stage: '见面 · 长文（在酒馆里写）', purpose: '把手机里的近况和前情交给酒馆正文。', variables: ['content'],
-            text: '【手机里的近况与补充前情】见面之前，两个人在手机上说过、约过这些。\n{{content}}',
+            name: '带给正文的手机近况', stage: '线下模式 · 长文（在酒馆里写）', purpose: '把手机里的近况和前情交给酒馆正文。', variables: ['content', 'charName'],
+            text: '【手机近况与前情】接着已有剧情写。起笔时可按指定的方向和地点展开。人物是否同场以剧情为准。方向和起笔地点供作者参考。\n{{content}}',
+        },
+        offline_open_intent: {
+            name: '线下模式开场 · 写了想写什么', stage: '线下模式第一段（长文 / 对戏 / 剧情里的手机）', purpose: '进线下模式时填了「这段想写什么」，又没另外写开头，就用这句开场。', variables: ['intent'],
+            text: '（接下来这一段想写：{{intent}}）',
+        },
+        offline_open_continue: {
+            name: '线下模式开场 · 什么都没填', stage: '线下模式第一段（长文 / 对戏 / 剧情里的手机）', purpose: '什么都没填就开始时，用这句开场。', variables: [],
+            text: '（接着当前剧情往下写。）',
         },
         life_stage_identity: {
-            name: '会话身份 · 对戏', stage: '对戏', purpose: '两人正当面相处，谁由谁来演。', variables: ['charName'],
-            text: '【会话】当面相处。「{{charName}}」和<user>在同一个地方，看得见彼此，手机收着。<user>由本人来演；「{{charName}}」和周围的环境由主脑来演。',
+            name: '会话身份 · 对戏', stage: '对戏', purpose: '沿着已有剧情演绎，明确各自负责的角色。', variables: ['charName'],
+            text: '【会话】接着已有剧情演。起笔时可按指定的方向和地点展开。人物是否同场以剧情为准，示例只演示格式。<user>由本人来演；「{{charName}}」和环境由主脑来演。',
         },
         life_stage_voice: {
-            name: '当面说话的口吻', stage: '见面', purpose: '把打字的口吻换成当面说话。', variables: ['content'],
-            text: '# 口吻\n平时发消息：{{content}}\n当面说话还是同一个人的语气，去掉打字才有的符号和表情。',
+            name: '角色说话的口吻', stage: '线下模式', purpose: '把打字的口吻换成角色开口说话。', variables: ['content'],
+            text: '# 口吻\n平时发消息：{{content}}\n角色开口时沿用平时的语气，去掉打字才用的符号和表情。',
         },
         life_stage_task: {
             name: '对戏（最常改）', stage: '对戏', purpose: '演什么、用什么格式。', variables: ['charName'],
             tips: '长短不限，想短就加一句「每轮两三段」。【】、（）、*、> 是排版认的记号，别改；每个人的颜色由手机按名字分。',
             text: [
                 '## 对戏',
-                '接着<user>刚才的话和动作继续演绎。',
-                '- 每轮推进一点，自然停在<user>可以接话或行动的地方。',
+                '从最新的剧情或起笔指示接着演。',
+                '- 每轮推进一点，自然停在<user>可以接话或接着写的地方。',
                 '- <user>刚写过的内容直接往下接，不复述。',
                 '- 仿照语言cosplay形式。',
                 '',
@@ -60,16 +68,16 @@ export default {
             ].join('\n'),
         },
         life_novel_identity: {
-            name: '会话身份 · 长文', stage: '长文（独立运行）', purpose: '两人正在见面，谁由谁来写。', variables: ['charName'],
-            text: '【会话】见面，写成小说。「{{charName}}」和<user>在同一个地方，看得见彼此，手机收着。<user>由本人来写；「{{charName}}」、环境和在场的其他人由主脑来写。',
+            name: '会话身份 · 长文', stage: '长文（独立运行）', purpose: '沿着已有剧情写小说，明确各自负责的角色。', variables: ['charName'],
+            text: '【会话】接着已有剧情写。起笔时可按指定的方向和地点展开。人物是否同场以剧情为准。<user>由本人来写；「{{charName}}」、环境和其他人物由主脑来写。',
         },
         life_novel_task: {
-            name: '长文（独立版）', stage: '长文（独立运行）', purpose: '不在酒馆里玩时，手机自己写见面正文。', variables: ['charName', 'length'],
+            name: '长文（独立版）', stage: '长文（独立运行）', purpose: '不在酒馆里玩时，手机自己写剧情正文。', variables: ['charName', 'length'],
             tips: '只有独立版才用。在酒馆里，长文由主 API 按你的预设写，改这里不起作用。time、scene、plot 是程序认的，别改。',
             text: [
                 '## 长文',
-                '把「{{charName}}」和<user>这次见面往下写一段，{{length}}。第三人称，只写「{{charName}}」看得到、听得到的。',
-                '从<user>刚写的那一句接起，不复述；停在等<user>回应的地方。',
+                '接着最新剧情或起笔指示写，{{length}}。用第三人称写「{{charName}}」所见所闻。',
+                '推进当前情节，停在<user>可以接着写的地方。',
                 '',
                 '格式要求：',
                 '正文自然分段。正文后另起一行写摘要：',

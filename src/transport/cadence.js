@@ -195,7 +195,7 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
             await t.running;
         },
         async cancelLife(lifeId) {
-            const reason = new Error('正在见面，暂时不能发手机消息');
+            const reason = new Error('线下模式进行中，暂时不能发手机消息');
             await Promise.all([...threads.values()].filter(t => t.lifeId === lifeId).map(async t => {
                 await this.cancel(t.id, reason, t);
                 await t.running;

@@ -101,7 +101,7 @@ export async function revealDueMessages(d, run) {
         }
     }
 
-    if (store.getChatId() !== curChatId) return;
+    if (store.getChatKey() !== run.storyKey) return;
     const addedEvents = [];
     if (dueIds.length) {
         await store.mutatePhone(p => {

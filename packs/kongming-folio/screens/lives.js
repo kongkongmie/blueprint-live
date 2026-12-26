@@ -62,7 +62,7 @@ export function start(el, ctx, route) {
         const who = me();
         const head = (title, en) => `<h2>${title}<small lang="en">${en}</small></h2>`;
         el.innerHTML = `<div class="lv-startscene"></div>${top()}<div class="lv-folio lv-scroll lv-life-start">
-            <header><p class="lv-start-brand" lang="en">Blueprint<em>LIVE</em></p><p>人生手札 / 序章</p><h1>欢迎使用<br><strong>蓝图<em lang="en">Live</em>系统</strong></h1><p>和角色在手机上聊天、见面。</p></header>
+            <header><p class="lv-start-brand" lang="en">Blueprint<em>LIVE</em></p><p>人生手札 / 序章</p><h1>欢迎使用<br><strong>蓝图<em lang="en">Live</em>系统</strong></h1><p>和角色聊日常，用线下模式写故事。</p></header>
             <p class="lv-start-line" lang="en">Your story starts here<i>✳</i></p>
             <section class="lv-start-line-row">${line}</section>
             <section>${head('选择你的起点', 'Start a life')}${ways.map(way).join('')}</section>

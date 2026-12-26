@@ -18,7 +18,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
     const phoneOnly = c0.personaSource === 'phone';
     const canDelete = !c0.isBrain && data.deleteContact && data.context?.get().lifeId != null && ctx.isEnabled();
     const confirmDelete = () => ui.sheet(`<h2>删除${esc(c0.remark || c0.name)}？</h2>
-        <p>你们的聊天、约定、日程和小本本会一起删掉，无法恢复。TA 发过的动态还在，酒馆里见面的那份聊天也还在。</p>
+        <p>你们的聊天、约定、日程和小本本会一起删掉，无法恢复。TA 发过的动态还在，酒馆里线下模式的聊天记录也还在。</p>
         <div class="lv-sheetactions">${btn('keep', '留着', 'lv-paperbtn')}${btn('delete', '删除', 'lv-primary lv-life-danger')}</div>`, {
         ariaLabel: '删除联系人',
         wire: (s, close) => wire(s, {

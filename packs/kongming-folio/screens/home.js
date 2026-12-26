@@ -63,7 +63,7 @@ export function home(el, ctx) {
 
     const shortcuts = {
         peek: () => pickContact(ctx, '看谁的手机？', id => openPeek(ctx, id)),
-        meet: () => pickContact(ctx, '去见谁？', id => ui.navigate(`chat/${id}/pages`)),
+        meet: () => pickContact(ctx, '这段故事和谁有关？', id => ui.navigate(`chat/${id}/pages`)),
         brain: () => openBrain(ctx, 'home'),
         morning: () => ui.navigate('morning'),
     };

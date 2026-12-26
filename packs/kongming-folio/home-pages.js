@@ -19,7 +19,7 @@ export const DEFAULT_LAYOUT = {
 /** 快捷入口：不是 App，点了直接办事。life = 只在自己的手机里有。 */
 export const SHORTCUTS = {
     peek: { name: '查手机', icon: 'phone' },
-    meet: { name: '见面', icon: 'meet', life: true },
+    meet: { name: '线下模式', icon: 'meet', life: true },
     brain: { name: '主脑', icon: 'pen' },
     morning: { name: '今天的一页', icon: 'sun' },
 };

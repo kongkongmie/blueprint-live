@@ -1,3 +1,4 @@
+import { storyChatKey } from '../story-chat-key.js';
 import { sameStoryChat } from '../state-view.js';
 import { newId } from '../uuid.js';
 
@@ -7,6 +8,22 @@ export function createStoryChat({ ctx, win }, cleanStory) {
         getChatId: () => ctx().getCurrentChatId?.() ?? null,
         getChat: () => ctx().chat ?? [],
         cleanStory,
+        storyDraftKey() {
+            const key = storyChatKey(this.getHomeChatRef());
+            return key && 'blueprintLive:storyDraft:' + key;
+        },
+        restoreStoryDraft() {
+            const key = this.storyDraftKey();
+            const box = win.document?.querySelector?.('#send_textarea');
+            if (!key || !box) return;
+            try {
+                const saved = JSON.parse(win.localStorage?.getItem(key) ?? 'null');
+                if (!saved || (box.value !== '' && box.value !== saved.line)) return;
+                box.value = saved.draft;
+                win.localStorage.removeItem(key);
+                box.dispatchEvent(new win.Event('input', { bubbles: true }));
+            } catch { /* 存储暂不可用，下次打开聊天再试。 */ }
+        },
         /** 按现有 mes 重画一条消息；通知其他美化脚本跟着重画。正在手动编辑的楼不碰。 */
         async redrawMessage(index) {
             const c = ctx();

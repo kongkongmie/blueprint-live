@@ -34,7 +34,8 @@ const variableLabels = {
     dateText: '本轮任务使用的日期', messagesText: '上次小结以来的聊天与动态', current: '存档里已有的关系',
     personaCard: '当前角色的人设与世界观', worldLabel: '联系人采用的世界时间模式', weekday: '当前星期几',
     festivalLine: '当地正在过的节日', weatherLine: '任务所需的当前天气', userStatusLine: '用户设定的当前状态', relationNow: '两人目前的关系',
-    storyRecent: '正文或最近见面的进展', agreements: '双方当前仍有效的约定', chronicles: '过去写入的手机纪事',
+    intent: '这段剧情想写什么',
+    storyRecent: '正文或此前的剧情进展', agreements: '双方当前仍有效的约定', chronicles: '过去写入的手机纪事',
     lastChatLines: '最近几条手机消息', offlineHours: '离线上次到现在的小时数', nowText: '当前日期和钟点',
     recentChat: '用来核对预写的近期消息', pendingList: '用短编号罗列的待发消息', lives: '用户允许主脑了解的人生近况',
     date: '今天的日期', period: '当前是早晨、白天还是夜间', clock: '当前钟点', festival: '今天的节日',
@@ -186,10 +187,10 @@ function sceneRequest(scene, f, settings, id) {
         role, content: content.map(part => part.type === 'text' ? part.text : '［示例图片］').join('\n'),
     })) };
     // 交给酒馆正文的、夹在人设里的几段不单独占词条，单独看。
-    const alone = { life_meet_supplement: { content: '- 约好今晚在车站见。\n- 沈既白把银杏书签带在身上。' },
+    const alone = { offline_open_intent: { intent: '只写沈既白整理旧地图' }, offline_open_continue: {}, life_meet_supplement: { content: '- 约好今晚在车站见。\n- 沈既白把银杏书签带在身上。' },
         story_name_card: { userName: userLabel, known: '<!--手机名片｜晚安勿扰｜沈既白｜小号｜不知道-->' },
         story_alt_known: { handle: '晚安勿扰', real: contact.name }, story_alt_hidden: { handle: '晚安勿扰', real: contact.name } }[id];
-    if (alone) return { messages: [{ role: 'system', content: fillNames(renderTemplate(resolvePrompt(id, settings).text, alone), names) }] };
+    if (alone) return { messages: [{ role: id.startsWith('offline_open_') ? 'user' : 'system', content: fillNames(renderTemplate(resolvePrompt(id, settings).text, alone), names) }] };
     switch (scene) {
     case 'brain': case 'morning': case 'daily': {
         const sample = key => tpl => tpl(key, { ...Object.fromEntries(resolvePrompt(key).variables.map(name => [name, variableLabels[name]])),

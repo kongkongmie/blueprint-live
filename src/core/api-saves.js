@@ -1,6 +1,7 @@
 import { savesOf, sameCard } from '../storage/contact-saves.js';
 import { createThread } from '../storage/schema.js';
 import { LiveError } from './errors.js';
+import { storyChatKey, sameStoryChat } from './story-chat-key.js';
 
 const hasHistory = t => !!(t?.notebook?.length || t?.knowsUser || t?.relationNow || t?.hotMessages?.length || t?.archiveShards?.length || t?.softSummaries?.length || t?.megaSummary || t?.megaSummaries?.length || t?.largeSummary || t?.largeSummaries?.length);
 const empty = t => !hasHistory(t) && !t?.draftMessages?.length && !t?.pendingTurn;
@@ -9,16 +10,17 @@ const reject = text => { throw new LiveError('rejected', text); };
 export function requireSameSave(store, contact) {
     const phone = store.getPhoneState();
     const current = phone.contacts[contact.id] ?? phone.groups?.[contact.id];
-    if (!current || current.homeChat?.chatId !== contact.homeChat?.chatId) reject('聊天已切换，请回原档重试');
+    if (!current || storyChatKey(current.homeChat) !== storyChatKey(contact.homeChat)) reject('聊天已切换，请回原档重试');
 }
 
 export function createSavesApi({ kernel, host, store, bus }) {
     const canOpen = home => kernel.isEnabled() && !!host.openHomeChat && sameCard(host.getHomeChatRef?.(), home) && host.canOpenHomeChat?.(home) !== false;
     async function change(id, chatId, fn) {
         kernel.guard();
+        const home = host.getHomeChatRef?.();
         await store.mutatePhone(p => {
             kernel.guard();
-            if (!chatId || p.contacts[id]?.homeChat?.chatId !== chatId || host.getChatId() !== chatId) reject('存档已切换，请重新打开');
+            if (!chatId || home?.chatId !== chatId || !sameStoryChat(p.contacts[id]?.homeChat, home) || !sameStoryChat(host.getHomeChatRef?.(), home)) reject('存档已切换，请重新打开');
             fn(p);
         });
         bus.emit('contact:changed', { contactId: id });
@@ -37,7 +39,7 @@ export function createSavesApi({ kernel, host, store, bus }) {
                 };
             });
             const t = p.threads[id];
-            const current = rows[0]?.chatId === host.getChatId();
+            const current = sameStoryChat(p.contacts[id]?.homeChat, host.getHomeChatRef?.());
             return { rows, offer: !!(kernel.isEnabled() && current && empty(t) && !t?.dismissedImport && rows.slice(1).some(r => r.hasHistory)) };
         },
         dismissSaveImport: (id, chatId) => change(id, chatId, p => {

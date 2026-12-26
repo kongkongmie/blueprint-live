@@ -3,7 +3,7 @@ const ERRORS = {
     LIFE_INVALID: '这个文件不是人生备份',
     LIFE_VERSION: '备份来自更新的版本，请先更新蓝图 Live',
     LIFE_CHECKSUM: '文件被改过，或没有下载完整',
-    LIFE_CHAT: '读不到这段人生的见面记录',
+    LIFE_CHAT: '读不到这段人生的线下模式记录',
     LIFE_ARCHIVE: '读不到归档的旧消息',
     LIFE_CHANGED: '刚才又来了新消息，请再删一次',
     LIFE_MISSING: '这段人生已经不在了',

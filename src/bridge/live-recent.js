@@ -1,5 +1,5 @@
 // 生成 {{getvar::Live近况}} 的文本。过 selectVisibleContext('story')：公共 + 在场联系人的私密层；
-// 见面中的联系人只放用户确认过的 injectedLines（用户把闸）；平行陪伴只放逐条勾选的纪事。
+// 线下模式里的联系人只放用户确认过的 injectedLines（用户把闸）和时间锚；平行陪伴只放逐条勾选的纪事。
 import { sameStoryChat } from '../core/state-view.js';
 import { selectVisibleContext } from '../core/visibility.js';
 import { promptLabel } from '../memory/prompts.js';
@@ -14,12 +14,10 @@ export function buildLiveRecent(chatState, { maxAgreements = 6, maxChronicles = 
     const lines = [];
     for (const c of meeting) {
         const injected = (c.meetingSession.injectedLines ?? []).filter(Boolean);
-        if (injected.length) {
-            lines.push(`- 与${c.remark || c.name}见面中：`, ...injected.map(l => `  · ${l}`));
-            if (chatState.worldMode === 'co_world' && c.meetingSession.timeAnchorLine) {
-                lines.push(`  · 时间锚：${c.meetingSession.timeAnchorLine}`);
-            }
-        }
+        const anchor = chatState.worldMode === 'co_world' ? c.meetingSession.timeAnchorLine : '';
+        if (!injected.length && !anchor) continue;
+        lines.push(`- 这一段剧情与${c.remark || c.name}有关${injected.length ? '，手机上带来的近况' : ''}：`, ...injected.map(l => `  · ${l}`));
+        if (anchor) lines.push(`  · 时间锚：${anchor}`);
     }
     // 同层约定已写在楼层 phone 摘要里，这里不再重复注入。
     const agreements = vis.agreements.filter(a => a.state === 'active' && !a.floor && !meetingIds.has(a.withContactId)).slice(-maxAgreements);

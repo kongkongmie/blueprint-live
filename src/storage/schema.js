@@ -13,7 +13,7 @@ export { makeId, normalizePhoneHistoryLimit, normalizeStoryHistory };
 
 export function createDefaultMeetingSession() {
     return {
-        active: false, startedAt: null, anchor: 'continue_story', injectedLines: [],
+        active: false, startedAt: null, anchor: 'continue_story', injectedLines: [], intent: '',
         inferredSuggestion: null, draft: null, prevPresence: 'online', storyPending: false,
         error: '', lastMeet: null, storyRef: null,
     };
@@ -286,6 +286,10 @@ export function shardFileName(chatHash, seq) {
     return name;
 }
 /** 分块须先通过容器类型校验，不能把坏档当成空设置。 */
-export function validSavePart(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
+export function validSavePart(value, key) {
+    if (!isPlain(value)) return false;
+    if (key !== 'main') return true;
+    const optionalObject = (parent, name) => !Object.hasOwn(parent, name) || isPlain(parent[name]);
+    return ['api', 'rules', 'realtime', 'appearance', 'location'].every(name => optionalObject(value, name))
+        && (!value.rules || optionalObject(value.rules, 'promptProfile'));
 }

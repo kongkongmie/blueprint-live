@@ -5,21 +5,24 @@
 // host 约定（见 core/host-st.js）：
 //   readSettings() / writeSettings(obj)        同步或异步；失败须抛错并自行还原
 //   getChatId() / readChatState(id) / writeChatState(id, obj)
+import { storyChatKey } from '../core/story-chat-key.js';
 import { LiveError } from '../core/errors.js';
 import { deepFreeze, normalizeChatState, normalizeSettings } from './schema.js';
 import { currentHome, selectSaves } from './contact-saves.js';
 
-export function createStore({ host, onEvent = () => {}, logger = console } = {}) {
+export function createStore({ host, onEvent = () => {}, logger = console, guardSession = () => {} } = {}) {
     const targets = new Map();
     let closed = false;
     let lifeId = null;
+    const chatKey = () => storyChatKey(host.getHomeChatRef?.()) ?? host.getChatId?.();
+    const switched = () => new LiveError('storage', '聊天已切换，本次操作已放弃');
 
     function makeTarget(key, { read, write, normalize, guard, normalizeOnWrite = false }) {
         const t = { key, committed: null, rawRef: undefined, rev: 0, pending: null, tasks: [], running: null };
 
         function load() {
             const raw = read();
-            const scope = key === 'settings' ? host.getChatId?.() : null;
+            const scope = key === 'settings' ? chatKey() : null;
             if (t.committed && raw === t.rawRef && t.scope === scope) return t.committed;
             t.scope = scope;
             t.rawRef = raw;
@@ -31,6 +34,7 @@ export function createStore({ host, onEvent = () => {}, logger = console } = {})
         }
 
         async function commitBatch(batch) {
+            try { guardSession(); guard?.(); } catch (error) { for (const task of batch) task.reject(error); return; }
             const base = load();
             const scope = t.scope;
             const fresh = () => structuredClone(base);
@@ -46,9 +50,12 @@ export function createStore({ host, onEvent = () => {}, logger = console } = {})
             if (!ok.length) return;
             if (normalizeOnWrite) draft = normalize(draft);
             try {
+                guardSession();
                 guard?.();
                 await write(draft);
+                guardSession();
             } catch (cause) {
+                if (cause?.code === 'LIVE_FROZEN') { for (const task of ok) task.reject(cause); return; }
                 const error = cause instanceof LiveError ? cause : new LiveError('storage', `保存失败：${cause?.message ?? cause}`, { cause });
                 t.pending = { draft, error, baseRev: t.rev };
                 onEvent('storage:error', { key, error });
@@ -72,6 +79,7 @@ export function createStore({ host, onEvent = () => {}, logger = console } = {})
         return {
             get: load,
             mutate(fn) {
+                try { guardSession(); } catch (error) { return Promise.reject(error); }
                 if (closed) return Promise.reject(new LiveError('storage', '存储已关闭'));
                 return new Promise((resolve, reject) => {
                     t.tasks.push({ fn, resolve, reject });
@@ -82,11 +90,13 @@ export function createStore({ host, onEvent = () => {}, logger = console } = {})
             getPending: () => t.pending,
             discardPending() { t.pending = null; },
             async retryPending() {
+                guardSession();
                 const p = t.pending;
                 if (!p) return false;
                 if (p.baseRev !== t.rev) { t.pending = null; throw new LiveError('storage', '存档已在别处更新，已放弃旧的待保存内容，请重读后再操作'); }
                 guard?.();
                 await write(p.draft);
+                guardSession();
                 t.rawRef = p.draft;
                 t.committed = deepFreeze(p.draft);
                 t.rev++;
@@ -107,15 +117,16 @@ export function createStore({ host, onEvent = () => {}, logger = console } = {})
 
     function chatTarget(chatId) {
         if (chatId == null) throw new LiveError('storage', '当前没有打开的聊天');
-        const key = `chat:${chatId}`;
+        const identity = chatKey();
+        const key = `chat:${identity}`;
         let t = targets.get(key);
         if (!t) {
             t = makeTarget(key, {
                 read: () => host.readChatState(chatId),
-                write: draft => host.writeChatState(chatId, draft),
+                write: draft => host.writeChatState(chatId, draft, identity),
                 normalize: normalizeChatState,
                 // 排到队时聊天已切走：拒绝写，旧快照保持原样
-                guard: () => { if (host.getChatId() !== chatId) throw new LiveError('storage', '聊天已切换，本次写入已放弃'); },
+                guard: () => { if (host.getChatId() !== chatId || chatKey() !== identity) throw switched(); },
             });
             targets.set(key, t);
         }
@@ -131,16 +142,17 @@ export function createStore({ host, onEvent = () => {}, logger = console } = {})
         return {
             getPhoneState: () => phoneAt(id),
             getChatId: () => id ?? host.getChatId?.(),
+            getChatKey: () => id ?? chatKey(),
             getChatState: () => settings.get().lives?.[id]?.chat,
             mutatePhone(fn) {
-                const chatId = host.getChatId?.();
+                const identity = chatKey();
                 return settings.mutate(s => {
                     if (id === 'brain') return s.brain ? fn(s.brain, s) : undefined;
                     if (id != null) {
                         const life = s.lives?.[id];
                         return life ? fn(life.phone, s) : undefined;
                     }
-                    if (host.getChatId?.() !== chatId) throw new LiveError('storage', '聊天已切换，请重新操作');
+                    if (chatKey() !== identity) throw switched();
                     return fn(s.phone, s);
                 });
             },
@@ -173,6 +185,8 @@ export function createStore({ host, onEvent = () => {}, logger = console } = {})
         flushPhone: settings.flush,
         mutatePhone: fn => scoped().mutatePhone(fn),
         getChatId: () => lifeId ?? host.getChatId(),
+        /** 卡或群 + 聊天号。同名聊天靠它分清，跨等待的操作都拿它核对。 */
+        getChatKey: (id = lifeId) => id ?? chatKey(),
         getChatState: (chatId = host.getChatId()) => lifeId == null ? chatTarget(chatId).get() : scoped().getChatState(),
         mutateChat: (fn, chatId = host.getChatId()) => lifeId == null ? chatTarget(chatId).mutate(fn) : scoped().mutateChat(fn),
         getPending: (key) => (key === 'settings' ? settings : chatTarget(key)).getPending(),

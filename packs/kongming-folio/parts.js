@@ -176,8 +176,8 @@ export function agreementCandidateCard(a, { enabled = true, editable = false } =
 
 export const typingIndicator = (name, group) => `<div class="lv-typing" role="status"><b>•••</b> ${group ? '群里有人' : esc(name || '对方')}正在输入…</div>`;
 
-/** 见面预览弹层里的约定行：改期只显示「旧约（删除线）→ 新约」一次，没改期就一行；时间 / 地点只补约定原文里没写的部分。 */
+/** 线下模式预览弹层里的约定行：改期只显示「旧约（删除线）→ 新约」一次，没改期就一行；时间 / 地点只补约定原文里没写的部分。 */
 export const meetRoute = pin => (pin ? `<div class="lv-route">${pin.was ? `<del>${esc(pin.was)}</del>${icon('arrow', 16)}` : ''}<strong>${esc(pin.text)}</strong>${pin.extra ? `<small>${esc(pin.extra)}</small>` : ''}</div>` : '');
-export const meetPreviewHeader = (contact, routeText = '') => `<div class="lv-meethead"><small>手札　/　见面预览</small><h1>去见${esc(contact?.remark || contact?.name || '')}${icon('book', 26)}</h1></div>${routeText ? `<div class="lv-route"><span>${routeText}</span></div>` : ''}`;
+export const meetPreviewHeader = (contact, routeText = '') => `<div class="lv-meethead"><small>手札　/　${esc(contact?.remark || contact?.name || '')}</small><h1>线下模式${icon('book', 26)}</h1></div>${routeText ? `<div class="lv-route"><span>${routeText}</span></div>` : ''}`;
 
 export { icon };

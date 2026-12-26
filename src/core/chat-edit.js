@@ -41,7 +41,7 @@ export function createChatEdit(ctx) {
     function requireThread(threadId) {
         kernel.guard();
         if (store.getLifeId() == null) throw new LiveError('rejected', '正文里的手机跟着楼层走，请用隐藏或回退');
-        if (ctx.lifeMeet?.paused?.(store.getLifeId())) throw new LiveError('rejected', '正在见面，散场之后再整理聊天');
+        if (ctx.lifeMeet?.paused?.(store.getLifeId())) throw new LiveError('rejected', '线下模式进行中，散场之后再整理聊天');
         const thread = store.getPhoneState()?.threads?.[threadId];
         if (!thread) throw new LiveError('unknown', '找不到这段聊天');
         return store.scoped(store.getLifeId());
