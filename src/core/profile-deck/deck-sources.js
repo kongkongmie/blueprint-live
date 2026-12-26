@@ -24,7 +24,7 @@ export function createDeckSources(deck) {
     }
 
     function getStorySources(contact, chatId, raw) {
-        if (!contact || !isContactHomeChat(contact, chatId) || currentChatId() !== chatId) return [];
+        if (!contact || !isContactHomeChat(contact, host.getHomeChatRef?.()) || currentChatId() !== chatId) return [];
         if (!contact.homeChat?.chatId && (contact.source !== 'main_card' || contact.name !== raw?.charName)) return [];
         const history = normalizeStoryHistory(getSettings().rules.storyHistory);
         const rows = (host.getChat?.() ?? []).filter(row => row?.chatId == null || String(row.chatId) === String(chatId));

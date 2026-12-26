@@ -146,7 +146,9 @@
 #bp-live-root .lv-location-column {display:grid;gap:8px;align-content:start;padding:10px;border:1px solid var(--lv-border);border-radius:8px;background:var(--lv-surface);}
 #bp-live-root .lv-location-column h3 {display:flex;align-items:center;gap:5px;margin:0;color:var(--lv-accent-ink);}
 #bp-live-root .lv-location-column .lv-options:empty {display:none;}
-#bp-live-root .lv-location-column .lv-note {margin:0;}
+#bp-live-root .lv-location-column .lv-note {margin:0;text-wrap:pretty;}
+#bp-live-root .lv-location-column .lv-paperbtn {min-width:0;padding-inline:4px;white-space:normal;text-wrap:balance;}
+#bp-live-root .lv-location-column .lv-paperbtn[hidden] {display:none;}
 #bp-live-root .lv-location-column .lv-field input {min-width:0;width:100%;}
 #bp-live-root .lv-location-column .lv-primary {min-height:40px;padding-inline:5px;}
 #bp-live-root .lv-streets {position:relative;}

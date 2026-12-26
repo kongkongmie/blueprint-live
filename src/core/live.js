@@ -22,6 +22,7 @@ import { createKernel } from './lifecycle.js';
 import { createMeetFlow } from './meet.js';
 import { createStoryGuard } from './story-guard.js';
 import { composeState } from './state-view.js';
+import { storyChatKey } from './story-chat-key.js';
 import { createRegistry } from './registry.js';
 import { createIdentity, createIdentityApi } from './identity.js';
 import { createNotebookApi } from './api-notebook.js';
@@ -44,6 +45,7 @@ import { createRetractions } from './retractions.js';
 import { createCadenceModule } from './cadence-deps.js';
 import { BRAIN, createBrain } from './brain.js';
 import { createAccount } from './account.js';
+import { createFaceApi } from './face-api.js';
 import { createFeats } from './feats.js';
 import { createChatEdit } from './chat-edit.js';
 import { createStoryRecordModule } from './api-story-record.js';
@@ -75,6 +77,8 @@ import { createUsage } from './usage.js';
 import { createRequestLog } from './request-log.js';
 import { createRoundsApi } from './api-rounds.js';
 import { createPrivacyLock } from './privacy-lock.js';
+import { createPowerSwitch } from './power-switch/index.js';
+import { createPowerSaveApi } from './power-switch/save-api.js';
 import { LINE_TEST_LIMIT } from '../transport/reply-limits.js';
 
 export const EVENTS = ['ready', 'feats:did', 'feats:changed', 'feats:news', 'brain:changed', 'brain:knowledge', 'enabled:changed', 'chat:switched', 'message:queued', 'message:added', 'message:updated', 'message:typing', 'call:changed', 'call:incoming', 'draw:changed', 'arrival:landed', 'mail:changed', 'stay:changed', 'diary:changed', 'morning:changed', 'daily:changed',
@@ -104,7 +108,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         if (chatId != null) {
             try { chat = storyStore.getChatState(chatId); } catch { chat = null; }
         }
-        return composeState({ phone, chat, chatId });
+        return composeState({ phone, chat, home: host.getHomeChatRef?.() ?? null });
     }
     const getBaseState = chatId => store.getLifeId() == null ? getStoryBase(chatId)
         : composeState({ phone: store.getPhoneState(), chat: store.getChatState() });
@@ -269,7 +273,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
                 cadence.syncSaves();
                 const phone = storyStore.getPhoneState();
                 const saved = host.readSettings()?.phone;
-                if (Object.values(phone.contacts).some(c => c.homeChat?.chatId !== saved?.contacts?.[c.id]?.homeChat?.chatId)) {
+                if (Object.values(phone.contacts).some(c => storyChatKey(c.homeChat) !== storyChatKey(saved?.contacts?.[c.id]?.homeChat))) {
                     // 选择在读快照时完成。即便刚打开空白档就离开，也要记住这一档。
                     try { await storyStore.mutatePhone(() => {}); }
                     catch (e) { logger.warn?.('[蓝图Live] 存档切换尚未保存', e); }
@@ -304,9 +308,14 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         if (getSettings().lives?.[active]) store.selectLife(active);
     }
 
+    const power = createPowerSwitch({ kernel, store, save: host.save, logger, onEnabled: async () => {
+        await prepareActiveContext();
+        try { await api.recoverStale(); } catch (e) { logger.warn?.('[蓝图Live] recoverStale 失败', e); }
+    } });
+
     function visibleSettings(settings) {
         const { key, ...vision } = settings.api.vision;
-        const { visionCache, imageVerdicts, lives, brain, brainKnowledge, localCards, privacyLock: lockSettings, account: _account, feats: _feats, usage: _usage, ...rest } = settings;
+        const { visionCache, imageVerdicts, lives, brain, brainKnowledge, localCards, privacyLock: lockSettings, account: _account, faceSalt: _faceSalt, feats: _feats, usage: _usage, ...rest } = settings;
         const { credential, recovery, ...publicLock } = lockSettings;
         return { ...rest, privacyLock: publicLock, api: { ...settings.api, vision: { ...vision, hasKey: !!key } } };
     }
@@ -363,12 +372,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             return { ok: true, ms: Math.max(0, clock.now() - at) };
         },
         privacyLock,
-        npcFace: (...args) => host.npcFace?.(...args),
-        async changeNpc(...args) {
-            kernel.guard();
-            await host.changeNpc(...args);
-            bus.emit('contact:changed', { avatar: true });
-        },
+        ...createFaceApi(ctx),
         uploadBackground(file) {
             kernel.guard();
             return prepareBackground(file, host, () => kernel.guard());
@@ -385,16 +389,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             const id = host.getChatId?.();
             return id != null ? store.getPending(id) : null;
         },
-        async setEnabled(on, opts = {}) {
-            if (!on) await kernel.setEnabled(false, opts);
-            await store.patchSettings({ enabled: !!on });
-            if (on) {
-                await kernel.setEnabled(true);
-                await prepareActiveContext();
-                try { await api.recoverStale(); } catch (e) { logger.warn?.('[蓝图Live] recoverStale 失败', e); }
-            }
-            return kernel.isEnabled();
-        },
+        setEnabled: (on, opts) => power.set(!!on, opts),
         async updateSettings(patch) {
             const { enabled, ...rest } = patch ?? {};
             if (Object.hasOwn(rest, 'account')) throw new Error('编号不能直接改。');
@@ -457,13 +452,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         groups: createLifeGroups(ctx).api,
         usage: usage.api,
         requestLog: requestLog.api,
-        ...(host.save && { save: { status: host.save.status, restore: id => host.save.restore(id), flush: () => host.save.flush(),
-            /** 清空整部手机，回到刚装好的样子。做完要刷新页面。 */
-            async wipe({ confirm = false } = {}) {
-                if (confirm !== true) throw new Error('清空需要明确确认');
-                await kernel.setEnabled(false);
-                return host.save.wipe();
-            } } }),
+        ...(host.save && { save: createPowerSaveApi({ power, kernel, save: host.save }) }),
         ...(updates && { updates }),
         diagnostics: createDiagnostics({ version, host, store, kernel, subApi, clock, errors }),
         rounds: createRoundsApi({ ...ctx, getFloor: () => floorApi }),
@@ -486,6 +475,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             }
             bus.emit('lives:changed', {});
             bus.emit('world:changed', {});
+            void power.sync();
         }
         bus.emit('save:notice', { type });
     });
@@ -502,6 +492,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
                 try { await api.recoverStale(); } catch (e) { logger.warn?.('[蓝图Live] recoverStale 失败', e); }
                 scheduler.syncHeartbeat();
             }
+            await power.rest();
             bus.emit('ready', { chatId: host.getChatId(), enabled: kernel.isEnabled() });
         },
         async dispose() {

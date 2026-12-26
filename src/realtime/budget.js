@@ -33,3 +33,10 @@ export async function reserveBudget({ store, getSettings, subApi, kernel, dateSt
     });
     return out;
 }
+
+/** 扣了数、请求却没发出去：退回去。 */
+export async function refundBudget({ store, dateStr }) {
+    await store.mutatePhone(p => {
+        if (p.budget?.date === dateStr && p.budget.usedCount > 0) p.budget.usedCount -= 1;
+    });
+}

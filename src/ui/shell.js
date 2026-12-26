@@ -16,7 +16,8 @@ export { SHELL_OPS } from './shell/input-events.js';
 export { parsePath } from './shell/routing.js';
 
 const SAVE_NOTES = {
-    failed: '存档暂时没写进酒馆，会自动重试，先别关页面', recovered: '存档已经写好了', restored: '已换回那份备份',
+    failed: '存档暂时没写进酒馆，会自动重试，先别关页面', held: '还有内容没存上，重新开启 Live 后会接着存，先别清浏览器数据', recovered: '存档已经写好了', restored: '已换回那份备份',
+    frozen: '账号或存档换过了，这一页不再保存，请刷新。',
     clash: '别的设备刚改过存档，已合在一起。这边原来的那份在「存档与备份」里',
 };
 const REFRESH_EVENTS = ['brain:changed', 'brain:knowledge', 'profile-deck:changed', 'message:added', 'message:updated', 'message:typing', 'turn:debouncing', 'turn:status', 'agreement:changed', 'chronicle:changed',
@@ -117,7 +118,10 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
         });
         offEvents.push(() => { for (const finish of progress.values()) finish(); });
         sc.on('privacy-lock:changed', onPrivacyChange);
-        sc.on('save:notice', ({ type }) => { if (SAVE_NOTES[type]) toast(SAVE_NOTES[type]); });
+        sc.on('save:notice', ({ type }) => {
+            if (SAVE_NOTES[type]) toast(SAVE_NOTES[type]);
+            if (type === 'frozen') scheduleRefresh('save:notice');
+        });
         sc.on('image:missed', () => toast('TA 没看到这张图，只收到了文字。去「设置 → 接模型」看看现在用的线路'));
         // 在副 API 中心换了线路，开着的页面跟着更新。
         const onLine = () => scheduleRefresh('transport:line');

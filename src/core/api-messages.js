@@ -71,7 +71,7 @@ export function createMessagesApi(ctx) {
                 kernel.guard();
                 if (host.getChatId?.() !== curChatId) throw new LiveError('rejected', '当前正文已切换，请重新发送');
             }
-            const inHome = isContactHomeChat(targetContact, curChatId);
+            const inHome = isContactHomeChat(targetContact, host.getHomeChatRef?.() ?? null);
             const stamp = inHome && curView.worldMode === 'story_attached' ? storyNow().time : '';
 
             const isQuietPresence = !poke && settings.rules.replyCadence === 'realistic' && (targetContact.presence === 'busy' || targetContact.presence === 'asleep');

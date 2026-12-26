@@ -285,3 +285,7 @@ export function shardFileName(chatHash, seq) {
     if (!/^bp-live-[A-Za-z0-9_-]+-\d+\.json$/.test(name)) throw new TypeError(`非法分片文件名：${name}`);
     return name;
 }
+/** 分块须先通过容器类型校验，不能把坏档当成空设置。 */
+export function validSavePart(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}

@@ -1,10 +1,10 @@
 // api 子模块：联系人（建档 / 加好友 / 人设与城市）。全局层写入，跨卡同名联系人 id 防撞车。
-import { collectDeletableShardRefs } from '../storage/archive.js';
 import { baseId, currentHome, removeContact, switchSave } from '../storage/contact-saves.js';
 import { safeImageSrc } from '../media/sanitize.js';
 import { createContact, createThread, normalizeHomeChat } from '../storage/schema.js';
 import { LiveError } from './errors.js';
-import { isContactHomeChat } from './state-view.js';
+import { isContactHomeChat, sameStoryChat } from './state-view.js';
+import { storyChatKey } from './story-chat-key.js';
 import { PHONE_WORLD_MODES, isPhoneOnly, newcomerWorld } from './contact-world.js';
 import { makeId } from '../storage/schema.js';
 import { storyPersonId } from '../memory/story-names.js';
@@ -52,11 +52,7 @@ export function createContactsApi(ctx) {
     const { host, store, clock, bus, getSettings, getComposedState } = ctx;
     const contactIdFor = createContactIdFor(ctx);
     function matchesHome(c, chatId, home) {
-        if (!isContactHomeChat(c, chatId)) return false;
-        const saved = c.homeChat;
-        if (!saved || !home || home.isGroup || saved.isGroup) return true;
-        if (home.cardId && saved.cardId) return home.cardId === saved.cardId;
-        return !home.avatar || !saved.avatar || home.avatar === saved.avatar;
+        return isContactHomeChat(c, home) && String(home.chatId) === String(chatId);
     }
     function hasContactInCurrentChat(name, chatId = host.getChatId?.()) {
         const home = currentHome(host);
@@ -86,7 +82,7 @@ export function createContactsApi(ctx) {
             const home = currentHome(host);
             const matches = Object.values(getComposedState(chatId).contacts)
                 .filter(c => c.source !== 'story_anchor' && c.name === raw.charName && matchesHome(c, chatId, home));
-            return matches.find(c => c.homeChat?.chatId === chatId) ?? matches[0] ?? null;
+            return matches[0] ?? null;
         },
         async ensureCurrentCardContact() {
             ctx.kernel.guard();
@@ -94,18 +90,20 @@ export function createContactsApi(ctx) {
             const raw = host.getCardRawSources?.();
             if (!raw?.charName || chatId == null) return null;
             const existing = api.findCurrentCardContact(raw);
-            if (existing?.homeChat?.chatId === chatId) return existing;
+            if (existing) return existing;
             const id = existing?.id ?? contactIdFor(raw.charName, chatId);
             const ref = currentHome(host);
             const home = normalizeHomeChat({ ...ref, chatId, avatar: raw.avatar || ref?.avatar, charName: raw.charName, isGroup: raw.isGroup ?? ref?.isGroup });
+            const rows = host.getChat?.();
             const out = await store.mutatePhone(state => {
                 ctx.kernel.guard();
-                if (host.getChatId?.() !== chatId) return null;
+                const current = currentHome(host);
+                if (!sameStoryChat(current, home) && (home?.avatar || home?.isGroup || current?.avatar
+                    || current?.isGroup || host.getChat?.() !== rows || host.getChatId?.() !== chatId)) return null;
                 const saved = state.contacts[id];
-                if (saved?.homeChat?.chatId === chatId) return structuredClone(saved);
-                if (saved) switchSave(state, id, home);
-                if (saved ?? existing) state.contacts[id] = { ...(saved ?? existing), homeChat: home };
-                else state.contacts[id] = createContact({
+                if (sameStoryChat(saved?.homeChat, home)) return structuredClone(saved);
+                if (saved) return null;
+                state.contacts[id] = createContact({
                     id, name: raw.charName, source: 'main_card', homeChat: home, addedAt: clock.now(),
                     personaCard: raw.fields?.find(field => field.id === 'char_desc')?.content ?? '',
                 });
@@ -119,7 +117,7 @@ export function createContactsApi(ctx) {
         getContact: id => getComposedState().contacts[id] ?? null,
         isContactInCurrentChat(contactId) {
             const c = getComposedState().contacts[contactId];
-            return c ? isContactHomeChat(c, host.getChatId?.()) : true;
+            return c ? isContactHomeChat(c, currentHome(host)) : true;
         },
         /** 建档 / 更新。联系人 id 稳定，见 数据契约 2.3；全局层保存。 */
         async upsertContact(partial) {
@@ -152,7 +150,7 @@ export function createContactsApi(ctx) {
             const names = view.appData?.storyNames ?? {};
             const gated = ctx.floor?.status().gated;
             return [...main, ...(ctx.lorePeople?.list() ?? []).filter(p => !p.dismissed && !known.has(p.name) && !p.aliases?.some(a => known.has(a)) && names[p.name]?.as !== 'nick')
-                .map(p => ({ id: gated ? storyPersonId(curChatId, p.name) : contactIdFor(p.name, curChatId), name: p.name, source: 'story_anchor', known: true, avatarFile: '', avatarUrl: '', npc: true, brief: p.brief ?? '', personaCard: p.text ?? '', sources: p.sources }))];
+                .map(p => ({ id: gated ? storyPersonId(storyChatKey(currentHome(host)), p.name) : contactIdFor(p.name, curChatId), name: p.name, source: 'story_anchor', known: true, avatarFile: '', avatarUrl: '', npc: true, brief: p.brief ?? '', personaCard: p.text ?? '', sources: p.sources }))];
         },
         /** 灰头像里不想加的人：以后不再列出。 */
         async dismissPendingFriend(candidateId) {
@@ -232,7 +230,7 @@ export function createContactsApi(ctx) {
                 personaCard: String(persona ?? ''), chatVoice: String(chatVoice ?? ''), worldMode, routineEnabled: !!routineEnabled,
                 calendarAnchor: null, city: String(city ?? '').trim(), ...(city ? { citySource: 'manual' } : {}), storyRecognized: false,
                 // 用户在这个对话里亲手建的：正文里同名 NPC 的手机消息（正则 21）归它；别的对话不吞（见 api-story-import）
-                ...(linkStory && host.getChatId?.() != null ? { storyChats: [String(host.getChatId())] } : {}),
+                ...(linkStory && storyChatKey(currentHome(host)) ? { storyChats: [storyChatKey(currentHome(host))] } : {}),
             });
         },
         /** 删好友。只在人生里能删：剧情手机里的人跟着角色卡走。TA 发过的动态留着，酒馆里的专属聊天也不动。 */
@@ -244,17 +242,11 @@ export function createContactsApi(ctx) {
             if (requireContact(phone, id).isBrain) throw new LiveError('rejected', '主脑一直都在，删不掉');
             const meeting = await ctx.lifeMeet?.status?.();
             if (meeting?.contactId === id && meeting.lifeId === lifeId && meeting.phase !== 'idle') throw new LiveError('rejected', '正在和 TA 见面，先散场再删');
-            const refs = collectDeletableShardRefs(phone, id);
             await ctx.cadence.drop(id, new Error('联系人已删除'));
             const scope = store.scoped(lifeId);
             await scope.mutatePhone(p => removeContact(p, id));
             await scope.mutateChat(chat => { delete chat.meetings?.[id]; delete chat.feed?.alts?.[id]; });
             await store.mutateSettings(s => { delete s.lives[lifeId]?.dedicatedChats?.[id]; });
-            // 复制出来的人生可能还指着同一份归档，全都没人用了才删文件。
-            const rest = JSON.stringify(store.getSettings());
-            for (const ref of refs.filter(ref => !rest.includes(ref))) {
-                await host.deleteArchiveShard?.(ref)?.catch?.(error => console.warn('[蓝图Live] 归档清理失败', error));
-            }
             bus.emit('contact:changed', { contactId: id, deleted: true });
         },
         /** 改人设 / 网聊口吻（两种联系人都可以；不设上限）。 */

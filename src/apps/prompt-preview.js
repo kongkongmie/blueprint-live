@@ -26,7 +26,7 @@ export function buildPromptPreview(data, contactId, kind, pending = null) {
     const settings = data.getSettings();
     const phone = data.getPhoneState?.() ?? {};
     const world = data.getWorldState();
-    const curChatId = data.getCurrentHomeChat?.()?.chatId ?? null;
+    const curChatId = data.getCurrentHomeChat?.() ?? null;
     const cw = resolveContactWorld(contact, world, curChatId, phone);
 
     const rawThread = phone.threads?.[contactId];

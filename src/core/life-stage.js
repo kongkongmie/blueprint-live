@@ -67,7 +67,7 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
             return { digest, rounds: rounds.slice(at) };
         } catch (error) {
             if (signal?.aborted) throw error;
-            logger.warn?.('[蓝图 Live] 见面总结没写成，这一轮照旧带原文', error?.message);
+            logger.warn?.('[蓝图Live] 见面总结没写成，这一轮照旧带原文', error);
             return talk;
         }
     }

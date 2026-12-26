@@ -1,5 +1,6 @@
 import { LiveError } from '../core/errors.js';
-import { isContactHomeChat } from '../core/state-view.js';
+import { isContactHomeChat, sameStoryChat } from '../core/state-view.js';
+import { storyChatKey } from '../core/story-chat-key.js';
 import { prepareChatImage } from '../core/avatar-upload.js';
 import { chatImageSrc } from '../media/sanitize.js';
 import { resolveContactProfile } from '../memory/card-cleaner.js';
@@ -33,6 +34,8 @@ export function createFeedService(ctx) {
         kernel.guard();
         return store.getChatId() ?? reject('请先打开聊天');
     };
+    // 在途的手动刷新。放在服务里而不是页面上，退出再进来也接得上。
+    const refreshing = new Map();
     const read = () => store.getChatId() == null ? null : floor()?.read() ?? store.getChatState().feed;
     async function change(op, fn, chatId = current(), options) {
         if (current() !== chatId) reject('聊天已切换，本次操作已放弃');
@@ -200,37 +203,45 @@ export function createFeedService(ctx) {
             const lifeId = store.getLifeId();
             const layer = floor();
             const st = layer?.writable();
-            const signature = layer?.signature();
+            const home = host.getHomeChatRef?.(), signature = layer?.signature();
             const view = getComposedState(chatId);
             const settings = getSettings();
             if (layer && !settings.feed.enabled) reject('动态已关闭');
             const contact = contactId ? view.contacts[contactId] : st?.contactId ? view.contacts[st.contactId] :
-                Object.values(view.contacts).find(c => isContactHomeChat(c, chatId));
+                Object.values(view.contacts).find(c => isContactHomeChat(c, home));
             if (lifeId === 'brain' || contact?.isBrain) reject('主脑没有动态');
             if (contactId && !contact) reject('找不到联系人');
             const ids = contact ? feedAudience(view, contact.id) : [];
-            // 手动刷新由旁白写所有人，联系人的小号归属都要交代；主脑没有动态。
-            const altKeys = settings.feed.alts === false ? [] : Object.keys(view.contacts).filter(id => !view.contacts[id].isBrain && view.contacts[id].kind !== 'group');
-            const { text, actionIds } = feedContext(view, ids, settings, altKeys);
-            const profile = resolveContactProfile(contact);
-            const userName = user().name;
-            const story = !contact || isContactHomeChat(contact, chatId) ? storyNow() : null;
-            // 同层动态所有人都可能看到：私聊原文与可能混有手机内容的大总结都不送。
-            const recent = layer ? [] : view.threads[contact?.id]?.hotMessages ?? [];
-            const publicText = text => (layer ? String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】/g, '') : text);
-            const archive = [
-                '用户：' + userName, contact && '当前联系人：' + contact.name,
-                profile.persona, profile.world, profile.history, profile.relations,
-                story?.plot, layer ? story?.scene : story?.megaTail,
-                ...(story?.chatHistory ?? []).map(row => row.speaker + '：' + publicText(row.text)),
-                ...recent.filter(m => m.deliveryState === 'sent').slice(-8).map(m => messageLine(m, contact.name, userName)), text,
-            ].filter(Boolean).join('\n');
-            const { messages } = buildFeedRequest(settings, { userName, charName: contact?.name, archive, layer });
-            const res = await subApi.request({ messages, purpose: 'feed', priority: 'interactive', manual: true });
-            const parsed = splitFeed(stripThinking(res.text));
-            if (!parsed.lines.length) reject('没有收到有效动态');
-            if (layer && layer.signature() !== signature) reject('剧情已经变化，本次刷新已放弃');
-            return receive({ chatId, lifeId, ids, userName, limits: settings.feed, actionIds, altKeys }, parsed.lines, 'manual', 'gen');
+            // 同一段人生、聊天、楼层候选和受众还在刷，就接上那一次，不再发请求。
+            const key = JSON.stringify([lifeId, lifeId == null ? storyChatKey(home) ?? chatId : chatId, signature ?? null, [...ids].sort()]);
+            if (refreshing.has(key)) return refreshing.get(key);
+            const run = async () => {
+                // 手动刷新由旁白写所有人，联系人的小号归属都要交代；主脑没有动态。
+                const altKeys = settings.feed.alts === false ? [] : Object.keys(view.contacts).filter(id => !view.contacts[id].isBrain && view.contacts[id].kind !== 'group');
+                const { text, actionIds } = feedContext(view, ids, settings, altKeys);
+                const profile = resolveContactProfile(contact);
+                const userName = user().name;
+                const story = !contact || isContactHomeChat(contact, home) ? storyNow() : null;
+                // 同层动态所有人都可能看到：私聊原文与可能混有手机内容的大总结都不送。
+                const recent = layer ? [] : view.threads[contact?.id]?.hotMessages ?? [];
+                const publicText = text => (layer ? String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】/g, '') : text);
+                const archive = [
+                    '用户：' + userName, contact && '当前联系人：' + contact.name,
+                    profile.persona, profile.world, profile.history, profile.relations,
+                    story?.plot, layer ? story?.scene : story?.megaTail,
+                    ...(story?.chatHistory ?? []).map(row => row.speaker + '：' + publicText(row.text)),
+                    ...recent.filter(m => m.deliveryState === 'sent').slice(-8).map(m => messageLine(m, contact.name, userName)), text,
+                ].filter(Boolean).join('\n');
+                const { messages } = buildFeedRequest(settings, { userName, charName: contact?.name, archive, layer });
+                const res = await subApi.request({ messages, purpose: 'feed', priority: 'interactive', manual: true });
+                const parsed = splitFeed(stripThinking(res.text));
+                if (!parsed.lines.length) reject('没有收到有效动态');
+                if ((lifeId == null && home && !sameStoryChat(home, host.getHomeChatRef?.())) || (layer && layer.signature() !== signature)) reject('正文已切换或剧情已经变化，本次刷新已放弃');
+                return receive({ chatId, lifeId, ids, userName, limits: settings.feed, actionIds, altKeys }, parsed.lines, 'manual', 'gen');
+            };
+            const job = run().finally(() => refreshing.delete(key));
+            refreshing.set(key, job);
+            return job;
         },
     };
 

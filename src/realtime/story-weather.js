@@ -7,6 +7,8 @@ import { diffDateStrDays, resolvePhoneClock } from './clocks.js';
 export const weatherSourceLabel = { live: '实时', story: '剧情天气', manual: '手动天气' };
 export const cityKey = city => String(city ?? '').trim().toLowerCase();
 
+import { storyChatKey } from '../core/story-chat-key.js';
+
 export function weatherRecord(raw) {
     const text = String(raw?.text ?? '').trim().slice(0, 12);
     const [temp, hi, lo] = ['temp', 'hi', 'lo'].map(k => String(raw?.[k] ?? '').trim());
@@ -26,7 +28,7 @@ export function contactWeatherSpec(contact, { worldMode = 'co_world', calendarAn
     const needsStory = ['历史', '虚构'].includes(contact.cityType)
         || (phoneClock.storyDate ? Math.abs(diffDateStrDays(phoneClock.storyDate, phoneClock.realDate)) > 3 : !!day);
     const source = contact.manualWeather ? 'manual' : needsStory ? 'story' : 'live';
-    const key = day && JSON.stringify([contact.id, contact.homeChat?.chatId ?? '', day, cityKey(city)]);
+    const key = day && JSON.stringify([contact.id, storyChatKey(contact.homeChat), day, cityKey(city)]);
     return { source, city, day, key, realDate: phoneClock.realDate, climateCity: contact.climateCity, manual: contact.manualWeather, story };
 }
 

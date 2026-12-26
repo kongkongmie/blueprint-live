@@ -40,7 +40,6 @@ export default {
     pastLetters: '【两人往来的信】',
     pastTrips: '【TA 去过的地方】',
     pastDiary: '【本子的前几页】',
-    pastHeart: '【前几次心里想过的（换一件事）】',
     beforeStay: '【开始之前，手机上最近聊的】',
     staying: '两人正隔着手机连线待在一起，各做各的（{{what}}）',
     signalOpen: '<最新信号>',

@@ -54,7 +54,7 @@ const catalog = [
     row('brain_feats', '刚拿到的成就', '档案', '记忆 · 手机', ['brain'], { template: 'brain_feats' }),
     row('morning_told', '今天那页写过什么', '档案', '记忆 · 手机', ['brain'], { template: 'morning_told' }),
     row('daily_told', '今天放在主屏上的', '档案', '记忆 · 手机', ['brain'], { template: 'daily_told' }),
-    row('past', '以前写过的（信 / 去处 / 日记 / 早晨页 / 卡片）', '档案', '记忆 · 手机', [...PAPER, 'morning', 'daily'], { template: { morning: 'morning_past', daily: 'daily_past' } }),
+    row('past', '以前写过的（信 / 去处 / 日记 / 早晨页 / 卡片）', '档案', '记忆 · 手机', ['letter', 'trip', 'diary', 'morning', 'daily'], { template: { morning: 'morning_past', daily: 'daily_past' } }),
     row('recent_phone', '在这之前的手机聊天', '档案', '记忆 · 手机', PAIR),
     row('source', '本次资料', '档案', '档案', TASKS),
     row('now', '此刻（时间 / 天气 / 状态）', '档案', '档案', ['dm', 'group', 'brain', ...PAIR], { template: { dm: 'chat_poke_hint', brain: 'brain_now' } }),

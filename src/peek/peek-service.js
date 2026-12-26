@@ -12,8 +12,10 @@ import { addNoteLine, applyPage, applyVisit, cardOf, changeRemark, isStale, mark
 import { readPeekSources, sentDM } from './peek-sources.js';
 import { aftermath } from './peek-traces.js';
 
+import { storyChatKey } from '../core/story-chat-key.js';
+
 const reject = message => { throw new LiveError('rejected', message); };
-const chatKey = contact => contact?.homeChat?.chatId ?? '';
+const chatKey = contact => storyChatKey(contact?.homeChat) ?? '';
 const stored = (contact, key = chatKey(contact)) => (Object.hasOwn(contact?.peek ?? {}, key) && contact.peek[key]?.pages ? contact.peek[key] : null);
 const written = (value, limit, name) => {
     const text = String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -36,7 +38,7 @@ export function createPeekService(ctx, random = Math.random) {
         const contact = Object.hasOwn(phone.contacts, contactId) ? phone.contacts[contactId] : null;
         if (!contact || contact.isBrain || phone.threads[contactId]?.kind === 'group') reject('找不到可查手机的私聊联系人');
         const layer = floorFor(contactId);
-        return { contactId, contact, key: chatKey(contact), layer, lifeId: store.getLifeId(), place: layer?.signature() ?? '' };
+        return { contactId, contact, storyKey: storyChatKey(host.getHomeChatRef?.()), key: chatKey(contact), layer, lifeId: store.getLifeId(), place: layer?.signature() ?? '' };
     }
     const recordOf = ({ contactId, layer, key }) => (layer ? layer.entry(contactId) : stored(store.getPhoneState().contacts[contactId], key));
     const talkOf = ({ contactId, layer }) => sentDM((layer ? getComposedState() : store.getPhoneState()).threads[contactId], contactId);
@@ -51,7 +53,7 @@ export function createPeekService(ctx, random = Math.random) {
         return store.mutatePhone(phone => {
             kernel.guard();
             const contact = phone.contacts[t.contactId];
-            if (store.getLifeId() !== t.lifeId || !contact || chatKey(contact) !== t.key) reject('聊天已切换，请重新打开查手机');
+            if (storyChatKey(host.getHomeChatRef?.()) !== t.storyKey || store.getLifeId() !== t.lifeId || !contact || chatKey(contact) !== t.key) reject('聊天已切换，请重新打开查手机');
             const next = fn(structuredClone(stored(contact, t.key)));
             if (!next) return null;
             contact.peek = { ...contact.peek, [t.key]: next };
@@ -81,7 +83,7 @@ export function createPeekService(ctx, random = Math.random) {
         t.layer?.assertWritable();
         const chatId = host.getChatId?.(), user = userName();
         const assertSame = () => {
-            if (host.getChatId?.() !== chatId || store.getLifeId() !== t.lifeId || target(t.contactId).key !== t.key) reject('聊天已切换，请重新打开查手机');
+            if (storyChatKey(host.getHomeChatRef?.()) !== t.storyKey || host.getChatId?.() !== chatId || store.getLifeId() !== t.lifeId || target(t.contactId).key !== t.key) reject('聊天已切换，请重新打开查手机');
         };
         const sources = await readPeekSources(ctx, { ...t, chatId, user, assertSame });
         assertSame();

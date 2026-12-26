@@ -6,7 +6,7 @@ import { buildRecordMessage, buildRecordText, messageRecorded, recordableChronic
 import { createChronicle } from '../memory/agreements.js';
 import { LiveError } from './errors.js';
 import { feedMemories, visiblePosts } from '../social/feed-store.js';
-import { isContactHomeChat } from './state-view.js';
+import { isContactHomeChat, sameStoryChat } from './state-view.js';
 
 const MARK_MAX = 240;
 const MEOW_EVENTS = ['meow-large-summary-state', 'mewo-large-summary-state'];
@@ -33,7 +33,7 @@ export function createStoryRecordModule(ctx) {
         const contact = view.contacts?.[contactId];
         if (!contact || contact.isBrain || contact.kind === 'group') throw new LiveError('rejected', '找不到这个联系人');
         if (contact.personaSource === 'phone') throw new LiveError('rejected', '纯手机好友不在正文世界里，不能记入剧情');
-        if (contact.homeChat?.chatId && contact.homeChat.chatId !== chatId) throw new LiveError('rejected', `请先切回${contact.name}所在的聊天`);
+        if (contact.homeChat && !sameStoryChat(contact.homeChat, host.getHomeChatRef?.())) throw new LiveError('rejected', `请先切回${contact.name}所在的聊天`);
         return { chatId, view, contact };
     }
     // 撤回的消息不写进正文，免得把没看见的原话漏出去。
@@ -63,7 +63,7 @@ export function createStoryRecordModule(ctx) {
                 }
                 for (const id of plan.cleared) {
                     const c = p.chronicles.find(x => x.id === id);
-                    if (c && !c.summarizedInMega?.done && c.storyRecord?.chatId === chatId) delete c.storyRecord;
+                    if (c && !c.summarizedInMega?.done && sameStoryChat(c.storyRecord, host.getHomeChatRef?.())) delete c.storyRecord;
                 }
             });
             bus.emit('chronicle:changed', { status: 'story-record', summarized: plan.summarized.length, cleared: plan.cleared.length });
@@ -79,7 +79,7 @@ export function createStoryRecordModule(ctx) {
         const ids = chronicles.map(c => c.id);
         const floor = await host.appendStoryNote(chatId, buildRecordMessage({ text, chronicleIds: ids, now, sendDate: new Date(now).toISOString() }));
         await store.mutatePhone(p => {
-            for (const c of p.chronicles) if (ids.includes(c.id)) c.storyRecord = { chatId, floor, recordedAt: now };
+            for (const c of p.chronicles) if (ids.includes(c.id)) c.storyRecord = { ...host.getHomeChatRef?.(), chatId, floor, recordedAt: now };
         });
         bus.emit('chronicle:changed', { status: 'recorded', chronicleIds: ids, floor });
         return { floor, chronicleIds: ids, text };
@@ -91,7 +91,7 @@ export function createStoryRecordModule(ctx) {
         const records = recordableChronicles(view, { chatId });
         // 同层动态已写进楼层 phone 摘要，不再另记成纪事。
         if (view.worldMode === 'parallel' || view.floor || !view.feed?.posts.length) return records;
-        const present = Object.values(view.contacts).filter(c => isContactHomeChat(c, chatId)).map(c => c.id);
+        const present = Object.values(view.contacts).filter(c => isContactHomeChat(c, host.getHomeChatRef?.() ?? null)).map(c => c.id);
         const scan = scanRecordedFloors(host.getChat?.());
         const posts = visiblePosts(view, present).filter(p => !p.author.contactId || present.includes(p.author.contactId));
         for (const { id, text, createdAt, post } of feedMemories(posts)) {
@@ -148,7 +148,7 @@ export function createStoryRecordModule(ctx) {
             if (view.worldMode === 'parallel') record.parallelAllowedInStory = true;
             const note = buildRecordText([record], { contacts: view.contacts, userName: host.getUserName?.() ?? '' });
             const floor = await host.appendStoryNote(chatId, buildRecordMessage({ text: note, chronicleIds: [record.id], msgIds: ids, now, sendDate: new Date(now).toISOString() }));
-            record.storyRecord = { chatId, floor, recordedAt: now };
+            record.storyRecord = { ...host.getHomeChatRef?.(), chatId, floor, recordedAt: now };
             await store.mutatePhone(p => {
                 p.chronicles.push(record);
                 for (const m of p.threads?.[contactId]?.hotMessages ?? []) if (ids.includes(m.id)) m.markedForStory = true;

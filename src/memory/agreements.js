@@ -1,15 +1,17 @@
 // 约定账本：候选 -> 用户确认 -> 有效；改期保留变更顺序；状态变化自动成一条手机纪事。
 // 全部经 store.mutatePhone（串行写队列，全局层）。私聊约定永远 visibility:'private'。
+import { sameStoryChat } from '../core/state-view.js';
 import { makeId } from '../storage/basics.js';
 
 const norm = s => String(s ?? '').replace(/\s+/g, '');
 
-export function createChronicle({ now, text, contactId, source = 'agreement_change', msgId = '', storyTime = '', storyRef = null, homeChatId = null }) {
+export function createChronicle({ now, text, contactId, source = 'agreement_change', msgId = '', storyTime = '', storyRef = null, homeChatId = null, homeChat = null }) {
     return {
         id: makeId('chr', now), createdAt: now, source, visibility: 'private', knowerIds: [contactId], text,
         sourceThreadId: contactId, sourceMsgRange: { fromMsgId: msgId, toMsgId: msgId },
         parallelAllowedInStory: false, storyRef, status: 'active', summarizedInMega: { done: false },
         ...(storyTime ? { storyTime } : {}),
+        ...(homeChat ? { homeChat } : {}),
         ...(homeChatId ? { homeChatId } : {}),
     };
 }
@@ -24,15 +26,18 @@ export function createAgreementLedger({ store, clock, getChatId, onChange = () =
             const now = clock.now();
             const created = await scope.mutatePhone(state => {
                 const out = [];
+                const homeChat = state.contacts?.[contactId]?.homeChat ?? null;
+                const sameHome = a => homeChat ? sameStoryChat(a.homeChat, homeChat) : !a.homeChat;
                 for (const c of candidates) {
                     const text = String(c.text ?? '').trim();
                     if (!text) continue;
-                    const dup = state.agreements.some(a => a.withContactId === contactId && ['candidate', 'active'].includes(a.state) && norm(a.text) === norm(text));
+                    const dup = state.agreements.some(a => a.withContactId === contactId && sameHome(a) && ['candidate', 'active'].includes(a.state) && norm(a.text) === norm(text));
                     if (dup) continue;
-                    const target = c.reschedule ? [...state.agreements].reverse().find(a => a.withContactId === contactId && a.state === 'active') : null;
+                    const target = c.reschedule ? [...state.agreements].reverse().find(a => a.withContactId === contactId && sameHome(a) && a.state === 'active') : null;
                     const rec = {
                         id: makeId('agr', now), withContactId: contactId, visibility: 'private', state: 'candidate', text,
                         whenText: c.whenText || '', whereText: c.whereText || '', history: [], sourceMsgId, createdAt: now, updatedAt: now,
+                        ...(homeChat ? { homeChat } : {}),
                         ...(target ? { replacesId: target.id } : {}), ...(storyTime ? { storyTime } : {}),
                     };
                     state.agreements.push(rec);
@@ -66,7 +71,7 @@ export function createAgreementLedger({ store, clock, getChatId, onChange = () =
                     chronicleText = `新约定：${cand.text}，只有你和 TA 知道。`;
                     rec = cand;
                 }
-                const chr = createChronicle({ now, text: chronicleText, contactId: rec.withContactId, msgId: rec.sourceMsgId, storyTime: rec.storyTime, homeChatId: homeOf(state, rec.withContactId) });
+                const chr = createChronicle({ now, text: chronicleText, contactId: rec.withContactId, msgId: rec.sourceMsgId, storyTime: rec.storyTime, homeChat: rec.homeChat, homeChatId: rec.homeChat?.chatId ?? homeOf(state, rec.withContactId) });
                 state.chronicles.push(chr);
                 rec.linkedChronicleId = chr.id;
                 return structuredClone(rec);
@@ -88,7 +93,7 @@ export function createAgreementLedger({ store, clock, getChatId, onChange = () =
                 rec.updatedAt = now;
                 if (prev === 'active' && (next === 'fulfilled' || next === 'cancelled')) {
                     rec.history.push({ text: rec.text, changedAt: now, reason: next });
-                    state.chronicles.push(createChronicle({ now, text: `约定${next === 'fulfilled' ? '已兑现' : '已取消'}：${rec.text}。`, contactId: rec.withContactId, msgId: rec.sourceMsgId, homeChatId: homeOf(state, rec.withContactId) }));
+                    state.chronicles.push(createChronicle({ now, text: `约定${next === 'fulfilled' ? '已兑现' : '已取消'}：${rec.text}。`, contactId: rec.withContactId, msgId: rec.sourceMsgId, homeChat: rec.homeChat, homeChatId: rec.homeChat?.chatId ?? homeOf(state, rec.withContactId) }));
                 }
                 return structuredClone(rec);
             });

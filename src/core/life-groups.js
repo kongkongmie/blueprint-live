@@ -1,6 +1,5 @@
 // 人生里的群聊。群存在 phone.groups[id]，聊天记录是 kind:'group' 的线程；组合视图把它当成一位「联系人」交给界面和提示词。
 // 正文同层手机的群跟着楼层走，在 api-floor.js；两边共用 floor-groups.js 的名单与解析。
-import { collectDeletableShardRefs } from '../storage/archive.js';
 import { removeGroup } from '../storage/contact-saves.js';
 import { createDefaultMeetingSession, createThread, makeId } from '../storage/schema.js';
 import { clockText } from '../memory/relative-time.js';
@@ -44,7 +43,7 @@ export function groupBrief(group, view, settings, userLabel) {
 }
 
 export function createLifeGroups(ctx) {
-    const { store, kernel, bus, clock, host, offsetMinutes } = ctx;
+    const { store, kernel, bus, clock, offsetMinutes } = ctx;
     const available = () => kernel.isEnabled() && store.getLifeId() != null && store.getLifeId() !== 'brain';
     function scope() {
         kernel.guard();
@@ -116,13 +115,8 @@ export function createLifeGroups(ctx) {
             if (confirm !== true) throw new LiveError('rejected', '解散群聊需要明确确认');
             const target = scope();
             need(target.getPhoneState(), id);
-            const refs = collectDeletableShardRefs(target.getPhoneState(), id);
             await ctx.cadence.drop(id, new Error('群已解散'));
             await target.mutatePhone(p => removeGroup(p, id));
-            const rest = JSON.stringify(store.getSettings());
-            for (const ref of refs.filter(ref => !rest.includes(ref))) {
-                await host.deleteArchiveShard?.(ref)?.catch?.(error => ctx.logger?.warn?.('[蓝图Live] 归档清理失败', error));
-            }
             bus.emit('contact:changed', { contactId: id, deleted: true, group: true });
         },
         /** 你不说话，看他们自己聊几句。 */

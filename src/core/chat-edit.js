@@ -1,7 +1,6 @@
 // 聊天记录的删除、清空与分支。只管人生里的单聊、群聊和主脑；正文同层手机跟着楼层走，那边用隐藏 / 回退和酒馆自己的分支。
 // 分支存在同一份手机存档里：phone.chatBranches[threadId] = { name, list: [{ id, name, savedAt, thread, agreements, chronicles }] }，name 是正在聊的这条。
 import { describeMessagePlain } from '../memory/message-format.js';
-import { collectDeletableShardRefs } from '../storage/archive.js';
 import { createThread, makeId } from '../storage/schema.js';
 import { LiveError } from './errors.js';
 
@@ -35,7 +34,7 @@ export function trimThread(thread, msgId) {
 }
 
 export function createChatEdit(ctx) {
-    const { host, store, kernel, bus, clock, logger = console } = ctx;
+    const { store, kernel, bus, clock } = ctx;
 
     const available = threadId => kernel.isEnabled() && store.getLifeId() != null
         && !!store.getPhoneState()?.threads?.[threadId] && !ctx.lifeMeet?.paused?.(store.getLifeId());
@@ -78,12 +77,6 @@ export function createChatEdit(ctx) {
         const floor = Math.max(topSeq(phone.threads[threadId]), topSeq(thread), ...(phone.chatBranches?.[threadId]?.list ?? []).map(b => topSeq(b.thread)));
         phone.threads[threadId] = { ...thread, branchId: makeId('line', clock.now()), pendingTurn: null, unreadCount: 0, ...(floor && { shardFloor: floor }) };
     }
-    async function cleanShards(refs) {
-        const rest = JSON.stringify(store.getSettings());
-        for (const ref of refs.filter(ref => !rest.includes(ref))) {
-            await host.deleteArchiveShard?.(ref)?.catch?.(error => logger.warn?.('[蓝图Live] 归档清理失败', error));
-        }
-    }
 
     const api = {
         available,
@@ -120,7 +113,6 @@ export function createChatEdit(ctx) {
             const scope = requireThread(threadId);
             await stop(threadId);
             if (keep) requireRoom(scope.getPhoneState(), threadId);
-            const refs = keep ? [] : collectDeletableShardRefs(scope.getPhoneState(), threadId);
             await scope.mutatePhone(phone => {
                 const old = phone.threads[threadId];
                 if (keep && (old.hotMessages.length || old.archiveShards?.length)) {
@@ -136,7 +128,6 @@ export function createChatEdit(ctx) {
                 install(phone, threadId, { ...createThread(threadId, kind), visibility, participantIds, ...(autoNotes !== undefined && { autoNotes }), ...(name !== undefined && { name }),
                     ...Object.fromEntries(kept.filter(k => old[k]).map(k => [k, old[k]])) });
             });
-            await cleanShards(refs);
             bus.emit('feats:did', { act: 'clear', contactId: threadId });
             changed(threadId);
         },
@@ -210,15 +201,13 @@ export function createChatEdit(ctx) {
         async remove(threadId, branchId, { confirm = false } = {}) {
             if (confirm !== true) throw new LiveError('rejected', '删除分支需要明确确认');
             const scope = requireThread(threadId);
-            const refs = await scope.mutatePhone(phone => {
+            await scope.mutatePhone(phone => {
                 const branches = branchesOf(phone, threadId);
                 const gone = branches.list.find(b => b.id === branchId);
                 branches.list = branches.list.filter(b => b !== gone);
                 // 文件名还会往后排，删掉分支也别让序号倒回去
                 if (gone) phone.threads[threadId].shardFloor = Math.max(topSeq(phone.threads[threadId]), topSeq(gone.thread));
-                return (gone?.thread.archiveShards ?? []).map(s => s.fileRef).filter(Boolean);
             });
-            await cleanShards(refs);
         },
     };
     return { api };

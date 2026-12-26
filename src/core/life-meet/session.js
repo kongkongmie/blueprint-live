@@ -1,3 +1,4 @@
+import { acquireMeetLease } from './lease.js';
 import { meetAvatar } from '../../storage/life-chats.js';
 import { PROMPT, JOURNAL, VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
 
@@ -7,24 +8,87 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     const rows = () => state.session?.chatKey === null ? state.localRows : host.getChat();
     const refresh = () => state.session.chatKey ? st.refresh() : undefined;
     const current = () => host.getHomeChatRef?.();
+    const scope = async options => {
+        try {
+            return await st?.scope?.(options) ?? 'local';
+        } catch {
+            throw lifeMeetError('OWNER_UNKNOWN', '暂时认不出当前酒馆账号，连接恢复后可以继续');
+        }
+    };
+    const key = (base, owner = state.owner) => owner == null ? null : base + ':v2:' + owner;
+    async function readFresh(base = JOURNAL) {
+        try {
+            const owner = await scope();
+            const journal = load(JOURNAL, owner);
+            if (state.ownerPending || state.confirmedOwner !== owner) publishObservation(owner, journal);
+            if (!belongs(journal)) return null;
+            return base === JOURNAL ? journal : load(base, owner);
+        } catch { return null; }
+    }
+    function belongs(record) {
+        const lives = store.getSettings().lives;
+        if (!record || !Object.hasOwn(lives ?? {}, record.lifeId)) return false;
+        return Object.hasOwn(lives[record.lifeId]?.phone?.contacts ?? {}, record.contactId);
+    }
+    const load = (base, owner) => JSON.parse(win.localStorage.getItem(key(base, owner)) ?? 'null');
+    let revision = 0;
+    function publishObservation(owner, record) {
+        state.confirmedOwner = owner;
+        state.ownerPending = false;
+        state.interrupted = belongs(record) ? record : null;
+        state.interruptedOwner = owner;
+        pause();
+        bus.emit('context:changed', {});
+    }
+    async function observe(fresh = false) {
+        const requested = ++revision;
+        try {
+            const owner = await scope({ fresh });
+            const record = load(JOURNAL, owner);
+            if (requested === revision) publishObservation(owner, record);
+        } catch {
+            if (requested === revision && !state.session) {
+                state.interrupted = null;
+                state.ownerPending = !!st?.scope;
+                pause();
+            }
+        }
+    }
+    const observed = () => state.session && state.owner === state.confirmedOwner ? state.session
+        : state.interruptedOwner === state.confirmedOwner && belongs(state.interrupted) ? state.interrupted : null;
+    async function verifyOwner(fresh = false) {
+        state.assertLease?.();
+        const owner = await scope({ fresh });
+        state.confirmedOwner = owner;
+        if (state.owner !== owner) throw lifeMeetError('SAVE_OWNER', '酒馆账号已切换，请切回原账号继续见面');
+        if (state.session && !belongs(state.session)) throw lifeMeetError('CONTACT_MISSING', '这段人生或联系人已不在当前存档');
+        state.assertLease?.();
+    }
     function read() {
-        try { return JSON.parse((st ? win?.localStorage?.getItem(JOURNAL) : null) ?? 'null'); }
+        try { const record = load(JOURNAL, state.owner); return belongs(record) ? record : null; }
         catch { return null; }
     }
-    const persist = () => win.localStorage.setItem(JOURNAL, JSON.stringify(state.session));
+    function persist() {
+        state.assertLease?.();
+        win.localStorage.setItem(key(JOURNAL), JSON.stringify(state.session));
+    }
     const clear = () => st?.prompt(PROMPT, '');
     const emit = (name, data = {}) => {
         const payload = { sessionId: state.session?.sessionId, turnId: state.session?.pending?.id, ...data };
         if (state.session) {
-            win.localStorage.setItem(VIEW, JSON.stringify({
+            state.assertLease?.();
+            win.localStorage.setItem(key(VIEW), JSON.stringify({
                 sessionId: state.session.sessionId, segments: state.segments, event: name, payload,
             }));
         }
         bus.emit('lifeMeet:' + name, payload);
     };
+    const notify = (name, data) => bus.emit('lifeMeet:' + name, {
+        sessionId: state.session?.sessionId, turnId: state.session?.pending?.id, ...data,
+    });
     const pause = () => scheduler.syncHeartbeat();
-    const paused = id => id != null && (state.session ?? read())?.lifeId === id;
-    const frozen = id => paused(id) ? (state.session ?? read()).at : clock.now();
+    const paused = id => id != null && (state.ownerPending || observed()?.lifeId === id);
+    const frozen = id => observed()?.lifeId === id && id != null ? observed().at : clock.now();
 
     function requireHost() {
         const fullscreen = win?.location?.hash?.slice(1).split('&').includes('bp-live=1');
@@ -36,9 +100,16 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     async function lock() {
         kernel.guard();
         requireHost();
-        if (!win.navigator?.locks) throw lifeMeetError('LOCK_UNAVAILABLE', '当前页面无法取得跨标签页写锁');
+        state.owner = state.confirmedOwner = await scope({ fresh: true });
+        state.ownerPending = false;
+        if (!win.navigator?.locks) {
+            const lease = await acquireMeetLease(win, key(JOURNAL) + ':lease');
+            state.assertLease = lease.assert;
+            state.release = () => { state.assertLease = null; lease.release(); };
+            return;
+        }
         await new Promise((resolve, reject) => {
-            win.navigator.locks.request(JOURNAL, { ifAvailable: true }, lock => {
+            win.navigator.locks.request(key(JOURNAL), { ifAvailable: true }, lock => {
                 if (!lock) return reject(lifeMeetError('WRITER_BUSY', '另一标签页持有见面写锁'));
                 return new Promise(done => { state.release = done; resolve(); });
             }).catch(reject);
@@ -46,6 +117,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     }
 
     function bound() {
+        state.assertLease?.();
         if (!state.session || state.session.chatKey && !sameChat(current(), state.session.chatKey)) throw lifeMeetError('CHAT_CHANGED', '专属聊天已切换');
     }
     function check(id) {
@@ -57,11 +129,14 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
         bound();
     }
     function finish() {
+        state.assertLease?.();
         clear();
-        win.localStorage.removeItem(JOURNAL);
-        win.localStorage.removeItem(VIEW);
+        win.localStorage.removeItem(key(JOURNAL));
+        win.localStorage.removeItem(key(VIEW));
         state.segments = [];
         state.session = null;
+        state.retryCommit = null;
+        state.interrupted = null;
         state.release?.();
         state.release = null;
         pause();
@@ -77,10 +152,12 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
         state.opening = true;
         try {
             await lock();
+            await verifyOwner();
             if (read()) throw lifeMeetError('RECOVERY_REQUIRED', '请先恢复上次见面');
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             if (!store.getSettings().lives?.[lifeId]?.phone.contacts[contactId]) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
             const dedicated = route() === 'dedicated';
+            await verifyOwner();
             if (dedicated) await state.ensureCard?.({ lifeId, contactId });
             kernel.guard();
             const life = store.getSettings().lives[lifeId];
@@ -100,9 +177,11 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             }
             const setup = { kind, place: clean(place), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
             if (chatKey && (chatKey.avatar !== avatar || sameChat(chatKey, returnKey))) throw lifeMeetError('CHAT_CHANGED', '角色卡与专属聊天绑定不符，或已在专属聊天');
+            await verifyOwner();
             if (chatKey && existing) await st.verify(chatKey);
             else if (chatKey) await st.create(chatKey, carry && Array.isArray(imported.rows) ? imported.rows : []);
             kernel.guard();
+            await verifyOwner();
             state.session = { sessionId: uuid(), lifeId, contactId, chatKey, returnKey, draft, ...setup, at: clock.now(), start: null };
             persist();
             pause();
@@ -110,8 +189,10 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             await stopPhone(lifeId);
             kernel.guard();
             state.localRows = [];
+            await verifyOwner();
             if (chatKey) await st.open(chatKey);
             kernel.guard();
+            await verifyOwner();
             bound();
             state.session.start = rows().length;
             persist();
@@ -135,6 +216,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     }
 
     async function restore() {
+        await verifyOwner(true);
         if (!state.session.chatKey) return;
         await st.restore(state.session.returnKey);
         st.draft(state.session.draft);
@@ -165,10 +247,11 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             Object.assign(life.meets[sessionId], patch);
         });
         if (state.session?.sessionId === sessionId && state.session.lifeId === lifeId) {
+            await verifyOwner();
             Object.assign(state.session, patch);
             persist();
         }
         return readMeet({ lifeId, sessionId });
     }
-    return { canNovel, rows, refresh, current, read, persist, clear, emit, pause, paused, frozen, requireHost, lock, bound, check, finish, restore, route, enter, readMeet, updateMeet };
+    return { readFresh, verifyOwner, observe, observed, notify, canNovel, rows, refresh, current, read, persist, clear, emit, pause, paused, frozen, requireHost, lock, bound, check, finish, restore, route, enter, readMeet, updateMeet };
 }

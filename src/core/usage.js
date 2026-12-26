@@ -10,6 +10,7 @@ const GROUP = {
     'live-bg': 'background', 'live-morning': 'background', 'live-daily': 'background', 'live-clean': 'setup', 'live-draw': 'setup',
     vision: 'vision', 'vision-test': 'other', 'line-test': 'other', 'chat-vision-test': 'other',
 };
+export const PURPOSES = new Set(Object.keys(GROUP));
 /** 用途归在哪一类，给人看的叫法。 */
 export const purposeTitle = purpose => USAGE_GROUPS[GROUP[purpose] ?? 'chat'];
 const number = value => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0);

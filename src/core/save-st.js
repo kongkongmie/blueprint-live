@@ -1,6 +1,7 @@
 // 存档文件接到酒馆：走酒馆自带的用户文件接口；切后台、关页面、回前台时各做该做的事。
 import { createSaveFiles } from '../storage/save-files.js';
 import { utf8ToBase64 } from '../storage/basics.js';
+import { createAccountOwner } from './account-owner.js';
 
 const JOURNAL = 'bp-live-unsaved', WRITING = 'bp-live-writing';
 const PATH = '/user/files/';
@@ -13,8 +14,16 @@ export function createTavernSave({ win, ctx }) {
     };
     const post = (url, body) => request(url, { method: 'POST', body: JSON.stringify(body),
         headers: { 'Content-Type': 'application/json', ...(ctx().getRequestHeaders?.() ?? {}) } });
+    let account;
+    const resolveOwner = createAccountOwner({ lookup: () => request('/api/users/me', { credentials: 'same-origin', cache: 'no-store' }) });
+    const checkOwner = async options => { account = await resolveOwner(options); };
+    const journalKey = key => account === null ? key + ':single' : key + ':user:' + account;
     const io = {
+        checkOwner,
+        lock: win.navigator?.locks && (task => win.navigator.locks.request('bp-live-save', task)),
+        noArchiveReclaim: !win.navigator?.locks,
         async get(name) {
+            if (name !== 'bp-live-save.json') await checkOwner();
             const res = await request(PATH + name, { credentials: 'same-origin', cache: 'no-store' });
             if (res.ok) return res.text();
             if (res.status !== 404) throw new Error(`读取存档失败：${res.status}`);
@@ -24,27 +33,30 @@ export function createTavernSave({ win, ctx }) {
             return null;
         },
         async put(name, text) {
+            await checkOwner();
             const res = await post('/api/files/upload', { name, data: utf8ToBase64(text) });
             if (!res.ok) throw new Error(`写入存档失败：${res.status}`);
         },
         async remove(name) {
+            await checkOwner();
             const res = await post('/api/files/delete', { path: PATH + name });
             if (!res.ok && res.status !== 404) throw new Error(`清理旧存档失败：${res.status}`);
         },
     };
     const box = () => { try { return win.localStorage ?? null; } catch { return null; } };
     const journal = {
-        read() { try { return JSON.parse(box()?.getItem(JOURNAL) ?? 'null'); } catch { return null; } },
-        write(value) { try { box()?.setItem(JOURNAL, JSON.stringify(value)); } catch { /* 放不下就算了，网络那份还在写 */ } },
+        read() { try { return JSON.parse(box()?.getItem(journalKey(JOURNAL)) ?? 'null'); } catch { return null; } },
+        write(value) { try { box()?.setItem(journalKey(JOURNAL), JSON.stringify(value)); } catch { /* 放不下就算了，网络那份还在写 */ } },
         /** 正在写、还没写进索引的分块名。不带参数是读。 */
         writing(names) {
             try {
-                if (!names) return JSON.parse(box()?.getItem(WRITING) ?? '[]');
-                if (names.length) box()?.setItem(WRITING, JSON.stringify(names)); else box()?.removeItem(WRITING);
+                const key = journalKey(WRITING);
+                if (!names) return JSON.parse(box()?.getItem(key) ?? '[]');
+                if (names.length) box()?.setItem(key, JSON.stringify(names)); else box()?.removeItem(key);
             } catch { /* 浏览器不给用 */ }
             return [];
         },
-        clear() { try { box()?.removeItem(JOURNAL); } catch { /* 浏览器不给用 */ } },
+        clear() { try { box()?.removeItem(journalKey(JOURNAL)); } catch { /* 浏览器不给用 */ } },
     };
     const listeners = new Set();
     let files = null, offs = [];
@@ -52,7 +64,7 @@ export function createTavernSave({ win, ctx }) {
     const watch = () => {
         const doc = win.document;
         const quiet = task => { void task.catch(() => {}); }; // 失败已经由 onNotice 报过
-        const leave = () => { files.keepUnsaved(); quiet(files.flush()); };
+        const leave = () => { files.keepUnsaved(); if (!files.quiet()) quiet(files.flush()); };
         const seen = () => { if (doc.visibilityState === 'hidden') leave(); else quiet(files.refresh()); };
         const focus = () => quiet(files.refresh());
         for (const [target, name, fn] of [[doc, 'visibilitychange', seen], [win, 'pagehide', leave], [win, 'focus', focus]]) {
@@ -77,6 +89,8 @@ export function createTavernSave({ win, ctx }) {
         flush: () => files?.flush() ?? Promise.resolve(),
         status: () => files.status(),
         restore: id => files.restore(id),
+        suspend: () => files?.suspend() ?? Promise.resolve(),
+        resume: () => files?.resume(),
         wipe: () => files.wipe(),
         onNotice(fn) { listeners.add(fn); return () => listeners.delete(fn); },
         async close() {

@@ -33,6 +33,7 @@ export function createStoryTurn({ ctx, win }) {
         }
         return cleaned.get(key);
     }
+    let active = null;
     return {
         cleanStory,
         /**
@@ -42,36 +43,69 @@ export function createStoryTurn({ ctx, win }) {
          * 失败（被中止 / 没写出新楼 / 超时 / 报错）：reject，并自动撤回引导用户楼——只删本次写入的那一条
          * （MESSAGE_SENT 的楼层 id + 内容双重核对，后面已有 AI 楼则不删），错误上带 guideRetracted: true | false。
          */
-        async requestStoryTurn({ timeoutMs = 180_000, guide = '' } = {}) {
+        async requestStoryTurn({ timeoutMs = 180_000, guide = '', validate = () => {} } = {}) {
             const c = ctx();
             const line = String(guide).replace(/\s+/g, ' ').trim();
             const box = win.document?.querySelector('#send_textarea');
             const send = win.document?.querySelector('#send_but');
-            const before = (c.chat ?? []).length;
+            validate();
+            const rows = c.chat;
+            const chatId = c.getCurrentChatId?.();
+            const group = c.groupId;
+            const card = c.characterId;
+            const sameSession = () => {
+                const current = ctx();
+                return current.chat === rows && current.getCurrentChatId?.() === chatId
+                    && current.groupId === group && current.characterId === card;
+            };
+            if (active?.sameSession()) throw new Error('正文正在生成');
+            const before = (rows ?? []).length;
+            const draft = box?.value;
+            let changed = false;
+            const onInput = event => { if (event.isTrusted !== false) changed = true; };
             const need = line && box && send ? 2 : 1;
             const { eventSource } = c;
             const types = c.eventTypes;
             let settle, sentIdx = null;
             const finished = new Promise((resolve, reject) => { settle = { resolve, reject }; });
-            const onEnd = () => ((ctx().chat ?? []).length >= before + need ? settle.resolve({ floor: ctx().chat.length - 1 }) : settle.reject(new Error('正文没有写出新的楼层')));
+            let switched = false;
+            const ownsTurn = () => active === ticket && !switched && sameSession();
+            const ticket = { sameSession };
+            active = ticket;
+            const onEnd = () => !ownsTurn() ? settle.reject(new Error("聊天已切换")) : ((ctx().chat ?? []).length >= before + need ? settle.resolve({ floor: ctx().chat.length - 1 }) : settle.reject(new Error('正文没有写出新的楼层')));
             const onStop = () => settle.reject(new Error('正文生成被中止'));
-            const onSent = id => { if (sentIdx == null && Number.isInteger(id) && id >= before) sentIdx = id; };
+            const onSent = id => { if (ownsTurn() && sentIdx == null && Number.isInteger(id) && id >= before) sentIdx = id; };
             eventSource.on(types.GENERATION_ENDED, onEnd);
             eventSource.on(types.GENERATION_STOPPED, onStop);
             if (types.MESSAGE_SENT) eventSource.on(types.MESSAGE_SENT, onSent);
-            const timer = setTimeout(() => { try { ctx().stopGeneration?.(); } catch { /* 停不了就算了 */ } settle.reject(new Error('正文生成超时')); }, timeoutMs);
+            const onSwitch = () => {
+                switched = true;
+                settle.reject(new Error('聊天已切换'));
+            };
+            if (types.CHAT_CHANGED) eventSource.on(types.CHAT_CHANGED, onSwitch);
+            const timer = setTimeout(() => { try { if (ownsTurn()) ctx().stopGeneration?.(); } catch { /* 停不了就算了 */ } settle.reject(new Error('正文生成超时')); }, timeoutMs);
             try {
                 if (need === 2) {
                     box.value = line;
                     box.dispatchEvent(new win.Event('input', { bubbles: true }));
+                    box.addEventListener?.('input', onInput);
+                    validate();
+                    if (!ownsTurn() || rows?.length !== before || box.value !== line) throw new Error('发送前正文或输入框已变化');
                     send.click();
                 } else Promise.resolve(c.executeSlashCommandsWithOptions('/trigger await=true')).catch(error => settle.reject(error));
                 return await finished;
             } catch (error) {
-                if (need === 2) error.guideRetracted = await retractGuide({ before, line, sentIdx });
+                if (need === 2 && ownsTurn()) error.guideRetracted = await retractGuide({ before, line, sentIdx });
                 throw error;
             } finally {
                 clearTimeout(timer);
+                if (types.CHAT_CHANGED) eventSource.removeListener(types.CHAT_CHANGED, onSwitch);
+                box?.removeEventListener?.('input', onInput);
+                if (need === 2 && ownsTurn() && !changed && (box.value === '' || box.value === line)) {
+                    box.value = draft;
+                    box.dispatchEvent(new win.Event('input', { bubbles: true }));
+                }
+                if (active === ticket) active = null;
                 eventSource.removeListener(types.GENERATION_ENDED, onEnd);
                 eventSource.removeListener(types.GENERATION_STOPPED, onStop);
                 if (types.MESSAGE_SENT) eventSource.removeListener(types.MESSAGE_SENT, onSent);

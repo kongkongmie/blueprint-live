@@ -10,7 +10,8 @@ const full = n => Number(n).toLocaleString('en-US');
 
 function savePage(data) {
     const s = data.save.status();
-    const state = s.error ? `<p class="lv-warning">刚才没写进去，会自动重试：${esc(s.error)}</p>`
+    const state = s.frozen ? `<p class="lv-warning">${esc(s.error)}</p>`
+        : s.error ? `<p class="lv-warning">刚才没写进去，会自动重试：${esc(s.error)}</p>`
         : `<p class="lv-note">存在酒馆的用户文件里，约 ${sizeText(s.size)}。${s.at ? `上次保存：${when(s.at)}` : '还没有保存过'}</p>`;
     const past = s.past.map(item => `<div class="lv-packrow"><div><b>${when(item.at)}</b><small>${item.clash ? '两台设备同时改过，这是让掉的那份' : `当时是 ${esc(item.app || '旧')} 版`}</small></div>${btn('save-restore:' + item.id, '换回这份', 'lv-paperbtn')}</div>`).join('');
     return state

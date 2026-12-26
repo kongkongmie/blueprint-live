@@ -2,6 +2,7 @@
 // 必须 stream:false / includePreset:false / includeInstruct:false；签名 sendRequest(profileId, prompt, maxTokens, custom)。
 // 记账在 Live 自己的设置里，不冒充蓝图预算。
 import { LiveError } from '../../core/errors.js';
+import { settleSentError } from '../outcome.js';
 import { readReplyMetadata } from './reply-metadata.js';
 import { hashText } from '../../memory/context-reader.js';
 import { replyLimit } from '../reply-limits.js';
@@ -92,7 +93,13 @@ export function createConnectionAdapter({ getService, getProfileId, getSource, g
             const effort = lowReasoning && (sourceNow(profileId) === 'custom' ? { custom_include_body: 'reasoning_effort: low' } : { reasoning_effort: 'low' });
             const profile = svc.getProfile?.(profileId);
             const limit = maxTokens ?? replyLimit(sourceNow(profileId), profile?.model);
-            const res = await svc.sendRequest(profileId, messages, limit, { stream: false, signal, includePreset: false, includeInstruct: false, ...(probe ? { extractData: false } : {}) }, ...(effort ? [effort] : []));
+            let res;
+            try {
+                res = await svc.sendRequest(profileId, messages, limit, { stream: false, signal, includePreset: false, includeInstruct: false, ...(probe ? { extractData: false } : {}) }, ...(effort ? [effort] : []));
+            } catch (error) {
+                if (signal?.aborted) throw error;
+                throw settleSentError(error, { route: 'connection' });
+            }
             return { text: String(res?.choices?.[0]?.message?.content ?? res?.content ?? ''), ...readReplyMetadata(res),
                 usage: { input: res?.usage?.prompt_tokens, output: res?.usage?.completion_tokens },
                 ms: Date.now() - t0, source: 'connection', raw: res, replyLimit: limit };
@@ -106,7 +113,12 @@ export function createMainApiAdapter({ generateMain } = {}) {
         id: 'main',
         isReady: () => typeof generateMain === 'function',
         async call({ messages, maxTokens, signal } = {}) {
-            const res = await generateMain({ messages, maxTokens, signal });
+            let res;
+            try { res = await generateMain({ messages, maxTokens, signal }); }
+            catch (error) {
+                if (signal?.aborted) throw error;
+                throw settleSentError(error, { route: 'main' });
+            }
             return { text: String(typeof res === 'string' ? res : res?.text ?? ''), ...readReplyMetadata(res), source: 'main', raw: res };
         },
     };

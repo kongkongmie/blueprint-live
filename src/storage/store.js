@@ -52,7 +52,7 @@ export function createStore({ host, onEvent = () => {}, logger = console } = {})
                 const error = cause instanceof LiveError ? cause : new LiveError('storage', `保存失败：${cause?.message ?? cause}`, { cause });
                 t.pending = { draft, error, baseRev: t.rev };
                 onEvent('storage:error', { key, error });
-                logger.warn?.(`[蓝图Live] ${key} 保存失败，已保留旧快照`, cause);
+                logger.warn?.('[蓝图Live] 保存失败，已保留旧快照', cause);
                 for (const task of ok) task.reject(error);
                 return;
             }

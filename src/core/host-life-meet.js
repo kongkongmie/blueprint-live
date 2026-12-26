@@ -1,3 +1,4 @@
+import { createAccountOwner } from './account-owner.js';
 import { newId } from './uuid.js';
 import { lifeMeetError, sameChat } from './life-meet.js';
 import { hashText } from '../memory/context-reader.js';
@@ -8,6 +9,10 @@ const NO_POSITION = 9; // 酒馆「人设不发送」
 export function createLifeMeetHost({ getContext, win, getKey }) {
     const script = () => import('/script.js');
     const context = getContext;
+    const owner = createAccountOwner({ allowSwitch: true, lookup: () => win.fetch('/api/users/me', {
+        credentials: 'same-origin', cache: 'no-store', headers: context().getRequestHeaders(),
+    }) });
+    const scope = async options => JSON.stringify(await owner(options));
     async function request(endpoint, body) {
         const response = await win.fetch('/api/chats/' + endpoint, {
             method: 'POST', headers: context().getRequestHeaders(), body: JSON.stringify(body),
@@ -67,7 +72,7 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
     }
 
     return {
-        saveCard, syncCard,
+        saveCard, syncCard, scope,
         waitForNativeSave,
         delaySave: ms => new Promise(resolve => win.setTimeout(resolve, ms)),
         async readSaved(key, check) {
@@ -136,7 +141,10 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
             const { name1, powerUserSettings: power, eventSource, eventTypes } = context();
             const before = { name: name1, persona: power.persona_description ?? '', position: power.persona_description_position };
             if ((!name || name === before.name) && persona === before.persona) return () => {};
-            win.localStorage.setItem(WORN, JSON.stringify(before));
+            const account = await scope({ fresh: true });
+            const key = WORN + ':v2:' + JSON.stringify([account, getKey()]);
+            const record = JSON.stringify({ id: newId(), before });
+            win.localStorage.setItem(key, record);
             putOn(s, { name: name || before.name, persona, position: before.position === NO_POSITION ? 0 : before.position });
             let worn = true;
             const takeOff = () => {
@@ -144,16 +152,24 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
                 worn = false;
                 eventSource.removeListener(eventTypes.CHAT_COMPLETION_SETTINGS_READY, takeOff);
                 putOn(s, before);
-                win.localStorage.removeItem(WORN);
+                void scope({ fresh: true }).then(value => {
+                    if (value === account && win.localStorage.getItem(key) === record) win.localStorage.removeItem(key);
+                }).catch(() => {});
             };
             eventSource.on(eventTypes.CHAT_COMPLETION_SETTINGS_READY, takeOff);
             return takeOff;
         },
         async takeOffLeftover() {
-            const saved = win.localStorage?.getItem(WORN);
+            const account = await scope({ fresh: true }).catch(() => undefined);
+            if (account === undefined) return;
+            const key = WORN + ':v2:' + JSON.stringify([account, getKey()]);
+            const saved = win.localStorage?.getItem(key);
             if (!saved) return;
-            win.localStorage.removeItem(WORN);
-            putOn(await script(), JSON.parse(saved));
+            const s = await script();
+            if (await scope({ fresh: true }).catch(() => undefined) !== account || win.localStorage.getItem(key) !== saved ||
+                key !== WORN + ':v2:' + JSON.stringify([account, getKey()])) return;
+            putOn(s, JSON.parse(saved).before);
+            win.localStorage.removeItem(key);
         },
         async send(text, name) {
             const s = await script();

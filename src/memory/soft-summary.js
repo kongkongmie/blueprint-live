@@ -4,7 +4,7 @@ import { isBlankNote, tokenize } from './output-protocol.js';
 import { categories, memoryWork, notesOn, putNote, setRelation, noteFrom } from './notebook.js';
 import { selectVisibleContext } from '../core/visibility.js';
 import { feedAudience, feedMemories, visiblePosts } from '../social/feed-store.js';
-import { reserveBudget } from '../realtime/budget.js';
+import { refundBudget, reserveBudget } from '../realtime/budget.js';
 import { resolveZoneParts } from '../realtime/clocks.js';
 import { makeId } from '../storage/basics.js';
 import { createChronicle } from './agreements.js';
@@ -62,18 +62,18 @@ export function parseSoftSummaryReply(raw) {
 
 const inflight = new Set(); // 同一线程同时只跑一次小结（自动 tick 与手动「整理」撞车会重复总结同一段）
 
-export async function summarizeThread({ threadId, store, getState, subApi, kernel, clock, getSettings, bus, dateStr = '', offsetMinutes, force = false, consumeBudget = true } = {}) {
+export async function summarizeThread({ threadId, store, getState, subApi, kernel, clock, getSettings, bus, dateStr = '', offsetMinutes, force = false, consumeBudget = true, current = () => true } = {}) {
     if (!kernel.isEnabled()) return { summarized: false, reason: 'disabled' };
     if (!subApi.status({ manual: false }).backgroundAllowed) return { summarized: false, reason: 'no_subapi' };
     const lockKey = `${threadId}`;
     if (inflight.has(lockKey)) return { summarized: false, reason: 'busy' };
     inflight.add(lockKey);
     try {
-        return await summarizeLocked({ threadId, store, getState, subApi, kernel, clock, getSettings, bus, dateStr, offsetMinutes, force, consumeBudget });
+        return await summarizeLocked({ threadId, store, getState, subApi, kernel, clock, getSettings, bus, dateStr, offsetMinutes, force, consumeBudget, current });
     } finally { inflight.delete(lockKey); }
 }
 
-async function summarizeLocked({ threadId, store, getState, subApi, kernel, clock, getSettings, bus, dateStr, offsetMinutes, force, consumeBudget }) {
+async function summarizeLocked({ threadId, store, getState, subApi, kernel, clock, getSettings, bus, dateStr, offsetMinutes, force, consumeBudget, current }) {
     const settings = getSettings();
     const now = clock.now();
     const today = dateStr || resolveZoneParts(now, { offsetMinutes }).dateStr;
@@ -96,7 +96,8 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
     }
 
     // 预算落盘期间可能发生撤回，按当前仍在热区的消息构建本次小结。
-    if (switched()) return { summarized: false, reason: 'switched' };
+    const refund = () => (consumeBudget ? refundBudget({ store, dateStr: today }) : null);
+    if (switched() || !current()) { await refund(); return { summarized: false, reason: 'switched' }; }
     const latest = selectVisibleContext(getState(), { kind: 'dm', contactId: threadId });
     const delta = getUnsummarizedMessages(latest.threads[threadId]);
     if (!delta.length) return { summarized: false, reason: 'not_due' };
@@ -110,8 +111,14 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
         && settings.prompts?.layouts?.dm?.some(b => b.id === 'relation_now' && b.enabled);
     const { messages } = buildSummaryRequest(settings, { charName: name, userName: view.user?.displayName, dateText: today, messagesText, group: t0.kind === 'group', relation, current: t0.relationNow?.text, remember });
 
-    const res = await memoryWork(bus, 'summary', () => subApi.request({ messages,
-        purpose: 'live-bg', priority: 'background', manual: false }));
+    let res;
+    try {
+        res = await memoryWork(bus, 'summary', () => subApi.request({ messages,
+            purpose: 'live-bg', priority: 'background', manual: false }));
+    } catch (error) {
+        if (error?.notSent) await refund();
+        throw error;
+    }
     if (!kernel.isEnabled()) return { summarized: false, reason: 'disabled' };
     if (switched()) return { summarized: false, reason: 'switched' };
     const parsed = parseSoftSummaryReply(res.text);

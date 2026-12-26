@@ -32,7 +32,7 @@ export function buildWeatherView(data, { contactId = null, weatherResult = null,
     const s = data.getSettings();
     const world = data.getWorldState();
     const phone = data.getPhoneState?.() ?? {};
-    const curChatId = data.getCurrentHomeChat?.()?.chatId ?? null;
+    const curChatId = data.getCurrentHomeChat?.() ?? null;
     const contacts = data.getContacts().filter(c => c.kind !== 'group');
     const contact = contacts.find(c => c.id === contactId) ?? contacts.find(c => !!String(c.city ?? '').trim()) ?? contacts[0] ?? null;
     const cw = contact ? resolveContactWorld(contact, world, curChatId, phone) : { worldMode: world.worldMode };

@@ -4,7 +4,7 @@ import { resolveContactWorld } from '../core/contact-world.js';
 export function buildScheduleView(data, contactId = null) {
     const world = data.getWorldState();
     const phone = data.getPhoneState?.() ?? {};
-    const curChatId = data.getCurrentHomeChat?.()?.chatId ?? null;
+    const curChatId = data.getCurrentHomeChat?.() ?? null;
     const clockState = data.getClockState?.() ?? null;
     const contacts = data.getContacts().filter(c => c.kind !== 'group');
     const worldOf = c => (c

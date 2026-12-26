@@ -8,7 +8,7 @@ import { memoryWork, setRelation } from '../../memory/notebook.js';
 import { buildCleanPlanFromSelection, defaultBookNames, loreKey } from '../../memory/clean-selection.js';
 import { readReplyMetadata } from '../../transport/adapters/reply-metadata.js';
 import { LiveError, makeAbortReason, normalizeError } from '../errors.js';
-import { isContactHomeChat } from '../state-view.js';
+import { isContactHomeChat, sameStoryChat } from '../state-view.js';
 import { emptyDeck } from './deck-cards.js';
 
 const CLEAN_TIMEOUT_MS = 120_000;
@@ -73,10 +73,11 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
         const contact = getComposedState().contacts[contactId];
         if (!contact) throw new LiveError('not_found', `没有这个联系人：${contactId}`);
         const chatId = currentChatId();
+        const home = host.getHomeChatRef?.();
         const checkTarget = () => {
             requireOn();
             if (signal?.aborted) throw normalizeError(signal.reason ?? makeAbortReason('AbortError', '已取消'), { signal });
-            if (currentChatId() !== chatId || (expectedChatId != null && String(chatId ?? '') !== String(expectedChatId))) {
+            if ((home && !sameStoryChat(home, host.getHomeChatRef?.())) || currentChatId() !== chatId || (expectedChatId != null && String(chatId ?? '') !== String(expectedChatId))) {
                 throw new LiveError('rejected', '当前正文已切换，请重新打开选材');
             }
         };
@@ -193,7 +194,7 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
                 ...parseCleanPlaces(explicitPlace, ''), places: parsed.placeData?.places,
             });
             const thread = state.threads[contactId];
-            if (userMemory && thread && c.homeChat?.chatId === contact.homeChat?.chatId && !prompt.skipLlm) {
+            if (userMemory && thread && sameStoryChat(c.homeChat, contact.homeChat) && !prompt.skipLlm) {
                 if (!thread.relationNow) setRelation(thread, parsed.relationNow, now);
                 if (!thread.knowsUser && parsed.knowsUser) thread.knowsUser = { text: parsed.knowsUser };
             }
@@ -237,7 +238,7 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
             const candidate = !contactId && !contact
                 ? ctx.api?.getPendingFriends?.().find(friend => friend.name === raw.charName)
                 : null;
-            if ((contactId && !contact) || (contact && (!isContactHomeChat(contact, chatId) || contact.name !== raw.charName))) return none;
+            if ((contactId && !contact) || (contact && (!isContactHomeChat(contact, host.getHomeChatRef?.()) || contact.name !== raw.charName))) return none;
             const cards = contact?.profileDeck?.cards ?? [];
             const cleanFailed = contact?.profileDeck?.cleanFailed === true;
             const missing = contact?.profileDeck?.cleanRetry?.missing ?? [];

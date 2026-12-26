@@ -8,6 +8,8 @@ const MAX_PEOPLE = 40;
 const personaOf = c => String(c.personaCard ?? '').trim() || (c.profileDeck?.cards ?? []).some(card => card.kind === 'persona' && String(card.content ?? '').trim());
 
 /** 把世界书原文放进人设卡；来源写在卡上。 */
+import { sameStoryChat, storyChatKey } from './story-chat-key.js';
+
 export function putLorePersona(contact, { text, sources = [] }, now) {
     const deck = normalizeProfileDeck(contact.profileDeck);
     const card = normalizeCard({ id: 'card-persona', kind: 'persona', title: '人设 · 来自世界书', content: text, copyMode: 'verbatim', sources, updatedAt: now }, now);
@@ -22,26 +24,27 @@ export function createLorePeople(ctx) {
 
     const inStory = () => ctx.isStoryChat() && host.getChatId?.() != null;
     async function readPeople() {
-        const chatId = host.getChatId?.();
+        const home = host.getHomeChatRef?.();
         const raw = host.getCardRawSources?.();
         if (!raw || typeof host.readWorldBook !== 'function') return [];
         const names = [...new Set((raw.boundBooks ?? []).map(b => b.name))];
-        const key = JSON.stringify([chatId, names]);
+        const key = JSON.stringify([storyChatKey(home), names]);
         if (cache?.key === key) return cache.people;
         const books = await Promise.all(names.map(name => host.readWorldBook(name).catch(() => ({ entries: [] }))));
         const people = lorePeople(books.flatMap((book, i) => (book?.entries ?? []).map(e => ({ ...e, book: e.book ?? names[i] }))));
-        if (host.getChatId?.() === chatId) cache = { key, people };
+        if (!sameStoryChat(home, host.getHomeChatRef?.())) return [];
+        cache = { key, people };
         return people;
     }
 
     async function fillOnce() {
         if (!kernel.isEnabled() || !inStory()) return;
-        const chatId = host.getChatId();
-        const due = c => c.kind !== 'group' && c.personaSource !== 'phone' && isContactHomeChat(c, chatId)
+        const home = host.getHomeChatRef?.();
+        const due = c => c.kind !== 'group' && c.personaSource !== 'phone' && isContactHomeChat(c, home)
             && (c.loreAuto === true || (c.loreAuto === undefined && !personaOf(c)));
         if (!Object.values(store.getPhoneState().contacts).some(due)) return;
         const people = await readPeople();
-        if (!people.length || !kernel.isEnabled() || host.getChatId?.() !== chatId || !inStory()) return;
+        if (!people.length || !kernel.isEnabled() || !sameStoryChat(home, host.getHomeChatRef?.()) || !inStory()) return;
         const extra = savedPeople();
         const found = Object.values(store.getPhoneState().contacts).filter(due).flatMap(c => {
             const profile = loreProfile(people, [c.name, c.remark, ...(c.aliases ?? [])]);
@@ -51,6 +54,7 @@ export function createLorePeople(ctx) {
         });
         if (!found.length) return;
         await store.mutatePhone(phone => {
+            if (!sameStoryChat(home, host.getHomeChatRef?.())) return;
             for (const [id, profile] of found) if (phone.contacts[id] && due(phone.contacts[id])) putLorePersona(phone.contacts[id], profile, clock.now());
         });
         for (const [id] of found) { bus.emit('profile-deck:changed', { contactId: id }); bus.emit('contact:changed', { contactId: id, source: 'lore' }); }
@@ -70,7 +74,7 @@ export function createLorePeople(ctx) {
     /** 整理设定后存下主要人物：世界书里写了姓名的用原文，其余用模型归纳的一句。 */
     async function remember(parsed, { except = [] } = {}) {
         if (!inStory()) return 0;
-        const chatId = host.getChatId();
+        const home = host.getHomeChatRef?.();
         const lore = (await readPeople()).filter(looksLikePerson);
         const skip = new Set([...except, host.getUserName?.(), '我', '用户'].filter(Boolean));
         const next = new Map();
@@ -82,13 +86,14 @@ export function createLorePeople(ctx) {
             if (key !== p.name) { next.set(p.name, next.get(key)); next.delete(key); }
         }
         const people = [...next.values()].filter(p => !skip.has(p.name) && !p.aliases.some(a => skip.has(a))).slice(0, MAX_PEOPLE);
-        if (!people.length || host.getChatId?.() !== chatId) return 0;
+        if (!people.length || !sameStoryChat(home, host.getHomeChatRef?.())) return 0;
         await store.mutateChat(s => {
+            if (!sameStoryChat(home, host.getHomeChatRef?.())) return;
             const old = s.appData?.storyPeople ?? [];
             const merged = new Map(old.map(p => [p.name, p]));
             for (const p of people) merged.set(p.name, { ...p, ...(merged.get(p.name)?.dismissed && { dismissed: true }) });
             s.appData = { ...s.appData, storyPeople: [...merged.values()].slice(0, MAX_PEOPLE * 2) };
-        }, chatId);
+        }, home.chatId);
         bus.emit('contact:changed', { source: 'lore' });
         return people.length;
     }

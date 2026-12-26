@@ -36,30 +36,47 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
                 if (row.swipes) row.swipes = row.swipes.map(trimmed);
                 check();
                 const result = await segment(index);
-                await saveTurn(p);
-                state.segments = [...state.segments.filter(s => s.floor !== index), result];
-                const saved = await collect(true);
-                await store.mutateSettings(settings => {
-                    const record = settings.lives[state.session.lifeId]?.meets?.[state.session.sessionId];
-                    if (!record) return;
-                    record.segments = saved;
-                    if (!state.session.chatKey) Object.assign(record, { rows: clone(rows()), committedTurn: p.id });
-                });
-                delete state.session.pending;
-                persist();
-                emit('committed', { turnId: p.id, segment: result });
-                return result;
+                const preparedRows = rows();
+                const preparedTail = JSON.stringify(preparedRows.slice(p.index));
+                const commit = async () => {
+                    check();
+                    if (rows() !== preparedRows || JSON.stringify(rows().slice(p.index)) !== preparedTail) {
+                        throw lifeMeetError('RECOVERY_REQUIRED', '正文尾楼已变化，请先核对酒馆里的正文');
+                    }
+                    await saveTurn(p);
+                    const saved = await collect(true);
+                    await controls.verifyOwner(true);
+                    await store.mutateSettings(settings => {
+                        const record = settings.lives[state.session.lifeId]?.meets?.[state.session.sessionId];
+                        if (!record) return;
+                        record.segments = saved;
+                        if (!state.session.chatKey) Object.assign(record, { rows: clone(rows()), committedTurn: p.id });
+                    });
+                    check();
+                    state.segments = [...state.segments.filter(s => s.floor !== index), result];
+                    delete state.session.pending;
+                    persist();
+                    state.retryCommit = null;
+                    emit('committed', { turnId: p.id, segment: result });
+                    return result;
+                };
+                state.retryCommit = commit;
+                return await commit();
             } catch (error) {
                 const code = active.stopped ? 'STOPPED' : error.code ?? 'UPSTREAM_ERROR';
                 let failure = lifeMeetError(code, error.message);
-                try { await rollback(p); }
+                const interrupted = ['SAVE_OWNER', 'OWNER_UNKNOWN', 'WRITER_BUSY'].includes(code);
+                try {
+                    if (interrupted) failure.recoveryRequired = true;
+                    else { state.retryCommit = null; await rollback(p); }
+                }
                 catch (rollbackError) {
                     failure = rollbackError;
                     failure.recoveryRequired = true;
                 }
                 failure.text = p.text;
-                emit(failure.code === 'STOPPED' ? 'stopped' : 'failed', {
-                    turnId: p.id, code: failure.code, text: p.text, recoveryRequired: !!failure.recoveryRequired,
+                (interrupted ? controls.notify : emit)(failure.code === 'STOPPED' ? 'stopped' : 'failed', {
+                    turnId: p.id, code: failure.code, message: failure.message, text: p.text, recoveryRequired: !!failure.recoveryRequired,
                 });
                 throw failure;
             } finally {
@@ -72,6 +89,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
     }
 
     async function send({ sessionId, text }) {
+        await controls.verifyOwner();
         check(sessionId);
         if (!state.session.chatKey && canNovel()) {
             state.localNovel.requireRoute();
@@ -135,6 +153,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
     }
 
     async function change({ sessionId, action, produce }) {
+        await controls.verifyOwner();
         check(sessionId);
         const index = rows().length - 1;
         const row = rows()[index];
@@ -203,6 +222,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
     }
 
     async function appendPair({ sessionId, text, user: mine, produce }) {
+        await controls.verifyOwner();
         check(sessionId);
         if (!trimmed(text)) throw lifeMeetError('EMPTY_TEXT', '请输入可发送的正文');
         const p = { id: uuid(), index: rows().length, text: String(text) };

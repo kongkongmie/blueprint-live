@@ -35,6 +35,8 @@ const SUBAPI_KIND = {
     IMAGE_UNSUPPORTED: 'rejected', ABORTED: 'cancelled', UNKNOWN_OUTCOME: 'unknown_outcome', EMPTY_OUTPUT: 'empty',
 };
 
+export const SUBAPI_CODES = Object.keys(SUBAPI_KIND);
+
 /** 蓝图 SubApiError { code, outcome, transport, detail }：按契约映射，永远不可自动重发（unknown 可能已扣费）。 */
 export function normalizeSubApiError(error, { route = 'blueprint' } = {}) {
     let kind = SUBAPI_KIND[error?.code];
@@ -44,6 +46,7 @@ export function normalizeSubApiError(error, { route = 'blueprint' } = {}) {
     const message = kind === 'unknown_outcome' ? '请求可能已发出（结果未知，未自动重发）' : (error?.message || error?.detail || String(error?.code ?? '未知错误'));
     const result = new LiveError(kind, message, { cause: error, retryable: false, route, detail: [error?.code, error?.outcome, error?.transport, error?.detail].filter(Boolean).join(' / ') });
     if (Object.hasOwn(SUBAPI_KIND, error?.code)) result.code = error.code;
+    if (error?.outcome === 'not_sent') result.notSent = true;
     if (kind === 'unknown_outcome') {
         const timeout = /超时|timed? ?out|timeout/i.test(error?.detail ?? '');
         result.hint = (timeout ? '模型太久没回。' : '') + '可以去主脑的「副 API 中心」看这次请求的日志，确认是不是已经回了。';

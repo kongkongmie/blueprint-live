@@ -26,7 +26,7 @@ export function createBridge({ kernel, host, store, getState, getSettings, isSto
         if (chatId == null || !isStoryChat()) return '';
         try {
             const raw = getState ? getState(chatId) : store.getChatState(chatId);
-            const recent = buildLiveRecent(effectiveState(raw, host.getChat?.() ?? [], { keepMeeting, currentChatId: chatId }), { currentChatId: chatId, settings: getSettings?.() });
+            const recent = buildLiveRecent(effectiveState(raw, host.getChat?.() ?? [], { keepMeeting, currentChatId: chatId }), { currentChatId: chatId, currentHome: host.getHomeChatRef?.() ?? null, settings: getSettings?.() });
             return [recent, getNamePrompt({ type })].filter(Boolean).join('\n\n');
         } catch (e) { kernel.logger.warn?.('[蓝图Live] 近况生成失败，本轮不注入', e); return ''; }
     }

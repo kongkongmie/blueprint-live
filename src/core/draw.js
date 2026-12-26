@@ -177,6 +177,9 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
     }
 
     async function send(plan, route, signal, ms) {
+        if (route.key && keys.relay && await keys.deviceKey() !== route.key) {
+            throw new LiveError('auth', '设备上的生图密钥已变动，请确认酒馆账号后重试');
+        }
         const controller = new AbortController();
         const stop = () => controller.abort(signal.reason);
         signal.addEventListener('abort', stop, { once: true });

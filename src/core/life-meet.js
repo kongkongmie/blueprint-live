@@ -1,5 +1,5 @@
 import { newId } from './uuid.js';
-import { MARK, VIEW, sameChat } from './life-meet/meet-shared.js';
+import { JOURNAL, MARK, VIEW, sameChat } from './life-meet/meet-shared.js';
 import { createMeetSession } from './life-meet/session.js';
 import { createTurnView } from './life-meet/turn-view.js';
 import { createTurnJournal } from './life-meet/turn-journal.js';
@@ -16,7 +16,7 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
     const state = { session: undefined, job: undefined, opening: false, release: undefined, segments: [], localRows: [], localNovel: undefined, digest: undefined, ensureCard: undefined };
     const ctx = { me, host, st, win, kernel, store, bus, clock, scheduler, stopPhone, uuid, state };
     const controls = createMeetSession(ctx);
-    const { rows, current, read, clear, paused, frozen, route, enter, readMeet, updateMeet } = controls;
+    const { rows, current, clear, paused, frozen, route, enter, readMeet, updateMeet } = controls;
     const view = createTurnView(ctx, controls);
     const journal = createTurnJournal(ctx, controls);
     const generation = createTavernGeneration(ctx, controls, journal);
@@ -24,7 +24,7 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
     const { send, change, stop, appendPair } = createMeetTurns(ctx, controls, journal, view, generation);
     const { leave, recover, status } = createMeetCloseout(ctx, controls, view, journal);
     const { capsuleOf } = view;
-    let off = [];
+    let off = [], retry = null;
 
     return {
         /** localNovel：独立版自己写长文；digest：把这次见面压成总结；ensureCard：没有角色卡就建一张。 */
@@ -32,22 +32,37 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
         api: { route, enter, send, change, stop, leave, recover, status, readMeet, updateMeet },
         appendPair, capsuleOf, openingContext, rows, current: () => state.session,
         replyFloors: () => rows().flatMap((row, index) => row.extra?.[MARK]?.role === 'reply' ? [index] : []),
-        paused, frozen, hasSession: () => !!(state.session ?? read()), ownsChat: () => sameChat(current(), (state.session ?? read())?.chatKey),
+        paused, frozen, hasSession: () => state.ownerPending || !!controls.observed(), ownsChat: () => sameChat(current(), controls.observed()?.chatKey),
         module: {
             id: 'life-meet',
             activate() {
                 if (!st) return;
+                state.ownerPending = !!st.scope;
+                // 账号一时查不到就隔几秒再查，不然手机会一直当作在见面。
+                const observe = async () => {
+                    clearTimeout(retry);
+                    await controls.observe(true);
+                    clearTimeout(retry);
+                    if (state.ownerPending && off.length) { retry = setTimeout(observe, 3000); retry.unref?.(); }
+                };
+                void observe();
                 void st.takeOffLeftover?.();
-                const sync = event => {
-                    if (event.key !== VIEW || !event.newValue || state.session) return;
-                    const { event: name, payload } = JSON.parse(event.newValue);
+                const sync = async event => {
+                    if (event.key?.startsWith(JOURNAL + ':v2:') || event.key == null) void controls.observe();
+                    if (!event.key?.startsWith(VIEW + ':v2:') || !event.newValue || state.session) return;
+                    const scoped = await controls.readFresh(VIEW);
+                    if (!scoped || JSON.stringify(scoped) !== event.newValue) return;
+                    const { event: name, payload } = scoped;
                     bus.emit('lifeMeet:' + name, payload);
                 };
                 win.addEventListener('storage', sync);
-                off = [host.on(host.eventTypes.CHAT_CHANGED, clear), () => win.removeEventListener('storage', sync)];
+                win.addEventListener('focus', observe);
+                off = [host.on(host.eventTypes.CHAT_CHANGED, clear), () => win.removeEventListener('storage', sync),
+                    () => win.removeEventListener('focus', observe)];
             },
             async deactivate() {
                 clear();
+                clearTimeout(retry);
                 off.splice(0).forEach(unsubscribe => unsubscribe());
                 if (state.job?.phase === 'generating') {
                     state.job.stopped = true;
@@ -55,7 +70,7 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
                     else if (sameChat(current(), state.session.chatKey)) await st.stop();
                 }
                 await state.job?.done.catch(() => {});
-                if (state.session) { state.session = null; state.release?.(); state.release = null; }
+                if (state.session) { state.session = null; state.retryCommit = null; state.release?.(); state.release = null; }
             },
             cleanupWhenDisabled: clear,
         },

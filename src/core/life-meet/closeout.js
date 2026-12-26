@@ -4,13 +4,15 @@ import { VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
 
 const DIGEST_WAIT = 90_000; // 散场时等总结最多这么久
 
-export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }, controls, { collect }, { syncSavedRows, rollback }) {
+export function createMeetCloseout({ st, kernel, store, bus, clock, state }, controls, { collect }, { syncSavedRows, rollback }) {
     const { rows, check, clear, bound, persist, restore, finish, requireHost, lock, read, pause, emit, current } = controls;
 
     async function leave({ sessionId }) {
+        await controls.verifyOwner();
         check(sessionId);
         state.opening = true;
         try {
+            await controls.verifyOwner(true);
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             clear();
             const segments = await collect(true);
@@ -26,6 +28,7 @@ export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }
             const text = summary || excerpt;
             const capsule = text ? { text, ...(!summary && { excerpt: true }), firstFloor: segments[0].userIndex, lastFloor: segments.at(-1).floor,
                 candidates: segments.map(({ floor, swipeId }) => ({ floor, swipeId })) } : null;
+            await controls.verifyOwner(true);
             await store.mutateSettings(settings => {
                 const life = settings.lives[state.session.lifeId];
                 life.meets ??= {};
@@ -35,6 +38,7 @@ export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }
             if (capsule) {
                 const { lifeId, contactId } = state.session;
                 const at = clock.now();
+                await controls.verifyOwner(true);
                 await store.scoped(lifeId).mutatePhone(phone => {
                     const thread = phone.threads[contactId];
                     if (thread.hotMessages.some(m => m.id === sessionId)) return;
@@ -49,6 +53,7 @@ export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }
             persist();
             await resumePhone();
             await restore();
+            await controls.verifyOwner();
             finish();
             return { restored: true, capsule };
         } finally { state.opening = false; }
@@ -56,6 +61,7 @@ export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }
 
     async function resumePhone() {
         const at = clock.now();
+        await controls.verifyOwner(true);
         await store.scoped(state.session.lifeId).mutatePhone(phone => {
             for (const planned of phone.plannedMessages ?? []) {
                 if (planned.scheduledAt <= at && ['pending', 'needs_rewrite'].includes(planned.status)) planned.status = 'voided';
@@ -75,18 +81,37 @@ export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }
         try {
             if (!state.session) {
                 await lock();
-                state.session = read();
+                try {
+                    await controls.verifyOwner();
+                    state.session = read();
+                } catch (error) {
+                    state.release(); state.release = null;
+                    throw error;
+                }
                 if (!state.session) { state.release(); state.release = null; return null; }
             }
+            await controls.verifyOwner(true);
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             if (action === 'return' || state.session.leaving) {
                 const text = state.session.pending?.text ?? state.session.restoredText;
                 await restore();
                 await resumePhone();
+                await controls.verifyOwner(true);
                 finish();
                 return { restored: true, text };
             }
             if (action !== 'rollback') throw lifeMeetError('INVALID_ACTION', '未知恢复操作');
+            if (state.retryCommit && state.session.pending) {
+                try { await state.retryCommit(); }
+                catch (error) {
+                    error.recoveryRequired = true;
+                    error.text = state.session.pending?.text;
+                    controls.notify('failed', { code: error.code, message: error.message, text: error.text, recoveryRequired: true });
+                    throw error;
+                }
+                emit('recovered');
+                return { ...await status(), phase: 'ready' };
+            }
             if (!state.session.chatKey) {
                 const record = store.getSettings().lives?.[state.session.lifeId]?.meets?.[state.session.sessionId];
                 if (!record) { finish(); return { restored: true }; }
@@ -120,6 +145,7 @@ export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }
                 }
                 catch (error) { error.text = state.session.pending.text; throw error; }
             }
+            await controls.verifyOwner(true);
             if (state.session.start == null) state.session.start = rows().length;
             persist();
             pause();
@@ -130,13 +156,14 @@ export function createMeetCloseout({ st, win, kernel, store, bus, clock, state }
     }
 
     async function status() {
-        const s = state.session ?? read();
+        const active = state.session && controls.observed() === state.session;
+        const s = active ? state.session : await controls.readFresh();
         if (!s) return { phase: 'idle', segments: [] };
-        const view = JSON.parse(win.localStorage.getItem(VIEW) ?? 'null');
+        const view = active ? null : await controls.readFresh(VIEW);
         return { sessionId: s.sessionId, lifeId: s.lifeId, contactId: s.contactId, chatKey: s.chatKey,
-            phase: state.job?.phase ?? (!state.session || s.pending || s.leaving || s.chatKey && !sameChat(current(), s.chatKey) ? 'recovery' : 'ready'), text: s.restoredText,
+            phase: (active ? state.job?.phase : null) ?? (!active || s.pending || s.leaving || s.chatKey && !sameChat(current(), s.chatKey) ? 'recovery' : 'ready'), text: s.restoredText,
             place: s.place, sky: s.sky, kind: s.kind,
-            segments: state.session && (!s.chatKey || sameChat(current(), s.chatKey)) ? await collect() : view?.sessionId === s.sessionId ? view.segments : [] };
+            segments: active && (!s.chatKey || sameChat(current(), s.chatKey)) ? await collect() : view?.sessionId === s.sessionId ? view.segments : [] };
     }
 
     return { leave, recover, status };

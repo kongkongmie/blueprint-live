@@ -1,3 +1,4 @@
+import { sameStoryChat, storyChatKey } from '../story-chat-key.js';
 import { settleByNotice, storyPayload } from '../../memory/story-media.js';
 import { displayTimeOf, planImport, scanChat } from '../../memory/story-import.js';
 import { mergedPeople, ownHandles, readNameCards, storyPersonId } from '../../memory/story-names.js';
@@ -14,11 +15,11 @@ export function describeStoryImport(p) {
     return `正文第 ${p.floor} 楼出现了『${p.senderName}』的 ${k} 条手机消息，要新建联系人并导入吗？`;
 }
 
-function importedOf(view, chatId) {
+function importedOf(view, storyKey) {
     const out = [];
     for (const [threadId, t] of Object.entries(view.threads ?? {})) {
         for (const m of t.hotMessages ?? []) {
-            if (m.origin === 'story_regex21' && m.storyImportRef && m.storyImportRef.chatId === chatId) out.push({ threadId, msgId: m.id, ref: m.storyImportRef, text: m.text ?? '' });
+            if (m.origin === 'story_regex21' && m.storyImportRef && m.storyImportRef.storyKey === storyKey) out.push({ threadId, msgId: m.id, ref: m.storyImportRef, text: m.text ?? '' });
         }
     }
     return out;
@@ -29,7 +30,7 @@ function buildMessage(item, contact, now, n) {
         id: makeId('msg', now + n), from: item.mine ? 'me' : contact.id, kind: 'text', text: item.text,
         createdAt: now + n, displayTime: displayTimeOf(item.time), deliveryState: 'sent', visibility: 'private', markedForStory: false,
         origin: 'story_regex21', ...(item.time ? { storyTime: item.time } : {}),
-        storyImportRef: { floor: item.floor, sendDate: item.sendDate, swipeId: item.swipeId, lineIndex: item.lineIndex, chatId: item.chatId },
+        storyImportRef: { floor: item.floor, sendDate: item.sendDate, swipeId: item.swipeId, lineIndex: item.lineIndex, chatId: item.chatId, storyKey: item.storyKey },
     };
 }
 
@@ -42,7 +43,9 @@ export function createImportSync(context, people, { importsAt }) {
     async function syncOnce() {
         if (!kernel.isEnabled() || !ctx.isStoryChat()) return EMPTY;
         const chatId = host.getChatId?.();
-        if (chatId == null) return EMPTY;
+        const home = host.getHomeChatRef?.();
+        const storyKey = storyChatKey(home);
+        if (!storyKey) return EMPTY;
         let view = getComposedState(chatId);
         const rows = host.getChat?.() ?? [];
         const cards = readNameCards(rows);
@@ -51,20 +54,20 @@ export function createImportSync(context, people, { importsAt }) {
         if (st.unsupportedGroup) return EMPTY;
         const floorMode = st.gated;
         const scan = scanChat(rows, { userNames: [...userNames, ...ownHandles(cards, userNames)], withSystem: floorMode });
-        for (const it of scan) it.chatId = chatId;
+        for (const it of scan) Object.assign(it, { chatId, storyKey });
         const items = floorMode ? scan.filter(it => it.floor === st.latestIndex) : scan;
         if (floorMode) {
             // 生成途中或本楼写不进去：先不认人，免得把路人误报成待确认
             if (st.generating || (st.readOnly && !st.historical)) return { ...EMPTY, pending: (view.pendingStoryImports ?? []).filter(p => p.status === 'pending').length };
             view = await settlePeople(view, chatId, cards, items, userNames, rows);
-            if (!kernel.isEnabled() || host.getChatId?.() !== chatId) return EMPTY;
+            if (!kernel.isEnabled() || !sameStoryChat(home, host.getHomeChatRef?.())) return EMPTY;
         }
         const names = view.appData?.storyNames ?? {};
         const onRow = importsAt(st.latestIndex);
-        const merged = mergedPeople(names, chatId);
+        const merged = mergedPeople(names, storyChatKey(host.getHomeChatRef?.()));
         const personOf = name => {
             const known = names[name];
-            const id = known?.as === 'nick' ? known.of : storyPersonId(chatId, name);
+            const id = known?.as === 'nick' ? known.of : storyPersonId(storyChatKey(host.getHomeChatRef?.()), name);
             return merged[id] ?? id;
         };
         const identity = item => {
@@ -83,7 +86,7 @@ export function createImportSync(context, people, { importsAt }) {
         const prevPending = view.pendingStoryImports ?? [];
         const plan = planImport({
             scan: items, contacts: view.contacts, isVisible: visibleIn(chatId),
-            existing: { imported: floorMode ? [] : importedOf(view, chatId), pending: prevPending },
+            existing: { imported: floorMode ? [] : importedOf(view, storyKey), pending: prevPending },
             ...(floorMode ? { resolveContact: identity } : {}),
         });
         for (const p of plan.pending) {
@@ -115,11 +118,12 @@ export function createImportSync(context, people, { importsAt }) {
         const pendingChanged = JSON.stringify(plan.pending) !== JSON.stringify(prevPending);
         const phoneChanged = plan.add.length || plan.update.length || plan.remove.length;
         if (!pendingChanged && !phoneChanged) return { ...EMPTY, pending: prevPending.filter(p => p.status === 'pending').length };
-        if (!kernel.isEnabled() || host.getChatId?.() !== chatId) return EMPTY; // 扫的过程中被关 / 切走：放弃
+        if (!kernel.isEnabled() || !sameStoryChat(home, host.getHomeChatRef?.())) return EMPTY; // 扫的过程中被关 / 切走：放弃
 
         if (phoneChanged) {
             const now = clock.now();
             await store.mutatePhone(p => {
+                if (!sameStoryChat(home, host.getHomeChatRef?.())) return;
                 for (const r of plan.remove) {
                     const t = p.threads?.[r.threadId];
                     if (t) t.hotMessages = t.hotMessages.filter(m => m.id !== r.msgId);
@@ -128,7 +132,7 @@ export function createImportSync(context, people, { importsAt }) {
                     const m = p.threads?.[u.threadId]?.hotMessages.find(x => x.id === u.msgId);
                     if (!m) continue;
                     m.text = u.text;
-                    if (u.ref) m.storyImportRef = { ...u.ref, chatId };
+                    if (u.ref) m.storyImportRef = { ...u.ref, chatId, storyKey };
                 }
                 plan.add.forEach(({ item, contact }, n) => {
                     (p.threads[contact.id] ??= createThread(contact.id)).hotMessages.push(buildMessage(item, contact, now, n));
@@ -138,7 +142,7 @@ export function createImportSync(context, people, { importsAt }) {
         }
         if (pendingChanged) {
             const known = new Set(prevPending.map(p => p.id));
-            await store.mutateChat(s => { s.pendingStoryImports = structuredClone(plan.pending); }, chatId);
+            await store.mutateChat(s => { if (sameStoryChat(home, host.getHomeChatRef?.())) s.pendingStoryImports = structuredClone(plan.pending); }, chatId);
             const fresh = plan.pending.filter(p => p.status === 'pending' && !known.has(p.id));
             bus.emit('story-import:changed', { pending: plan.pending.filter(p => p.status === 'pending').length, notices: fresh.map(p => ({ id: p.id, text: describeStoryImport(p) })) });
         } else bus.emit('story-import:changed', { pending: prevPending.filter(p => p.status === 'pending').length, notices: [] });

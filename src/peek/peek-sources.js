@@ -17,7 +17,7 @@ export async function readPeekSources(ctx, { contact, key, chatId, user, assertS
     const { rows, story, inHome } = isPhoneOnly(contact) ? { rows: [], story: null, inHome: false }
         : await readStoryForContact(ctx.host, contact, settings.rules.storyHistory);
     assertSame();
-    const effective = rows.length || inHome ? effectiveState(view, rows, { currentChatId: key || chatId }) : view;
+    const effective = rows.length || inHome ? effectiveState(view, rows, { currentChatId: contact.homeChat?.chatId ?? chatId }) : view;
     const profile = resolveContactProfile(contact);
     const recent = sentDM(effective.threads[contactId], contactId).slice(-20).map(m => messageLine(m, contact.name, user));
     const agreements = effective.agreements.filter(a => a.withContactId === contactId && a.state === 'active')

@@ -1,3 +1,4 @@
+import { createAccountOwner } from './account-owner.js';
 // NovelAI 的 key 放哪：写进酒馆自己的密钥库；勾了「记住」再在这台设备的浏览器里留一份，方便直接连 NovelAI。
 // 另外留一份 key 的指纹（SHA-256），由酒馆代发又要云端排队时用。
 // 不进扩展设置、备份、日志和诊断。同一台设备换了酒馆账号，各用各的。
@@ -25,34 +26,37 @@ async function access(win, mode, action) {
 }
 
 export function createTavernDrawKey({ win, headers }) {
-    let memory = '', slot = null, saved = null;
+    const memories = new Map();
     const post = (path, body, signal) => win.fetch(path, { method: 'POST', credentials: 'same-origin', signal,
         headers: { 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify(body) });
-    const slotName = () => slot ??= win.fetch('/api/users/me', { credentials: 'same-origin', headers: headers() })
-        .then(res => res.ok ? res.json() : null).then(user => 'novelai:' + (user?.handle || 'default-user'))
-        .catch(error => { slot = null; throw error; });
+    const owner = createAccountOwner({ allowSwitch: true, lookup: () => win.fetch('/api/users/me', {
+        credentials: 'same-origin', cache: 'no-store', headers: headers(),
+    }) });
+    const slotName = async () => 'novelai:v2:' + JSON.stringify(await owner({ fresh: true }));
     return {
         relay: true,
         async deviceKey() {
-            if (memory) return memory;
-            try { memory = String(await slotName().then(name => access(win, 'readonly', store => store.get(name))) ?? ''); }
-            catch { /* 浏览器不让存，就当没有 */ }
-            return memory;
+            try {
+                const name = await slotName();
+                return memories.get(name) ?? String(await access(win, 'readonly', store => store.get(name)) ?? '');
+            } catch { return ''; }
         },
         /** 酒馆密钥库里有没有。只看有没有，读不到内容。 */
         async inTavern() {
-            if (saved !== null) return saved;
             const res = await post('/api/secrets/read', {});
             const state = res.ok ? (await res.json())?.[SECRET] : null;
-            return saved = Array.isArray(state) ? state.length > 0 : !!state;
+            return Array.isArray(state) ? state.length > 0 : !!state;
         },
         async save(key, remember) {
+            const name = await slotName().catch(() => null);
             const res = await post('/api/secrets/write', { key: SECRET, value: key, label: '蓝图 Live' });
             if (!res.ok) throw new Error('酒馆没存上这把 key，请重试');
-            memory = key;
-            saved = true;
+            if (!name || name !== await slotName().catch(() => null)) {
+                if (remember) throw new Error('已存进酒馆密钥库，暂时无法确认账号，这台设备没有记住');
+                return;
+            }
+            memories.set(name, key);
             const { id = '' } = await res.json().catch(() => null) ?? {};
-            const name = await slotName();
             await access(win, 'readwrite', store => store.put({ id, hash: keyPrint(key) }, 'print:' + name)).catch(() => {}); // 没留成只是排不了队
             await access(win, 'readwrite', store => remember ? store.put(key, name) : store.delete(name))
                 .catch(() => { if (remember) throw new Error('key 已存进酒馆，但这个浏览器不让记住它'); });
@@ -68,9 +72,8 @@ export function createTavernDrawKey({ win, headers }) {
         },
         /** 只忘掉这台设备上的，酒馆里的留给酒馆管。 */
         async forget() {
-            memory = '';
-            saved = null;
             const name = await slotName();
+            memories.delete(name);
             await access(win, 'readwrite', store => store.delete(name));
         },
         async send(body, signal) {

@@ -4,9 +4,11 @@
 import { readStoryContext } from '../memory/context-reader.js';
 import { isContactHomeChat } from './state-view.js';
 
+import { storyChatKey } from './story-chat-key.js';
+
 export async function readStoryForContact(host, contact, history, adjust = null) {
     const curChatId = host.getChatId?.();
-    if (!contact || isContactHomeChat(contact, curChatId)) {
+    if (!contact || isContactHomeChat(contact, host.getHomeChatRef?.() ?? null)) {
         const rows = host.getChat?.() ?? [];
         const story = readStoryContext(rows, {
             ...history, clean: host.cleanStory, chatId: curChatId, summaryMetadata: host.getChatMetadata?.(curChatId),
@@ -33,8 +35,8 @@ export function resolveContactWorld(contact, curView, curChatId, phone) {
         const mode = PHONE_WORLD_MODES.includes(contact.worldMode) ? contact.worldMode : 'co_world';
         return { worldMode: mode, routineEnabled: !!contact.routineEnabled, calendarAnchor: contact.calendarAnchor ?? null, inHome: false, phoneOnly: true };
     }
-    const home = contact?.homeChat?.chatId ?? null;
-    if (curChatId != null && (!home || home === curChatId)) {
+    const home = storyChatKey(contact?.homeChat);
+    if (isContactHomeChat(contact, curView.storyHome ?? (typeof curChatId === "object" ? curChatId : null))) {
         return { worldMode: curView.worldMode, routineEnabled: !!curView.routineEnabled, calendarAnchor: curView.calendarAnchor ?? null, inHome: true, phoneOnly: false };
     }
     const prof = phone?.chatProfiles?.[home];

@@ -1,13 +1,14 @@
 // 生成 {{getvar::Live近况}} 的文本。过 selectVisibleContext('story')：公共 + 在场联系人的私密层；
 // 见面中的联系人只放用户确认过的 injectedLines（用户把闸）；平行陪伴只放逐条勾选的纪事。
+import { sameStoryChat } from '../core/state-view.js';
 import { selectVisibleContext } from '../core/visibility.js';
 import { promptLabel } from '../memory/prompts.js';
 
 export const LIVE_VAR = 'Live近况';
 
-export function buildLiveRecent(chatState, { maxAgreements = 6, maxChronicles = 4, presentContactIds, currentChatId, settings = null } = {}) {
+export function buildLiveRecent(chatState, { maxAgreements = 6, maxChronicles = 4, presentContactIds, currentChatId, currentHome, settings = null } = {}) {
     if (!chatState) return '';
-    const vis = selectVisibleContext(chatState, { kind: 'story', mode: chatState.worldMode, presentContactIds, currentChatId });
+    const vis = selectVisibleContext(chatState, { kind: 'story', mode: chatState.worldMode, presentContactIds, currentChatId, currentHome });
     const meeting = Object.values(vis.contacts).filter(c => c.meetingSession?.active);
     const meetingIds = new Set(meeting.map(c => c.id));
     const lines = [];
@@ -24,7 +25,7 @@ export function buildLiveRecent(chatState, { maxAgreements = 6, maxChronicles = 
     const agreements = vis.agreements.filter(a => a.state === 'active' && !a.floor && !meetingIds.has(a.withContactId)).slice(-maxAgreements);
     for (const a of agreements) lines.push(`- 约定：${a.text}${a.history?.some(h => h.reason === 'rescheduled') ? '（已改期，以此为准）' : ''}`);
     // 已「记入剧情」（正文里有那条旁白楼）或已被喵喵大总结收录的纪事不再重复注入
-    const inStory = c => c.summarizedInMega?.done || (c.storyRecord && (currentChatId == null || c.storyRecord.chatId === currentChatId));
+    const inStory = c => c.summarizedInMega?.done || (c.storyRecord && (currentHome === undefined ? currentChatId == null || c.storyRecord.chatId === currentChatId : sameStoryChat(c.storyRecord, currentHome)));
     for (const c of vis.chronicles.filter(c => !inStory(c) && !(c.visibility !== 'public' && (c.knowerIds ?? []).some(k => meetingIds.has(k)))).slice(-maxChronicles)) lines.push(`- 手机纪事：${c.text}`);
     return lines.length ? [promptLabel(settings, 'storyNews'), ...lines].filter(Boolean).join('\n') : '';
 }

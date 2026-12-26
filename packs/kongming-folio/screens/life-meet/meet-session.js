@@ -4,6 +4,7 @@ import { prose, turns } from './meet-view.js';
 export const errors = {
     EMPTY_TEXT: '写一句台词或动作，心声只有你自己看得见', STALE_REPLY: '上一段变了，请重新打开', SWIPE_BOUNDARY: '已经到头了',
     STOPPED: '已停止', HOST_BUSY: '酒馆正忙，稍后再试', WRITER_BUSY: '另一个标签页正在写',
+    OWNER_UNKNOWN: '暂时没存上，连上酒馆后点恢复', SAVE_OWNER: '酒馆账号换过了，请切回原来的账号',
     SUBAPI_UNCONFIGURED: '还没接模型，先去设置里接上', CARD_MISSING: '角色卡没建成，再试一次',
     RECOVERY_REQUIRED: '上次见面中断了', CHAT_CHANGED: '聊天已切换，请先恢复',
     SAVE_FAILED: '没能保存，请稍后再试', TIMEOUT: '等得太久了，请重试', UNKNOWN_OUTCOME: '连接中断，请核对上一段',

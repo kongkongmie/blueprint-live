@@ -1,4 +1,9 @@
-// 与蓝图 V145 保持同一画风表、名字清洗与种子协议。
+// 与蓝图 V145 保持同一画风表和名字清洗。种子分两种：
+// 用着蓝图预设头像的照搬它的种子协议（聊天编号|名字），正文和手机是同一张脸，正文那边本来就这样发；
+// 没装预设的只发盐加原标识的短哈希，认不出聊天和名字。
+import { sha256 } from '../core/account.js';
+import { newId } from '../core/uuid.js';
+
 const API = 'https://api.dicebear.com/';
 const BG = 'b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf,e8dfc9,cde8d4';
 // [网址里的名字, 中文名, 画师, 协议, 女性要关掉的参数, 组, 选项]
@@ -41,8 +46,23 @@ export function guessSex(desc) {
 
 export const diceUrl = src => typeof src === 'string' && src.startsWith(API) && /^(9|10)\.x\/[a-z-]+\/svg\?seed=/.test(src.slice(API.length)) ? src : '';
 
-export function npcFace(c, win, name, sex = '', preview = '') {
+// 没给存档盐时用本次运行的临时盐，宁可头像会变，也不发原文。
+const passing = newId();
+const mask = (salt, identity) => sha256(`${salt}\n${identity}`).slice(0, 24);
+
+// 预设重载时 win.BlueprintNPC 会短暂消失，见过一次就记住，脸不能跟着换。
+const seen = new WeakSet();
+/** 手机自己的「换一张 / 换画风」也写这两处记录，带 byLive / blueprintLiveNpc 标记的不算装了预设。 */
+function usesPreset(c, win) {
+    if (win?.BlueprintNPC) { seen.add(win); return true; }
+    if (win && seen.has(win)) return true;
+    const prefs = c.extensionSettings?.blueprintNPC, meta = c.chatMetadata;
+    return !!(prefs && !prefs.byLive) || !!(meta?.blueprintNPC && !meta.blueprintLiveNpc);
+}
+
+export function npcFace(c, win, name, sex = '', preview = '', salt = passing) {
     const n = cleanName(name);
+    const preset = usesPreset(c, win);
     const prefs = c.extensionSettings?.blueprintNPC ?? {};
     const people = c.chatMetadata?.blueprintNPC;
     const person = Object.hasOwn(people ?? {}, n) ? people[n] : {};
@@ -55,8 +75,8 @@ export function npcFace(c, win, name, sex = '', preview = '') {
     if (!preview && typeof win?.BlueprintNPC?.url === 'function') {
         try { return { ...state, src: diceUrl(win.BlueprintNPC.url(n)) }; } catch { /* 预设重载期间本地推导 */ }
     }
-    const seed = `${chat}|${n}${person?.salt ? '#' + person.salt : ''}`;
-    let q = `seed=${encodeURIComponent(seed)}` + (has(st, 'own') ? '' : `&backgroundColor=${BG}`);
+    const identity = `${chat}|${n}${person?.salt ? '#' + person.salt : ''}`;
+    let q = `seed=${preset ? encodeURIComponent(identity) : mask(salt, identity)}` + (has(st, 'own') ? '' : `&backgroundColor=${BG}`);
     if ((state.sex || sex) === 'f' && S[st][4]) q += S[st][4].split(',').map(k => `&${k}=0`).join('');
     state.src = `${API}${has(st, 'v10') ? '10.x' : '9.x'}/${st}/svg?${q}`;
     return state;
@@ -65,13 +85,20 @@ export function npcFace(c, win, name, sex = '', preview = '') {
 export async function changeNpc(c, win, name, chat, action, value) {
     const n = cleanName(name);
     if (!n || ['__proto__', 'prototype', 'constructor', '?'].includes(n)) throw new Error('名字无效');
+    const preset = usesPreset(c, win);
+    // 装上预设以后，这些记录就归预设了。
+    if (win?.BlueprintNPC) {
+        delete c.extensionSettings?.blueprintNPC?.byLive;
+        delete c.chatMetadata?.blueprintLiveNpc;
+    }
     if (action === 'style') {
         if (value !== 'mix' && !Object.hasOwn(S, value)) throw new Error('未知画风');
-        const prefs = c.extensionSettings.blueprintNPC ??= { on: true };
+        const prefs = c.extensionSettings.blueprintNPC ??= { on: true, ...(!preset && { byLive: true }) };
         prefs.style = value === 'mix' ? 'auto' : value;
         c.saveSettingsDebounced?.();
     } else {
         if (!chat || c.getCurrentChatId?.() !== chat || !c.chatMetadata) throw new Error('请在当前聊天重新打开资料卡');
+        if (!preset && !c.chatMetadata.blueprintNPC) c.chatMetadata.blueprintLiveNpc = true;
         const all = c.chatMetadata.blueprintNPC ??= {};
         const p = { ...all[n] };
         if (action === 'reroll') { p.salt = (Number(p.salt) || 0) + 1; p.hide = false; }

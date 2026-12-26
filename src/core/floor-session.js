@@ -46,6 +46,8 @@ function setWithUndo(undo, object, key, value, canRestore = () => true) {
     });
 }
 
+import { storyChatKey } from './story-chat-key.js';
+
 export function createFloorSession({ host, isEnabled, scripted = false }) {
     const tickets = new WeakMap();
     let tail = Promise.resolve();
@@ -63,7 +65,7 @@ export function createFloorSession({ host, isEnabled, scripted = false }) {
         const floor = readFloor(row);
         if (row.extra?.[FLOOR_KEY] != null && !floor) return null;
         const snapshot = Object.freeze({ chatId, floorIndex, swipeId: row.swipe_id, version: floor?.version ?? 0 });
-        tickets.set(snapshot, { rows, row, mes: row.mes, sendDate: row.send_date, floor, generation });
+        tickets.set(snapshot, { storyKey: storyChatKey(host.getHomeChatRef?.()), rows, row, mes: row.mes, sendDate: row.send_date, floor, generation });
         return snapshot;
     }
 
@@ -77,7 +79,7 @@ export function createFloorSession({ host, isEnabled, scripted = false }) {
         const ticket = tickets.get(snapshot);
         const now = current();
         const observed = tickets.get(now);
-        return !!ticket && !!observed && snapshot.chatId === now.chatId && ticket.rows === observed.rows
+        return !!ticket && !!observed && snapshot.chatId === now.chatId && ticket.storyKey === observed.storyKey && ticket.rows === observed.rows
             && snapshot.floorIndex === now.floorIndex && ticket.row === observed.row && snapshot.swipeId === now.swipeId
             && ticket.floor === observed.floor && snapshot.version === now.version
             && ticket.mes === observed.mes && ticket.sendDate === observed.sendDate && ticket.generation === generation;
@@ -127,7 +129,7 @@ export function createFloorSession({ host, isEnabled, scripted = false }) {
                 }
                 const latest = current();
                 const live = tickets.get(latest);
-                if (!live || latest.chatId !== snapshot.chatId || latest.floorIndex !== floorIndex
+                if (!live || live.storyKey !== ticket.storyKey || latest.chatId !== snapshot.chatId || latest.floorIndex !== floorIndex
                     || latest.swipeId !== snapshot.swipeId || live.rows !== rows || live.row !== row
                     || live.floor !== ticket.floor || live.mes !== ticket.mes || live.sendDate !== ticket.sendDate
                     || generation !== ticket.generation) return { ok: false, reason: 'stale' };
@@ -161,7 +163,7 @@ export function createFloorSession({ host, isEnabled, scripted = false }) {
 
         const latest = current();
         const saved = tickets.get(latest);
-        if (!saved || latest.chatId !== snapshot.chatId || saved.rows !== rows || saved.row !== row
+        if (!saved || saved.storyKey !== ticket.storyKey || latest.chatId !== snapshot.chatId || saved.rows !== rows || saved.row !== row
             || latest.floorIndex !== floorIndex || latest.swipeId !== snapshot.swipeId
             || saved.floor !== next || latest.version !== next.version || saved.mes !== reviewed.mes
             || generation !== ticket.generation) {

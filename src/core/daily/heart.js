@@ -6,6 +6,8 @@ import { LiveError } from '../errors.js';
 import { parseWords } from '../morning.js';
 import { isContactHomeChat } from '../state-view.js';
 
+import { storyChatKey } from '../story-chat-key.js';
+
 const KEEP = 12;
 const list = value => (Array.isArray(value) ? value : []);
 
@@ -29,20 +31,21 @@ export function createHeart(ctx, jobs, today, random) {
         if (lifeId === 'brain') return null;
         if (lifeId != null) return { lifeId, scope: store.scoped(lifeId), chatId: null, mine: () => true };
         const chatId = ctx.host.getChatId?.() ?? null;
-        return chatId == null || !isStoryChat() ? null : { lifeId, scope: store.story, chatId, mine: contact => isContactHomeChat(contact, chatId) };
+        const home = ctx.host.getHomeChatRef?.();
+        const key = storyChatKey(home);
+        return !key || !isStoryChat() ? null : { lifeId, scope: store.story, chatId, key, mine: contact => isContactHomeChat(contact, home) };
     }
-    const hearts = at => list(at.scope.getPhoneState()?.hearts).filter(item => item?.contactId && item.text && (item.chatId ?? null) === at.chatId);
+    const hearts = at => list(at.scope.getPhoneState()?.hearts).filter(item => item?.contactId && item.text && (item.storyKey ?? null) === (at.key ?? null) && (at.key || item.chatId == null));
     const people = at => { const view = getComposedState(); return Object.values(view.contacts).filter(c => at.mine(c) && canFeel(c, view.threads[c.id])).map(c => c.id); };
-    const keyOf = at => `heart:${at.lifeId ?? at.chatId}:${today().dateStr}`;
+    const keyOf = at => `heart:${at.lifeId ?? at.key}:${today().dateStr}`;
     const cardOf = at => hearts(at).find(item => item.date === today().dateStr && getComposedState().contacts[item.contactId]) ?? null;
 
-    function buildMessages(at, contactId, past) {
+    function buildMessages(at, contactId) {
         const settings = getSettings(), now = clock.now(), view = getComposedState(), who = me(at.lifeId), story = at.lifeId == null ? storyNow() : null;
         const attached = story && view.worldMode === 'story_attached';
         return buildStageMessages({ mode: 'heart', settings, chatState: view, contactId, now, offsetMinutes, budget: budgetTokens,
             userLabel: who.name || '用户', tavernPersona: who.tavernPersona, story, whenText: attached ? story.time : '',
-            clockInfo: attached ? null : resolvePhoneClock({ worldMode: view.worldMode, calendarAnchor: view.calendarAnchor, now, offsetMinutes }),
-            mail: { past: past.map(item => '- ' + item.text.replace(/\n/g, ' ')) } }).messages;
+            clockInfo: attached ? null : resolvePhoneClock({ worldMode: view.worldMode, calendarAnchor: view.calendarAnchor, now, offsetMinutes }) }).messages;
     }
     return {
         state() {
@@ -56,13 +59,14 @@ export function createHeart(ctx, jobs, today, random) {
             if (!ids.length) return Promise.reject(new LiveError('rejected', '先加一位联系人'));
             const date = today().dateStr, before = hearts(at), contactId = pickPerson(ids, before.map(item => item.contactId), random);
             return jobs.run(keyOf(at), async ({ ask }) => {
-                const text = parseWords(await ask(buildMessages(at, contactId, before.filter(item => item.contactId === contactId).slice(0, 3))))
+                const text = parseWords(await ask(buildMessages(at, contactId)))
                     .slice(0, 3).join('\n').replace(/^[「“"]([^「」“”"]*)[」”"]$/, '$1').slice(0, 600);
                 if (!text) throw new LiveError('empty', '没有收到内容，再试一次');
-                const next = { date, contactId, text, ...(at.chatId != null && { chatId: at.chatId }) };
+                const next = { date, contactId, text, ...(at.chatId != null && { chatId: at.chatId, storyKey: at.key }) };
                 await at.scope.mutatePhone(phone => {
+                    if (at.key && storyChatKey(ctx.host.getHomeChatRef?.()) !== at.key) throw new LiveError("rejected", "正文已切换");
                     if (!phone.contacts[contactId]) return; // 写的时候把人删了
-                    phone.hearts = [next, ...list(phone.hearts).filter(item => item?.date !== date || (item.chatId ?? null) !== at.chatId)].slice(0, KEEP);
+                    phone.hearts = [next, ...list(phone.hearts).filter(item => item?.date !== date || (item.storyKey ?? null) !== (at.key ?? null))].slice(0, KEEP);
                 });
                 return next;
             });

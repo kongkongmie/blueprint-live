@@ -2,18 +2,25 @@
 import { groupContact } from './life-groups.js';
 import { createDefaultChatState, createDefaultMeetingSession, createDefaultPhoneState } from '../storage/schema.js';
 
+import { sameStoryChat, storyChatKey } from './story-chat-key.js';
+export { sameStoryChat } from './story-chat-key.js';
+
 export const contactHomeChatId = contact => contact?.homeChat?.chatId ?? null;
 
 /** 联系人是否属于 chatId：没绑过 homeChat 的（单测兼容对象）视作属于当前聊天；chatId 为 null 时永远 false。 */
 export function isContactHomeChat(contact, chatId) {
     if (chatId == null) return false;
+    if (typeof chatId === "object") return contact?.personaSource !== "phone" && sameStoryChat(contact?.homeChat, chatId);
     if (contact?.personaSource === 'phone') return false; // 纯手机人设：不属于任何正文
     const home = contactHomeChatId(contact);
     return !home || home === chatId;
 }
 
 /** 纯手机联系人是否被用户在 chatId 这个正文里建立 / 确认过（正文手机消息导入用；仍不算「属于」该正文）。 */
-export const isStoryLinkedPhone = (contact, chatId) => chatId != null && contact?.personaSource === 'phone' && (contact.storyChats ?? []).includes(String(chatId));
+export const isStoryLinkedPhone = (contact, home) => {
+    const key = storyChatKey(home);
+    return !!key && contact?.personaSource === 'phone' && (contact.storyChats ?? []).includes(key);
+};
 
 /** 纪事是否属于纯手机联系人（任何正文都不该看到）。 */
 export function isPhoneChronicle(chronicle, contacts = {}) {
@@ -27,14 +34,14 @@ export function chronicleHomeChatId(chronicle, contacts = {}) {
     return ownerId ? contactHomeChatId(contacts[ownerId]) : null;
 }
 
-export function composeState({ phone, chat, chatId = null } = {}) {
+export function composeState({ phone, chat, chatId = null, home = chatId } = {}) {
     const p = phone ?? createDefaultPhoneState();
     const c = chat ?? createDefaultChatState();
     const contacts = {};
     for (const [id, base] of Object.entries(p.contacts)) {
         const copy = structuredClone(base);
         // 跨卡联系人：不把对方在原卡里的见面态带入当前聊天
-        const meeting = isContactHomeChat(copy, chatId) ? c.meetings?.[id] : null;
+        const meeting = isContactHomeChat(copy, home) ? c.meetings?.[id] : null;
         const prevPresence = (meeting ?? copy.meetingSession)?.prevPresence;
         copy.meetingSession = { ...createDefaultMeetingSession(), ...structuredClone(meeting ?? {}) };
         if (copy.meetingSession.active) copy.presence = 'meeting';
@@ -46,6 +53,7 @@ export function composeState({ phone, chat, chatId = null } = {}) {
     for (const group of Object.values(p.groups ?? {})) contacts[group.id] = groupContact(group);
 
     return {
+        storyHome: home && typeof home === "object" ? { ...home } : null,
         schemaVersion: c.schemaVersion ?? 1,
         worldMode: c.worldMode ?? 'story_attached',
         routineEnabled: !!c.routineEnabled,

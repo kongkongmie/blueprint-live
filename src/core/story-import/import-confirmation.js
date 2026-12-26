@@ -1,3 +1,4 @@
+import { sameStoryChat, storyChatKey } from '../story-chat-key.js';
 import { describeStoryNames, mergedPeople, readNameCards, storyPersonId } from '../../memory/story-names.js';
 import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { createContact, createThread } from '../../storage/schema.js';
@@ -32,7 +33,9 @@ export function createImportConfirmation(context, people, bindings, sync) {
         async confirmStoryImport(id, { contactId, replaceContactId, expectedFloor } = {}) {
             const chatId = requireOn();
             if (expectedFloor || replaceContactId) requireWritableFloor(ctx, expectedFloor);
+            const homeChat = currentHome(host);
             await sync();
+            if (!sameStoryChat(homeChat, currentHome(host))) throw new LiveError("rejected", "当前正文已切换");
             if (replaceContactId) return correctBinding(id, contactId, replaceContactId, expectedFloor);
             if (expectedFloor) requireWritableFloor(ctx, expectedFloor);
             const p = (getComposedState(chatId).pendingStoryImports ?? []).find(x => x.id === id);
@@ -49,13 +52,13 @@ export function createImportConfirmation(context, people, bindings, sync) {
                 ?? (p.phoneMatchId ? contacts[p.phoneMatchId] : null) ?? phoneTwinOf(contacts, name, chatId);
             const cid = existing?.id ?? (floorMode ? 'story-person:' + newId() : contactIdFor(name, chatId));
             const now = clock.now();
-            const homeChat = currentHome(host);
             await store.mutatePhone(s => {
+                if (!sameStoryChat(homeChat, currentHome(host))) throw new LiveError("rejected", "当前正文已切换");
                 if (expectedFloor) requireWritableFloor(ctx, expectedFloor);
                 const old = s.contacts[cid];
                 if (old?.personaSource === 'phone') {
                     // 并入手机里已有的纯手机好友：只记「本对话里认过 TA」，人设与归属不动
-                    old.storyChats = [...new Set([...(old.storyChats ?? []), String(chatId)])];
+                    old.storyChats = [...new Set([...(old.storyChats ?? []), storyChatKey(homeChat)])];
                 } else if (!old) {
                     s.contacts[cid] = createContact({ id: cid, name, initial: (/[A-Za-z]/.exec(name)?.[0] ?? '#').toUpperCase(), source: 'story_anchor', addedAt: now, storyRecognized: true, homeChat });
                 }
@@ -79,7 +82,7 @@ export function createImportConfirmation(context, people, bindings, sync) {
             const chatId = requireOn();
             const st = ctx.floor.status();
             if (!st.gated || st.readOnly || st.generating) throw new LiveError('rejected', '请回到最新楼，等正文写完再认');
-            const id = storyPersonId(chatId, name);
+            const id = storyPersonId(storyChatKey(host.getHomeChatRef?.()), name);
             const contacts = getComposedState(chatId).contacts;
             if (as !== 'self' && (!['nick', 'alt'].includes(as) || of === id || !contacts[of] || contacts[of].kind === 'group' || !visibleIn(chatId)(contacts[of]))) {
                 throw new LiveError('rejected', '请先选好 TA 是谁');
@@ -98,12 +101,12 @@ export function createImportConfirmation(context, people, bindings, sync) {
             const c = view.contacts[id];
             if (!c || c.kind === 'group') return null;
             const names = view.appData?.storyNames ?? {};
-            const merged = mergedPeople(names, chatId);
+            const merged = mergedPeople(names, storyChatKey(host.getHomeChatRef?.()));
             return {
                 name: c.name,
-                claimable: !!c.storyAuto && c.homeChat?.chatId === chatId,
+                claimable: !!c.storyAuto && sameStoryChat(c.homeChat, host.getHomeChatRef?.()),
                 altOf: c.altKnown ? view.contacts[c.altOf]?.name || c.altReal || '' : '',
-                merged: Object.keys(names).filter(name => name !== c.name && merged[storyPersonId(chatId, name)] === id),
+                merged: Object.keys(names).filter(name => name !== c.name && merged[storyPersonId(storyChatKey(host.getHomeChatRef?.()), name)] === id),
                 choices: Object.values(view.contacts).filter(o => o.id !== id && o.kind !== 'group' && visibleIn(chatId)(o)).map(({ id, name, remark }) => ({ id, name, remark })),
             };
         },

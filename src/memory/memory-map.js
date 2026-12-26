@@ -45,7 +45,7 @@ export const MEMORY_MAP = Object.freeze([
     { id: 'peek_notice', group: '手机', title: '翻过 TA 手机之后', from: '查手机', scenes: { dm: '动过手的痕迹只带一次；TA 惦记的事和你翻开过的内容带三天' } },
     { id: 'recent_phone', group: '手机', title: '在这之前的手机聊天', from: '手机聊天原文', scenes: { stage: '最近 8 条', novel: '最近 8 条', call: '最近 16 条', stay: '最近 16 条', letter: '最近 24 条，加最近 3 次见面的摘要', trip: '最近 24 条，加最近 3 次见面的摘要', diary: '最近 24 条，加最近 3 次见面的摘要', heart: '最近 24 条，加最近 3 次见面的摘要' } },
     { id: 'group_recent', group: '手机', title: '群里最近聊的', from: 'TA 也在的群', scenes: { dm: '三天内，最多 2 个群各 12 条', ...pair('三天内，最多 2 个群各 12 条') } },
-    { id: 'past', group: '手机', title: '以前写过的', from: '信箱、去过的地方、日记本、早晨页、主屏卡片', scenes: { letter: '两人最近往来的信', trip: '去过的地方，最近 8 处', diary: '本子前 3 页', morning: '前 3 天写的', daily: '最近 7 天的标题', heart: 'TA 前 3 次的心声' } },
+    { id: 'past', group: '手机', title: '以前写过的', from: '信箱、去过的地方、日记本、早晨页、主屏卡片', scenes: { letter: '两人最近往来的信', trip: '去过的地方，最近 8 处', diary: '本子前 3 页', morning: '前 3 天写的', daily: '最近 7 天的标题' } },
     { id: 'brain_archives', group: '手机', title: '各段人生的近况', from: '主脑资料页打开后，各段人生的最新小结', scenes: { brain: '最多 6 段', daily: '最多 6 段' } },
     { id: 'brain_story', group: '正文', title: '正在玩的故事', from: '酒馆里开着的聊天，开了破墙模式才读', scenes: { brain: '角色卡、人设、前情和全部正文' } },
     { id: 'brain_names', group: '我和 TA', title: '认人', from: '主脑资料里的本名、故事里的角色名、编号', scenes: { brain: '每次都带', morning: '每次都带', daily: '每次都带' } },

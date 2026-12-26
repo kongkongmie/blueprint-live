@@ -1,4 +1,4 @@
-import { isContactHomeChat } from '../state-view.js';
+import { isContactHomeChat, isStoryLinkedPhone } from '../state-view.js';
 import { reject, uuid } from './floor-context.js';
 
 export function createFloorGroupApi(floor, position) {
@@ -9,7 +9,7 @@ export function createFloorGroupApi(floor, position) {
         const loc = locate();
         if (!gateOf(loc)) return [];
         return Object.values(getBaseState(loc.chatId).contacts)
-            .filter(c => isContactHomeChat(c, loc.chatId) || c.storyChats?.includes(String(loc.chatId)))
+            .filter(c => isContactHomeChat(c, loc.home) || isStoryLinkedPhone(c, loc.home))
             .map(({ id, name, remark }) => ({ id, name, remark }));
     }
 

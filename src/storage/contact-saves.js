@@ -2,7 +2,7 @@
 import { hashText } from '../memory/context-reader.js';
 import { createDefaultMeetingSession, createThread, normalizeHomeChat } from './schema.js';
 
-const slotKey = chatId => `chat:${chatId}`;
+import { sameStoryChat, storyChatKey } from '../core/story-chat-key.js';
 const owners = {
     agreements: a => a.withContactId,
     chronicles: c => c.sourceThreadId || (c.knowerIds?.length === 1 ? c.knowerIds[0] : null),
@@ -83,11 +83,11 @@ export function removeGroup(p, id) {
 
 export function switchSave(p, id, home) {
     const c = p.contacts[id];
-    if (!home || !c.homeChat || c.homeChat.chatId === home.chatId || c.personaSource === 'phone' || p.threads[id]?.kind === 'group') return;
+    if (!storyChatKey(home) || !storyChatKey(c.homeChat) || sameStoryChat(c.homeChat, home) || c.personaSource === 'phone' || p.threads[id]?.kind === 'group') return;
     const slots = (p.otherSaves ??= {})[id] ??= {};
-    const next = slots[slotKey(home.chatId)];
-    slots[slotKey(c.homeChat.chatId)] = detach(p, id);
-    delete slots[slotKey(home.chatId)];
+    const next = slots[storyChatKey(home)];
+    slots[storyChatKey(c.homeChat)] = detach(p, id);
+    delete slots[storyChatKey(home)];
     Object.assign(c, { homeChat: next?.homeChat ?? home, presence: next?.presence ?? 'online', doing: next?.doing ?? '',
         meetingSession: next?.meetingSession ?? createDefaultMeetingSession() });
     if (next?.storyCards?.length) {
@@ -115,7 +115,7 @@ export function currentHome(host) {
 export function selectSaves(p, home) {
     if (!home) return;
     for (const c of Object.values(p.contacts)) {
-        const saved = p.otherSaves?.[c.id]?.[slotKey(home.chatId)];
+        const saved = p.otherSaves?.[c.id]?.[storyChatKey(home)];
         const sameGroup = home.isGroup && home.groupId && c.homeChat?.isGroup && home.groupId === c.homeChat.groupId;
         if (saved || sameGroup || sameCard(c.homeChat, home)) {
             switchSave(p, c.id, sameGroup ? { ...home, avatar: c.homeChat.avatar } : home);

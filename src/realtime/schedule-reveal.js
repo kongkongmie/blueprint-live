@@ -44,15 +44,18 @@ export async function revealDueMessages(d, run) {
 
     const rewrittenTexts = new Map();
     const voidIds = new Set();
+    const deferred = new Set(); // 切走或关机后不再发改写请求，这些留着下次再看
 
     for (const [cid, list] of conflictByContact.entries()) {
         const c = view.contacts[cid];
+        const later = () => { for (const pm of list) deferred.add(pm.id); };
+        if (!run.current()) { later(); continue; }
         const bud = await reserveBudget({ store, getSettings, subApi, kernel, dateStr: zone.dateStr });
         if (!bud.ok) {
             for (const pm of list) voidIds.add(pm.id);
             continue;
         }
-        if (store.getChatId() !== curChatId) return;
+        if (!run.current()) { await run.refund(); later(); continue; }
         const vis = selectVisibleContext(getState(curChatId), { kind: 'dm', contactId: cid });
         const name = c.remark || c.name;
         const requestedWm = watermarkOf(store.getPhoneState(), cid);
@@ -92,7 +95,8 @@ export async function revealDueMessages(d, run) {
                 }
             }
         } catch (e) {
-            logger.warn?.(`[蓝图Live] 预写改写失败（${name}）`, e);
+            if (e?.notSent) await run.refund();
+            logger.warn?.('[蓝图Live] 预写改写失败', e);
             for (const pm of list) voidIds.add(pm.id);
         }
     }
@@ -102,7 +106,7 @@ export async function revealDueMessages(d, run) {
     if (dueIds.length) {
         await store.mutatePhone(p => {
             for (const pm of p.plannedMessages ?? []) {
-                if (!dueIds.includes(pm.id)) continue;
+                if (!dueIds.includes(pm.id) || deferred.has(pm.id)) continue;
                 if (pm.status !== 'pending' && pm.status !== 'needs_rewrite') continue;
                 // 出门在外时，按平常日子预写的消息对不上
                 if (voidIds.has(pm.id) || !readyIds.has(pm.id) || p.mail?.trips?.[pm.contactId]) {

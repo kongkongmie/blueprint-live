@@ -6,7 +6,7 @@
 //   { kind:'batch' }                             多人合批：只带公共，联系人只剩公开简介
 //   { kind:'story', mode, presentContactIds?, currentChatId? }   Live近况：公共 + 在场联系人的私密（跨卡仅限 homeChat === currentChatId）；平行陪伴只放逐条勾选项
 // 返回深拷贝，调用方改它不会污染存档。
-import { chronicleHomeChatId, isContactHomeChat, isPhoneChronicle } from './state-view.js';
+import { chronicleHomeChatId, isContactHomeChat, sameStoryChat, isPhoneChronicle } from './state-view.js';
 
 const clone = v => (v === undefined ? v : structuredClone(v));
 
@@ -29,11 +29,11 @@ export function selectVisibleContext(state, scope) {
             const rooms = new Map(Object.values(out.threads).filter(t => t.kind === 'group' && t.id !== id).map(t => [t.id, t.name || '群聊']));
             const fromRoom = (item, room) => ({ ...clone(item), text: `群「${rooms.get(room)}」：${item.text}` });
             out.agreements = agreements.flatMap(a => (rooms.has(a.withContactId) ? [fromRoom(a, a.withContactId)]
-                : a.visibility === 'public' || (a.visibility === 'private' && a.withContactId === id) ? [clone(a)] : []));
+                : a.visibility === 'public' || (a.visibility === 'private' && a.withContactId === id && (!a.homeChat || sameStoryChat(a.homeChat, contacts[id]?.homeChat))) ? [clone(a)] : []));
             // 纯手机好友与正文世界互不相通：纯手机好友只看自己知道的纪事；卡来源联系人看不到纯手机好友的公开纪事
             const phoneTarget = contacts[id]?.personaSource === 'phone';
             out.chronicles = chronicles.flatMap(c => {
-                if (c.knowerIds?.includes(id)) return [clone(c)];
+                if (c.knowerIds?.includes(id)) return !c.homeChat || sameStoryChat(c.homeChat, contacts[id]?.homeChat) ? [clone(c)] : [];
                 const room = c.knowerIds?.find(key => rooms.has(key));
                 if (room) return [fromRoom(c, room)];
                 return c.visibility === 'public' && !phoneTarget && !isPhoneChronicle(c, contacts) ? [clone(c)] : [];
@@ -65,7 +65,7 @@ export function selectVisibleContext(state, scope) {
         case 'story': {
             const rawPresent = scope.presentContactIds ?? Object.keys(contacts);
             const present = new Set(scope.currentChatId != null
-                ? rawPresent.filter(id => contacts[id] && isContactHomeChat(contacts[id], scope.currentChatId))
+                ? rawPresent.filter(id => contacts[id] && isContactHomeChat(contacts[id], scope.currentHome === undefined ? scope.currentChatId : scope.currentHome))
                 : rawPresent);
             for (const id of present) if (contacts[id]) {
                 out.contacts[id] = clone(contacts[id]);
@@ -73,14 +73,18 @@ export function selectVisibleContext(state, scope) {
             }
             const parallel = scope.mode === 'parallel';
             if (!parallel) {
-                out.agreements = agreements.filter(a => a.visibility === 'public' || (a.visibility === 'private' && present.has(a.withContactId))).map(clone);
+                out.agreements = agreements.filter(a => a.visibility === 'public' || (a.visibility === 'private' && present.has(a.withContactId) && (scope.currentHome === undefined || sameStoryChat(a.homeChat ?? contacts[a.withContactId]?.homeChat, scope.currentHome)))).map(clone);
             }
             out.chronicles = chronicles.filter(c => {
                 if (parallel && !c.parallelAllowedInStory) return false;
                 if (isPhoneChronicle(c, contacts)) return false; // 纯手机好友的纪事（哪怕 public）不进任何正文
                 if (scope.currentChatId != null) {
                     const home = chronicleHomeChatId(c, contacts);
-                    if (home && home !== scope.currentChatId) return false;
+                    if (scope.currentHome !== undefined) {
+                        const owner = contacts[c.knowerIds?.[0] ?? c.sourceThreadId];
+                        if (home && (!sameStoryChat(c.homeChat ?? owner?.homeChat, scope.currentHome)
+                            || String(home) !== String(scope.currentHome?.chatId))) return false;
+                    } else if (home && home !== scope.currentChatId) return false;
                 }
                 return c.visibility === 'public' || (c.knowerIds ?? []).some(k => present.has(k));
             }).map(clone);

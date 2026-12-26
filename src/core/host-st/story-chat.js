@@ -1,3 +1,4 @@
+import { sameStoryChat } from '../state-view.js';
 import { newId } from '../uuid.js';
 
 export function createStoryChat({ ctx, win }, cleanStory) {
@@ -110,11 +111,9 @@ export function createStoryChat({ ctx, win }, cleanStory) {
         },
         /** 跨卡只读上下文：按 homeChat 从酒馆服务端只读加载对方聊天的楼层；绝不切换当前聊天，失败退回空数组。 */
         async readForeignChat(homeChat) {
-            if (!homeChat?.chatId) return [];
+            if (!sameStoryChat(homeChat, homeChat)) return [];
             const c = ctx();
-            if (homeChat.chatId === (c.getCurrentChatId?.() ?? null)
-                && (homeChat.isGroup ? String(c.groupId) === String(homeChat.groupId)
-                    : !!homeChat.avatar && c.characters?.[c.characterId]?.avatar === homeChat.avatar)) return c.chat ?? [];
+            if (sameStoryChat(homeChat, this.getHomeChatRef())) return c.chat ?? [];
             const fetchFn = win.fetch ?? globalThis.fetch;
             if (typeof fetchFn !== 'function') return [];
             try {

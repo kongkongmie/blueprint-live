@@ -7,6 +7,7 @@ import { makeId } from '../storage/schema.js';
 import { LiveError } from './errors.js';
 import { readStoryForContact, lifeWorld, resolveContactWorld, setLifePeople } from './contact-world.js';
 import { weatherRecord } from '../realtime/story-weather.js';
+import { sameStoryChat, storyChatKey } from './story-chat-key.js';
 import { collectStoryPlaces } from '../memory/story-places.js';
 
 export function createWorldApi(ctx) {
@@ -17,7 +18,7 @@ export function createWorldApi(ctx) {
         const view = getComposedState();
         const contact = view.contacts[contactId] ?? null;
         const world = contact ? resolveContactWorld(contact, view, host.getChatId?.(), store.getPhoneState()) : null;
-        const homeId = contact?.homeChat?.chatId;
+        const homeId = storyChatKey(contact?.homeChat);
         const story = world?.inHome ? storyNow() : foreignWeatherContext.get(homeId) ?? null;
         return { contact, world, story };
     }
@@ -37,7 +38,10 @@ export function createWorldApi(ctx) {
             if (lifeId == null && chatId == null) throw new LiveError('rejected', '当前没有打开的聊天');
             const now = ctx.lifeMeet?.frozen(store.getLifeId()) ?? clock.now();
             const storyTime = storyNow().time;
+            const home = host.getHomeChatRef?.();
+            const profileKey = storyChatKey(home);
             const out = await store.mutateChat(s => {
+                if (lifeId == null && !sameStoryChat(home, host.getHomeChatRef?.())) throw new LiveError("rejected", "正文已切换");
                 if (lifeId != null && !s.modeChosen && patch.worldMode === undefined) s.worldMode = lifeWorld(s, store.getPhoneState().contacts).worldMode === 'parallel' ? 'parallel' : 'co_world';
                 for (const k of ['worldMode', 'routineEnabled', 'calendarAnchor', 'modeChosen', 'lastMeetAnchor']) {
                     if (patch[k] !== undefined) s[k] = structuredClone(patch[k]);
@@ -48,15 +52,14 @@ export function createWorldApi(ctx) {
                 if (s.worldMode === 'story_attached' && patch.routineEnabled === undefined) s.routineEnabled = false;
                 return { worldMode: s.worldMode, routineEnabled: s.routineEnabled, calendarAnchor: s.calendarAnchor, modeChosen: s.modeChosen, lastMeetAnchor: s.lastMeetAnchor };
             }, chatId);
-            const home = host.getHomeChatRef?.();
             await store.mutatePhone(p => {
                 // 人生里没有正文可跟：改一次，这段人生的每一位都跟着变。
                 if (lifeId != null) return setLifePeople(p, patch);
-                p.chatProfiles[chatId] = {
+                p.chatProfiles[profileKey] = {
                     worldMode: out.worldMode,
                     routineEnabled: !!out.routineEnabled,
                     calendarAnchor: out.calendarAnchor ? structuredClone(out.calendarAnchor) : null,
-                    charName: home?.charName ?? p.chatProfiles[chatId]?.charName ?? '',
+                    charName: home?.charName ?? p.chatProfiles[profileKey]?.charName ?? '',
                 };
             });
             scheduler.syncHeartbeat();
@@ -106,7 +109,7 @@ export function createWorldApi(ctx) {
             const context = weatherContext(contactId);
             if (kernel.isEnabled() && context.world?.worldMode === 'story_attached' && !context.world.inHome && context.contact.homeChat) {
                 context.story = (await readStoryForContact(host, context.contact, getSettings().rules.storyHistory, ctx.floorAdjust)).story;
-                foreignWeatherContext.set(context.contact.homeChat.chatId, { time: context.story.time });
+                foreignWeatherContext.set(storyChatKey(context.contact.homeChat), { time: context.story.time });
             }
             return weather.getDualWeather({ ...context, force });
         },

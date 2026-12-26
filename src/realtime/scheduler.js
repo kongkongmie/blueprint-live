@@ -4,6 +4,7 @@
 // 冲突改写与揭晓在 schedule-reveal.js。
 import { readStoryContext } from '../memory/context-reader.js';
 import { shouldSummarizeThread, summarizeThread } from '../memory/soft-summary.js';
+import { refundBudget } from './budget.js';
 import { HOUR_MS, resolveZoneParts } from './clocks.js';
 import { contactWorldInfo, generateSchedules, updatePresence } from './schedule-plan.js';
 import { revealDueMessages } from './schedule-reveal.js';
@@ -102,29 +103,33 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
         const view = getState(curChatId);
         if (lifeId !== store.getLifeId()) return summary;
         const curStory = lifeId == null && curChatId != null ? readStoryContext(host.getChat?.() ?? []) : null;
-        const run = { now, settings, zone, view, curChatId, curStory, isLongOffline, offlineMs, summary };
+        // 固定作用域读到的永远是原人生；还能不能接着发请求，要看现在开着的是不是它。
+        const current = () => kernel.isEnabled() && !isGated() && store.getLifeId() === lifeId && store.getChatId() === curChatId;
+        const refund = () => refundBudget({ store: store.scoped(lifeId), dateStr: zone.dateStr });
+        const run = { now, settings, zone, view, curChatId, curStory, isLongOffline, offlineMs, summary, current, refund };
 
         await generateSchedules(deps, run);   // 1. 每日首开 / 长离线：批生成日程
-        if (isGated() || store.getChatId() !== curChatId) return summary;
+        if (!current()) return summary;
         await updatePresence(deps, run);      // 2. 按今日日程更新在场状态
-        if (isGated() || store.getChatId() !== curChatId) return summary;
+        if (!current()) return summary;
         await revealDueMessages(deps, run);   // 3. 冲突改写 + 揭晓
 
         // 4. 自动软小结检查（满足跨日 >=10 或 满40条，且预算允许）
-        if (isGated() || store.getChatId() !== curChatId) return summary;
+        if (!current()) return summary;
         const latestView = getState(curChatId);
         const threshold = settings.rules?.softSummaryEvery ?? 40;
         for (const [tid, thread] of Object.entries(latestView.threads ?? {})) {
+            if (!current()) return summary;
             if (!latestView.contacts[tid]) continue;
             if (!shouldSummarizeThread(thread, { threshold, todayStr: zone.dateStr, offsetMinutes: zone.offsetMinutes })) continue;
             try {
                 const sr = await summarizeThread({
                     threadId: tid, store: scope, getState: deps.getState, subApi, kernel, clock, getSettings, bus,
-                    dateStr: zone.dateStr, offsetMinutes: zone.offsetMinutes, consumeBudget: true,
+                    dateStr: zone.dateStr, offsetMinutes: zone.offsetMinutes, consumeBudget: true, current,
                 });
                 if (sr.summarized) summary.summarized++;
             } catch (e) {
-                logger.warn?.(`[蓝图Live] 自动软小结失败（${tid}）`, e);
+                logger.warn?.('[蓝图Live] 自动软小结失败', e);
             }
         }
 

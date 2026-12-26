@@ -2,7 +2,7 @@ import { MARK, lifeMeetError } from './meet-shared.js';
 
 const SAVE_BACKOFF_MS = [0, 40, 100];
 
-export function createTurnJournal({ host, st, kernel, state }, { rows, bound, refresh, persist }) {
+export function createTurnJournal({ host, st, kernel, state }, { rows, bound, refresh, persist, verifyOwner }) {
     function mark(row, pending, role) {
         row.extra ??= {};
         row.extra[MARK] = { id: pending.id, role };
@@ -44,13 +44,15 @@ export function createTurnJournal({ host, st, kernel, state }, { rows, bound, re
             await st.waitForNativeSave(check);
             check();
             try {
+                await verifyOwner(true);
+                check();
                 await host.saveChat();
                 check();
                 return;
             } catch (error) {
                 const transient = error.httpStatus === 500 || error.code === 'EPERM' || error.code === 'EBUSY';
                 if (!transient || delay === SAVE_BACKOFF_MS.at(-1) || !kernel.isEnabled()) {
-                    if (error.code === 'RECOVERY_REQUIRED' || error.code === 'CHAT_CHANGED') throw error;
+                    if (['RECOVERY_REQUIRED', 'CHAT_CHANGED', 'SAVE_OWNER', 'OWNER_UNKNOWN', 'WRITER_BUSY'].includes(error.code)) throw error;
                     throw lifeMeetError('SAVE_FAILED', '正文保存失败');
                 }
             }

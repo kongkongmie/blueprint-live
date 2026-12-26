@@ -69,7 +69,7 @@ export async function generateSchedules(d, run) {
     const { now, settings, zone, view, curChatId, curStory, isLongOffline, offlineMs, summary } = run;
     const contacts = Object.values(view.contacts ?? {});
     for (const c of contacts) {
-        if (store.getChatId() !== curChatId) return;
+        if (!run.current()) return;
         const phoneNow = store.getPhoneState();
         const wInfo = contactWorldInfo(c, view, curChatId, phoneNow);
         if (wInfo.worldMode === 'story_attached' || !wInfo.routineEnabled) continue;
@@ -83,7 +83,7 @@ export async function generateSchedules(d, run) {
         const wx = weather && wInfo.worldMode !== 'parallel'
             ? await weather.getDualWeather({ contact: c, world: wInfo, story: wInfo.inHome ? curStory : null, storyOnly: true })
             : { summary: '' };
-        if (store.getChatId() !== curChatId) return;
+        if (!run.current()) { await run.refund(); return; }
         const requestedWm = watermarkOf(store.getPhoneState(), c.id);
         const { messages } = buildBatchRequest(c, getState(curChatId), wInfo, zone, settings, {
             now,
@@ -96,7 +96,8 @@ export async function generateSchedules(d, run) {
         try {
             res = await subApi.request({ messages, purpose: 'live-bg', priority: 'background', manual: false });
         } catch (e) {
-            logger.warn?.(`[蓝图Live] 日程生成失败（${c.name}）`, e);
+            if (e?.notSent) await run.refund();
+            logger.warn?.('[蓝图Live] 日程生成失败', e);
             continue;
         }
 

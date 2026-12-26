@@ -168,14 +168,15 @@ export function createBrain(ctx) {
         knowledge: { status: knowledge.status, update: knowledge.update, search: knowledge.search },
     };
     let wallMemo = {};
-    function readWall() {
+    /** fresh：发请求时用。等长改字、换角色卡这些看不出楼数变化，发出去的必须现读；界面显示才用记下的那份。 */
+    function readWall(fresh = false) {
         const { host } = ctx;
         const supported = host.capabilities?.floor !== false;
         const chatId = supported ? host.getChatId?.() : null;
         const rows = chatId == null ? [] : host.getChat?.() ?? [];
         const last = rows.at(-1);
         const key = JSON.stringify([chatId, rows.length, last?.swipe_id, last?.mes?.length, host.getUserName?.()]);
-        if (wallMemo.key !== key) {
+        if (fresh || wallMemo.key !== key) {
             const raw = rows.length ? host.getCardRawSources?.() : null;
             const story = readFullStory(rows, { chatId, metadata: chatId == null ? null : host.getChatMetadata?.(chatId), clean: host.cleanStory });
             const card = (raw?.fields ?? []).filter(f => ['char_desc', 'char_personality', 'char_scenario'].includes(f.id)).map(f => `${f.label}：${f.content}`).join('\n');
@@ -207,7 +208,7 @@ export function createBrain(ctx) {
     function build(turn) {
         const settings = getSettings(), phone = scope.getPhoneState(), profile = get();
         const contact = phone.contacts[BRAIN], thread = phone.threads[BRAIN];
-        const wall = phone.wall === true ? readWall() : null;
+        const wall = phone.wall === true ? readWall(true) : null;
         const storyUser = ctx.host.capabilities?.floor === false ? '' : realName(ctx.host.getUserName?.());
         const userLabel = profile.callMe || '对方'; // 酒馆里的名字是角色的，不拿来当本名
         const now = clock.now(), zone = realTime(now, settings, offsetMinutes);

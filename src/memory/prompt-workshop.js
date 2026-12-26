@@ -230,7 +230,7 @@ function sceneRequest(scene, f, settings, id) {
             stay: { input: '第三章', stay: { what: id === 'life_stay_sleep' ? 'sleep' : 'study', goal: '第三章', minutes: 25 } },
             letter: { input: letterSignal({ userLabel, text: input }) },
             trip: { input: tripSignal({ userLabel, wish: '海边', items: ['旧相机', '一包糖'], span: 'day' }), mail: { past: ['- 山里的小站'], vars: { cards: 3, hours: 24 } } },
-            heart: { story: { megaTail: '此前约在旧书店。', recent: [{ fm: { time: '傍晚', plot: '外面下起雨。' } }] }, mail: { past: ['- 那本地图 TA 应该会喜欢。'] } },
+            heart: { story: { megaTail: '此前约在旧书店。', recent: [{ fm: { time: '傍晚', plot: '外面下起雨。' } }] } },
             diary: { input: diarySignal({ userLabel, mood: '有点累', weather: '小雨', text: input }) },
         }[scene] });
     case 'peek': return previewPeek(id, settings, { user: userLabel, charName: contact.name, archive });

@@ -8,6 +8,7 @@ import { isThinkingOnly, THINKING_ONLY_MESSAGE } from '../memory/line-protocol.j
 import { messageTokens } from '../memory/request.js';
 import { readReplyMetadata } from './adapters/reply-metadata.js';
 import { isImageTypeRejection } from './adapters/connection-manager.js';
+import { UNKNOWN_MESSAGE } from './outcome.js';
 import { visionFailure } from './adapters/vision.js';
 import { missedImages, sightOf } from './line-info.js';
 import { createImageRoute } from './image-route/probe.js';
@@ -108,7 +109,7 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
                 entry.kind = 'unconfigured';
                 entry.message = adapters.direct ? '还没接模型，先去接一个' : settings.preferBlueprintSubApi ? '主脑里的模型还没配好，去「副 API 中心」看看' : '请先选择可用的酒馆连接配置';
                 record(entry);
-                throw new LiveError(entry.kind, entry.message, { route });
+                throw Object.assign(new LiveError(entry.kind, entry.message, { route }), { notSent: true });
             }
             // 原生思考关不掉的模型，至少把强度压到低。识图与主 API 不动，线路不支持的由适配器自己说。
             const lowReasoning = settings.lowReasoning !== false && !isVision && purpose !== 'chat-vision-test' && adapter.supportsLowReasoning?.() === true;
@@ -184,6 +185,9 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
                 return { ...result, route };
             } catch (error) {
                 const out = error instanceof LiveError ? Object.assign(error, { route: error.route ?? route }) : normalizeError(error, { signal: controller.signal, route });
+                // 交给酒馆去发以后等到超时：对方可能还在写，也可能已经扣了费。
+                if (out.kind === 'timeout' && sent && (route === 'connection' || route === 'main')) out.message = UNKNOWN_MESSAGE; // 类别仍是超时：本来就不自动重发
+                if (!sent) out.notSent = true; // 一次都没发出去：后台预算要退回
                 if (out.kind === 'timeout') out.hint = timeoutHint({ route, lastRole: entry.lastRole, timeoutMs, chars: entry.chars, canDirect: !!(getSettings().api?.connectionProfileId && adapters.connection?.isReady()) });
                 // 只记可识别的错误类别，避免把上游原文、地址或凭据写进诊断。
                 const status = out.status;

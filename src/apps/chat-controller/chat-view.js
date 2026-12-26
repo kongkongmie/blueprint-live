@@ -31,7 +31,7 @@ export function buildChatView(context) {
     const world = data.getWorldState();
     const phone = data.getPhoneState?.() ?? {};
     const hasHomeApi = typeof data.getCurrentHomeChat === 'function';
-    const curChatId = hasHomeApi ? (data.getCurrentHomeChat()?.chatId ?? null) : null;
+    const curChatId = hasHomeApi ? (data.getCurrentHomeChat() ?? null) : null;
     const cw = contact
         ? (hasHomeApi || contact.personaSource === 'phone'
             ? resolveContactWorld(contact, world, curChatId, phone)

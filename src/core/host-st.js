@@ -31,7 +31,7 @@ export function createSillyTavernHost({ getContext, win = globalThis }) {
         window: win,
         drawKey: createTavernDrawKey({ win, headers: () => ctx().getRequestHeaders?.() ?? {} }),
         miao: createMiaoReader(ctx),
-        npcFace: (name, sex, style) => npcFace(ctx(), win, name, sex, style),
+        npcFace: (name, sex, style, salt) => npcFace(ctx(), win, name, sex, style, salt),
         changeNpc: (...args) => changeNpc(ctx(), win, ...args),
         eventTypes: new Proxy({}, { get: (_, k) => ctx().eventTypes?.[k] }),
         on(eventName, fn) {

@@ -18,7 +18,7 @@ const CALL_LINES = 120;
 const STAY_LINES = { 15: 10, 25: 14, 45: 18, 60: 21 };
 const STAY_SHARE = { less: 0.6, normal: 0.8 };
 const WHEN = { letter: '收到信、写回信的这天：', trip: '出门的时候：', diary: 'TA 写日记的这会儿：', heart: '现在：', call: '现在：', stay: '现在：', stage: '见面开始时：', novel: '见面开始时：' };
-const PAST = { letter: 'pastLetters', trip: 'pastTrips', diary: 'pastDiary', heart: 'pastHeart' };
+const PAST = { letter: 'pastLetters', trip: 'pastTrips', diary: 'pastDiary' };
 const VOICE = { call: 'life_call_voice', stay: 'life_stay_voice', letter: 'mail_voice', trip: 'mail_voice', diary: 'mail_voice', heart: 'heart_voice' };
 const clip = (text, max) => text.length > max ? '…' + text.slice(-max) : text;
 
@@ -26,7 +26,7 @@ const clip = (text, max) => text.length > max ? '…' + text.slice(-max) : text;
  * rounds：[{ kind:'novel'|'stage', user, reply, capsule }]，本次见面从早到晚，长文和对戏排在一起。digest：更早那些轮压成的总结。input：用户这一段。
  * 打电话时 rounds 是逐句的 { who, text }，input 是 dial / answer / say / listen。
  * 心声卡片可带 story（正文进展）和 whenText（剧情时间）。
- * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。写信、出门、日记时 mail = { past:[行], vars }。
+ * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。写信、出门、日记时 mail = { past:[行], vars }。心声不带以前写过的：那些只给用户看。
  * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，人设保留。
  */
 export function buildStageMessages({ settings, chatState, contactId, rounds = [], digest = '', input, clockInfo, now, offsetMinutes,
@@ -38,7 +38,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
     const thread = visible.threads[contactId];
     const charName = contact.name;
     const novel = mode === 'novel', call = mode === 'call', line = call || mode === 'stay'; // line：隔着手机连着，还没见面
-    const mailing = Object.hasOwn(PAST, mode); // 一次写完，没有来回
+    const mailing = mode === 'heart' || Object.hasOwn(PAST, mode); // 一次写完，没有来回
     const phoneLimit = mailing ? 24 : line ? 16 : 8;
 
     const deck = resolveContactProfile(contact);

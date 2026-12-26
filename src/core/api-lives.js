@@ -1,3 +1,4 @@
+import { sameVisionTarget } from './api-vision.js';
 import { detachLifeChats } from '../storage/life-chats.js';
 import { createContact, createThread, makeId, normalizeChatState, normalizePhoneState, shardFileName } from '../storage/schema.js';
 import { shardScopeKey, validateShardFileRef } from '../storage/archive.js';
@@ -181,7 +182,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
         if (!record(incoming)) return;
         const { vision, connectionProfileId } = settings.api;
         for (const [key, value] of Object.entries(settingsOf(incoming))) settings[key] = value;
-        settings.api = { ...settings.api, vision: { ...settings.api?.vision, key: vision.key } };
+        settings.api = { ...settings.api, vision: { ...settings.api?.vision, key: sameVisionTarget(settings.api?.vision, vision) ? vision.key : '' } };
         // 连接配置是酒馆里的编号：那边有同一个才换，没有就留着现在用的
         if (!(host.getConnectionProfiles?.() ?? []).some(profile => profile.id === settings.api.connectionProfileId)) settings.api.connectionProfileId = connectionProfileId;
     }

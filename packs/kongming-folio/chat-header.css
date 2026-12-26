@@ -1,0 +1,7 @@
+/* 私聊顶栏：名字优先。宽度看顶栏自己（手机可能装在电脑的框里），按 em 算，字号调大时更早收起。 */
+#bp-live-root .lv-top:has(.lv-fold) {container-type:inline-size;font-size:calc(14px*var(--lv-fs));}
+@container (width < 31em) {
+  #bp-live-root .lv-top .lv-topbuttons .lv-fold {display:none;}
+}
+#bp-live-root .lv-page[data-page=chat] .lv-top small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#bp-live-root .lv-page[data-page=chat] .lv-top small .lv-dot {margin-right:5px;vertical-align:middle;}

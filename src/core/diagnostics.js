@@ -1,26 +1,35 @@
 // 诊断信息：用户一键复制给作者看。只写版本、开关、数量和错误类别；聊天、人设、名字、地址、密钥一律不写。
+// 出口只放白名单里的词（diagnostic-words.js）：上游、存档、异常里的任何原文都不照抄。
+import { safeCodeMessage, safeFinish, safeKind, safeName, safeTitle } from './diagnostic-words.js';
+import { ERROR_KINDS } from './errors.js';
+import { PURPOSES } from './usage.js';
+
 const KEEP = 12;
-const CODE_ERRORS = new Set(['TypeError', 'ReferenceError', 'RangeError']); // 只有代码自己的错才带原话，别的可能夹着内容
+const ROUTES = new Set(['blueprint', 'connection', 'main', 'direct', 'vision', 'none']);
+const CODE_ERRORS = new Set(['TypeError', 'ReferenceError', 'RangeError']); // 只有代码自己的错才看原话
 const two = n => String(n).padStart(2, '0');
 const stamp = at => { const d = new Date(at); return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`; };
 const yes = value => (value ? '开' : '关');
 
 function describe(error) {
+    if (typeof error === 'string') return safeKind(error);
     if (!error || typeof error !== 'object') return '';
-    const words = [error.name, error.code ?? error.kind].filter(value => typeof value === 'string' && /^[\w-]{1,40}$/.test(value));
-    if (CODE_ERRORS.has(error.name)) words.push(String(error.message).slice(0, 160));
-    const spot = /((?:src|packs|prompts)\/[\w/.-]+\.js):(\d+)/.exec(String(error.stack ?? ''));
+    const words = [safeName(error.name), safeKind(error.code) || safeKind(error.kind)];
+    if (CODE_ERRORS.has(error.name)) words.push(safeCodeMessage(error.message));
+    // 只看调用栈的行；原话先剔掉，免得它自己长得像一行栈。
+    const frames = String(error.stack ?? '').replace(String(error.message ?? ''), '').split('\n').filter(line => /^\s*at |@/.test(line)).join('\n');
+    const spot = /((?:src|packs|prompts)\/[\w/.-]+\.js):(\d+)/.exec(frames);
     if (spot) words.push(`${spot[1]}:${spot[2]}`);
-    return words.join(' ');
+    return words.filter(Boolean).join(' ');
 }
 
-/** 包一层日志：照常打印，顺手记下最近几条的标题和错误类别。 */
+/** 包一层日志：照常打印，顺手记下最近几条的固定事件名和错误类别。 */
 export function rememberErrors(logger, now) {
     const rows = [];
     const keep = level => (...args) => {
         logger[level]?.(...args);
-        const title = typeof args[0] === 'string' && args[0].startsWith('[蓝图Live]') ? args[0].slice(8, 80).trim() : '其他';
-        rows.push({ at: now(), title, detail: describe(args.find(item => item && typeof item === 'object')) });
+        const title = typeof args[0] === 'string' && args[0].startsWith('[蓝图Live]') ? safeTitle(args[0].slice(8, 80).trim()) : '其他';
+        rows.push({ at: now(), title, detail: describe(args.find(item => item && typeof item === 'object') ?? args[1]) });
         if (rows.length > KEEP) rows.shift();
     };
     return { rows, logger: { log: (...args) => logger.log?.(...args), warn: keep('warn'), error: keep('error') } };
@@ -32,8 +41,8 @@ export function createDiagnostics({ version, host, store, kernel, subApi, clock,
             const s = store.getSettings(), about = host.about?.() ?? {}, save = host.save?.status();
             const line = subApi.status(), life = store.getLifeId();
             const threads = Object.values(store.getPhoneState()?.threads ?? {});
-            const rows = subApi.getDiagnostics().slice(-8).map(e => [stamp(e.at), e.purpose, e.route, e.ok ? '成功' : `失败 ${/^[\w-]+$/.test(e.kind) ? e.kind : ''}`,
-                `${(e.ms / 1000).toFixed(1)} 秒`, `发 ${e.chars} 字`, `回 ${e.textChars ?? 0} 字`, e.finishReason && `收尾 ${String(e.finishReason).slice(0, 24)}`].filter(Boolean).join(' · '));
+            const rows = subApi.getDiagnostics().slice(-8).map(e => [stamp(e.at), PURPOSES.has(e.purpose) ? e.purpose : '其他', ROUTES.has(e.route) ? e.route : '其他', e.ok ? '成功' : `失败 ${ERROR_KINDS.includes(e.kind) ? e.kind : ''}`,
+                `${(e.ms / 1000).toFixed(1)} 秒`, `发 ${e.chars} 字`, `回 ${e.textChars ?? 0} 字`, e.finishReason && `收尾 ${safeFinish(e.finishReason)}`].filter(Boolean).join(' · '));
             return [
                 `蓝图 Live ${version || '未知'} · 酒馆 ${about.tavern || '未知'}${host.capabilities?.localTools ? '（独立版）' : ''}`,
                 `浏览器 ${about.browser || '未知'} · 窗口 ${about.window || '未知'}`,

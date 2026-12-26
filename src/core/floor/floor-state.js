@@ -2,10 +2,12 @@ import { patchFloorPhone, readFloorPhone } from '../../memory/floor-phone.js';
 import { readStoryContext } from '../../memory/context-reader.js';
 import { clockText } from '../../memory/relative-time.js';
 import { resolveFloorTime } from '../../memory/floor-time.js';
-import { isContactHomeChat } from '../state-view.js';
+import { isContactHomeChat, isStoryLinkedPhone } from '../state-view.js';
 import { mergedPeople } from '../../memory/story-names.js';
 import { readFloor } from '../../storage/floor-replay.js';
 import { groupsFrom } from '../floor-groups.js';
+
+import { storyChatKey } from '../story-chat-key.js';
 
 export const isStoryRow = row => row && !row.is_user && !row.is_system && row.extra?.type !== 'narrator';
 export const roundsOf = row => readFloor(row)?.entries.filter(e => e.type === 'round').length ?? 0;
@@ -34,14 +36,14 @@ export function createFloorState(floor) {
             c.personaSource !== 'phone' && c.source !== 'story_anchor' && c.name === name && isContactHomeChat(c, chatId)
             && (!avatar || !c.homeChat?.avatar || c.homeChat.avatar === avatar));
         const thread = { id: contact?.id ?? dmId, name, kind: 'dm', avatar: host.getCharAvatar?.(name, avatar) ?? '' };
-        const merged = mergedPeople((base ?? getBaseState(chatId)).appData?.storyNames, chatId);
+        const merged = mergedPeople((base ?? getBaseState(chatId)).appData?.storyNames, storyChatKey(home));
         return { rows, chatId, snapshot, latest, raw, home, thread, dmId, contact, name, merged };
     }
     // 正文里先当陌生人收下、后来认出是谁的，旧消息读出来就归到正主名下，不改楼层里的记录
     const aliasOf = (loc, id) => { const to = loc.merged?.[id] ?? id; return to === loc.dmId ? (loc.mainThreadId ?? loc.thread.id) : to; };
     const groupsAt = index => groupsFrom(session.read({ through: index, limit: 0 }));
     const idsAt = (loc, index) => [...new Set([loc.thread.id, loc.dmId, ...Object.keys(groupsAt(index)), ...Object.values(getBaseState(loc.chatId).appData?.storyNames ?? {}).map(n => n.of).filter(id => getBaseState(loc.chatId).contacts[id]),
-        ...Object.values(getBaseState(loc.chatId).contacts).filter(c => (c.source === 'story_anchor' && isContactHomeChat(c, loc.chatId)) || c.storyChats?.includes(String(loc.chatId))).map(c => c.id)])].filter(id => !loc.merged?.[id]);
+        ...Object.values(getBaseState(loc.chatId).contacts).filter(c => (c.source === 'story_anchor' && isContactHomeChat(c, loc.home)) || isStoryLinkedPhone(c, loc.home)).map(c => c.id)])].filter(id => !loc.merged?.[id]);
     const nativeGroup = () => !!(host.getHomeChatRef?.()?.isGroup || host.getCardRawSources?.()?.isGroup);
     function viewIndexOf(loc) {
         return state.focus != null && state.focus < loc.latest && isStoryRow(loc.rows[state.focus]) ? state.focus : loc.latest;
@@ -74,7 +76,7 @@ export function createFloorState(floor) {
     function gateOf(loc, threadId = null) {
         if (!loc?.contact) return false;
         if (threadId != null && !idsAt(loc, viewIndexOf(loc)).includes(threadId)) return false;
-        if (state.enteredChat === loc.chatId) return true;
+        if (state.enteredChat && state.enteredChat === storyChatKey(loc.home)) return true;
         const row = loc.rows[viewIndexOf(loc)];
         return patchFloorPhone(row.mes, null).ok || hasFloorData(loc.rows, loc.latest);
     }
@@ -124,7 +126,7 @@ export function createFloorState(floor) {
         /** 回看某一楼（只读）；不传则回到最新楼。 */
         focus(index) {
             const loc = locate();
-            if (loc && Number.isSafeInteger(index) && isStoryRow(loc.rows[index])) state.enteredChat = loc.chatId;
+            if (loc && Number.isSafeInteger(index) && isStoryRow(loc.rows[index])) state.enteredChat = storyChatKey(loc.home);
             const next = loc && Number.isSafeInteger(index) && index < loc.latest && isStoryRow(loc.rows[index]) ? index : null;
             if (next !== state.focus) state.largePromptConfirmation = null;
             state.focus = next;

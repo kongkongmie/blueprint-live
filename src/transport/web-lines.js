@@ -1,5 +1,6 @@
 import { newId } from '../core/uuid.js';
 import { LiveError } from '../core/errors.js';
+import { mayHaveArrived, neverSent } from './outcome.js';
 import { hashText } from '../memory/context-reader.js';
 import { isImageTypeRejection } from './adapters/connection-manager.js';
 
@@ -69,7 +70,7 @@ export async function createWebLines(host) {
     const safe = ({ key, ...line }) => ({ ...line, hasKey: !!key });
     async function fetchLine(line, path, body, signal) {
         if (host.storage.readOnly) throw new LiveError('storage', '当前标签页只读');
-        if (host.window.navigator?.onLine === false) throw new LiveError('network', '没有网络，发不出消息。请联网后再试。');
+        if (host.window.navigator?.onLine === false) throw Object.assign(new LiveError('network', '没有网络，发不出消息。请联网后再试。'), { notSent: true });
         const url = line.url + path;
         const headers = { 'Content-Type': 'application/json', ...(line.key && { Authorization: 'Bearer ' + line.key }) };
         const options = { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), signal, redirect: 'error' };
@@ -83,13 +84,14 @@ export async function createWebLines(host) {
                     headers: { 'Content-Type': 'application/json', 'X-Live-Grant': token },
                     body: JSON.stringify({ url, method: options.method, key: line.key, body }) });
             } else response = await host.fetch(url, options);
-        } catch {
+        } catch (error) {
             signal?.throwIfAborted();
-            throw new LiveError(body ? 'unknown_outcome' : 'network', '连接中断，请核对地址。若浏览器拦截跨域，请使用启动.cmd。');
+            const unsent = neverSent(String(error?.cause?.code ?? error?.message ?? ''));
+            throw new LiveError(body && !unsent ? 'unknown_outcome' : 'network', '连接中断，请核对地址。若浏览器拦截跨域，请使用启动.cmd。');
         }
         const hints = { 401: '密钥验证失败，请更新密钥', 402: '余额不足，请检查接口账户', 403: '没有访问权限，请核对密钥和模型权限', 502: '服务未响应，请核对地址。若跨域被拦，请用启动.cmd。', 404: '找不到接口，请检查地址与模型', 429: '请求太频繁，请稍后手动重试' };
         if (!response.ok) {
-            const error = new LiveError(response.status >= 500 && body ? 'unknown_outcome' : 'rejected',
+            const error = new LiveError(mayHaveArrived(response.status) && body ? 'unknown_outcome' : 'rejected',
                 hints[response.status] ?? '接口请求失败，请检查线路设置', { status: response.status });
             if (response.status === 400 || response.status === 415 || response.status === 422) {
                 const payload = await response.json().catch(() => null);

@@ -6,7 +6,7 @@ import { createChronicle } from '../memory/agreements.js';
 import { floorAnchor } from '../memory/context-reader.js';
 import { buildMeetTimeAnchorLine } from '../realtime/clocks.js';
 import { createDefaultMeetingSession } from '../storage/schema.js';
-import { isContactHomeChat } from './state-view.js';
+import { isContactHomeChat, sameStoryChat } from './state-view.js';
 
 export const MEET_MAX_LINES = 5;
 export const MEET_LINE_MAX = 260;
@@ -14,6 +14,9 @@ export const MEET_LINE_MAX = 260;
 const cleanLines = lines => (Array.isArray(lines) ? lines : []).map(s => String(s ?? '').replace(/\s+/g, ' ').trim());
 
 export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getState, weather, offsetMinutes } = {}) {
+    let revision = 0;
+    bus.on('enabled:changed', () => { revision++; });
+    bus.on('chat:switched', () => { revision++; });
     const readState = chatId => (getState ? getState(chatId) : store.getChatState(chatId));
     const need = (state, id) => {
         const c = state.contacts[id];
@@ -25,7 +28,7 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
         const curChatId = host.getChatId?.();
         if (contact?.personaSource === 'phone') throw Object.assign(new LiveError('rejected', `${contact.remark || contact.name}是纯手机好友，请在桌面手机的人生里和 TA 见面`), { reason: 'coming_soon' });
         if (curChatId == null) throw new LiveError('rejected', '当前没有打开的聊天，暂时不能见面');
-        if (!isContactHomeChat(contact, curChatId)) {
+        if (!isContactHomeChat(contact, host.getHomeChatRef?.() ?? null)) {
             const label = contact.homeChat?.charName ? `「${contact.homeChat.charName}」的聊天` : '另一个聊天';
             throw Object.assign(
                 new LiveError('rejected', `${contact.remark || contact.name}来自${label}，请先切回那个聊天再点「去见面」`),
@@ -43,12 +46,12 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
             for (const c of chronicles.slice(-MEET_MAX_LINES)) lines.push(c.text);
             return { anchor: 'continue_story', lines: lines.slice(0, MEET_MAX_LINES), createdAt: clock.now() };
         }
-        for (const a of state.agreements.filter(a => a.withContactId === contact.id && a.state === 'active')) {
+        for (const a of state.agreements.filter(a => a.withContactId === contact.id && a.state === 'active' && sameStoryChat(a.homeChat ?? contact.homeChat, contact.homeChat))) {
             const extra = [a.whenText, a.whereText].filter(p => p && !a.text.includes(p)).join('，'); // 约定原文里已有的时间 / 地点不再重复补
             lines.push(extra ? `${a.text}（${extra}）` : a.text);
         }
         // 约定变更的纪事和有效约定重复（还会带上旧地点），不进草稿；只带用户手标的 / 其他来源的近况
-        const chronicles = state.chronicles.filter(c => c.status === 'active' && (c.knowerIds ?? []).includes(contact.id) && !['meet_recap', 'agreement_change'].includes(c.source));
+        const chronicles = state.chronicles.filter(c => c.status === 'active' && (c.knowerIds ?? []).includes(contact.id) && (!c.homeChat || sameStoryChat(c.homeChat, contact.homeChat)) && !['meet_recap', 'agreement_change'].includes(c.source));
         for (const c of chronicles.slice(-2)) lines.push(c.text);
         const anchor = state.worldMode === 'co_world' ? (state.lastMeetAnchor ?? settings.rules.defaultMeetAnchor ?? 'continue_story') : 'continue_story';
         return { anchor, lines: lines.slice(0, MEET_MAX_LINES), createdAt: clock.now() };
@@ -59,7 +62,7 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
             const chatId = host.getChatId?.();
             if (chatId == null) return null;
             const c = readState(chatId).contacts[contactId];
-            if (!c || !isContactHomeChat(c, chatId)) return null;
+            if (!c || !isContactHomeChat(c, host.getHomeChatRef?.() ?? null)) return null;
             return c.meetingSession?.draft ?? null;
         },
 
@@ -111,6 +114,20 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
          */
         async confirmMeet(contactId, { storyTurn = true } = {}) {
             kernel.guard();
+            const version = revision;
+            const home = host.getHomeChatRef?.();
+            const rows = host.getChat?.();
+            const length = rows?.length;
+            const last = rows?.at(-1);
+            const anchorBefore = JSON.stringify(floorAnchor(rows ?? [], (length ?? 0) - 1));
+            let switched = false;
+            const validate = () => {
+                if (switched || !kernel.isEnabled() || version !== revision || !sameStoryChat(home, host.getHomeChatRef?.())
+                    || rows !== host.getChat?.() || rows?.length !== length || rows?.at(-1) !== last
+                    || JSON.stringify(floorAnchor(rows ?? [], (length ?? 0) - 1)) !== anchorBefore) {
+                    throw new LiveError('rejected', '见面等待期间正文已变化');
+                }
+            };
             const now = clock.now();
             const settings = await store.getSettings();
             const view = readState();
@@ -124,72 +141,87 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
                     wxSummary = wx?.summary ?? '';
                 } catch { wxSummary = ''; }
             }
-            const info = await store.mutateChat(state => {
-                state.meetings ??= {};
-                const s = state.meetings[contactId] ?? (contact.meetingSession ? { ...createDefaultMeetingSession(), ...structuredClone(contact.meetingSession) } : createDefaultMeetingSession());
-                if (s.active) throw new LiveError('busy', '已经在见面了');
-                const lines = cleanLines(s.draft?.lines).filter(Boolean);
-                if (!s.draft) throw new LiveError('unknown', '还没有见面草稿，先打开见面预览');
-                if (!lines.length) throw new LiveError('rejected', '至少带一条近况进正文');
-                const anchor = state.worldMode === 'co_world' ? s.draft.anchor : 'continue_story';
-                const timeAnchorLine = buildMeetTimeAnchorLine({
-                    worldMode: state.worldMode,
-                    anchor,
-                    lastMeetAt: s.lastMeet?.at ?? null,
-                    now,
-                    offsetMinutes,
-                    weatherSummary: wxSummary,
-                });
-                const prevPresence = contact.presence === 'meeting' ? (s.prevPresence || 'online') : contact.presence;
-                Object.assign(s, { active: true, startedAt: now, anchor, timeAnchorLine, injectedLines: lines, storyPending: true, error: '', prevPresence });
-                if (state.worldMode === 'co_world') state.lastMeetAnchor = anchor;
-                state.meetings[contactId] = s;
-                if (state.contacts?.[contactId]) {
-                    state.contacts[contactId].meetingSession = structuredClone(s);
-                    state.contacts[contactId].presence = 'meeting';
-                }
-                return { anchor, timeAnchorLine, lines, name: contact.remark || contact.name };
-            }, chatId);
-            bus.emit('meet:requesting', { contactId, ...info });
-            let turn = null;
+            validate();
+            const offSwitch = host.on?.(host.eventTypes?.CHAT_CHANGED, () => { switched = true; });
             try {
-                if (storyTurn && host.requestStoryTurn) turn = await host.requestStoryTurn({ contactId, ...info, guide: `（我带着手机里的约定，去见${info.name}。）` });
-            } catch (cause) {
-                // 引导句由宿主负责撤回（只删本次写入的那一条，没有新 AI 楼才删）；这里只回滚见面会话并告诉用户
-                const retracted = cause?.guideRetracted === true;
-                const reason = cause?.message || '正文没有写成';
-                const message = retracted ? '见面没进正文，已撤回引导句' : cause?.guideRetracted === false ? `见面没进正文：${reason}。引导句还留在正文里，可手动删` : `见面没进正文：${reason}`;
+                const info = await store.mutateChat(state => {
+                    validate();
+                    state.meetings ??= {};
+                    const s = state.meetings[contactId] ?? (contact.meetingSession ? { ...createDefaultMeetingSession(), ...structuredClone(contact.meetingSession) } : createDefaultMeetingSession());
+                    if (s.active) throw new LiveError('busy', '已经在见面了');
+                    const lines = cleanLines(s.draft?.lines).filter(Boolean);
+                    if (!s.draft) throw new LiveError('unknown', '还没有见面草稿，先打开见面预览');
+                    if (!lines.length) throw new LiveError('rejected', '至少带一条近况进正文');
+                    const anchor = state.worldMode === 'co_world' ? s.draft.anchor : 'continue_story';
+                    const timeAnchorLine = buildMeetTimeAnchorLine({
+                        worldMode: state.worldMode,
+                        anchor,
+                        lastMeetAt: s.lastMeet?.at ?? null,
+                        now,
+                        offsetMinutes,
+                        weatherSummary: wxSummary,
+                    });
+                    const prevPresence = contact.presence === 'meeting' ? (s.prevPresence || 'online') : contact.presence;
+                    Object.assign(s, { active: true, startedAt: now, anchor, timeAnchorLine, injectedLines: lines, storyPending: true, error: '', prevPresence });
+                    if (state.worldMode === 'co_world') state.lastMeetAnchor = anchor;
+                    state.meetings[contactId] = s;
+                    if (state.contacts?.[contactId]) {
+                        state.contacts[contactId].meetingSession = structuredClone(s);
+                        state.contacts[contactId].presence = 'meeting';
+                    }
+                    return { anchor, timeAnchorLine, lines, name: contact.remark || contact.name };
+                }, chatId);
+                bus.emit('meet:requesting', { contactId, ...info });
+                let turn = null;
+                try {
+                    validate();
+                    if (storyTurn && host.requestStoryTurn) turn = await host.requestStoryTurn({ validate, contactId, ...info, guide: `（我带着手机里的约定，去见${info.name}。）` });
+                } catch (cause) {
+                    // 引导句由宿主负责撤回（只删本次写入的那一条，没有新 AI 楼才删）；这里只回滚见面会话并告诉用户
+                    const retracted = cause?.guideRetracted === true;
+                    const reason = cause?.message || '正文没有写成';
+                    const message = retracted ? '见面没进正文，已撤回引导句' : cause?.guideRetracted === false ? `见面没进正文：${reason}。引导句还留在正文里，可手动删` : `见面没进正文：${reason}`;
+                    const rollback = () => store.mutateChat(state => {
+                        state.meetings ??= {};
+                        const s = state.meetings[contactId];
+                        if (!s || s.startedAt !== now || !s.storyPending) return;
+                        state.lastMeetAnchor = view.lastMeetAnchor;
+                        Object.assign(s, { active: false, startedAt: null, timeAnchorLine: '', injectedLines: [], storyPending: false, storyRef: null, error: message });
+                        if (state.contacts?.[contactId]) {
+                            Object.assign(state.contacts[contactId].meetingSession, { active: false, startedAt: null, timeAnchorLine: '', injectedLines: [], storyPending: false, storyRef: null, error: message });
+                            state.contacts[contactId].presence = state.contacts[contactId].meetingSession.prevPresence || 'online';
+                        }
+                    }, chatId);
+                    if (sameStoryChat(home, host.getHomeChatRef?.())) await rollback().catch(() => {});
+                    else {
+                        const off = host.on?.(host.eventTypes?.CHAT_CHANGED, () => {
+                            if (!sameStoryChat(home, host.getHomeChatRef?.())) return;
+                            void rollback().then(() => off?.(), () => {});
+                        });
+                    }
+                    bus.emit('meet:failed', { contactId, ...info, error: message, reason, retracted });
+                    throw new LiveError('rejected', `${message}。约定和见面草稿已保留。`, { cause });
+                }
+                const chat = host.getChat?.() ?? [];
+                let floor = Number.isInteger(turn?.floor) ? turn.floor : chat.length - 1;
+                while (floor > 0 && chat[floor]?.is_user) floor--; // 锚在落下的 AI 楼上，不是引导句那条用户楼
+                const storyRef = chat[floor] && !chat[floor].is_user ? floorAnchor(chat, floor) : null;
                 await store.mutateChat(state => {
                     state.meetings ??= {};
-                    const s = state.meetings[contactId];
-                    if (s) Object.assign(s, { active: false, startedAt: null, timeAnchorLine: '', injectedLines: [], storyPending: false, storyRef: null, error: message });
-                    if (state.contacts?.[contactId]) {
-                        Object.assign(state.contacts[contactId].meetingSession, { active: false, startedAt: null, timeAnchorLine: '', injectedLines: [], storyPending: false, storyRef: null, error: message });
-                        state.contacts[contactId].presence = state.contacts[contactId].meetingSession.prevPresence || 'online';
+                    if (state.meetings[contactId]) {
+                        state.meetings[contactId].storyPending = false;
+                        state.meetings[contactId].draft = null;
+                        state.meetings[contactId].storyRef = storyRef;
                     }
-                }, chatId).catch(() => {});
-                bus.emit('meet:failed', { contactId, ...info, error: message, reason, retracted });
-                throw new LiveError('rejected', `${message}。约定和见面草稿已保留。`, { cause });
-            }
-            const chat = host.getChat?.() ?? [];
-            let floor = Number.isInteger(turn?.floor) ? turn.floor : chat.length - 1;
-            while (floor > 0 && chat[floor]?.is_user) floor--; // 锚在落下的 AI 楼上，不是引导句那条用户楼
-            const storyRef = chat[floor] && !chat[floor].is_user ? floorAnchor(chat, floor) : null;
-            await store.mutateChat(state => {
-                state.meetings ??= {};
-                if (state.meetings[contactId]) {
-                    state.meetings[contactId].storyPending = false;
-                    state.meetings[contactId].draft = null;
-                    state.meetings[contactId].storyRef = storyRef;
-                }
-                if (state.contacts?.[contactId]) {
-                    state.contacts[contactId].meetingSession.storyPending = false;
-                    state.contacts[contactId].meetingSession.draft = null;
-                    state.contacts[contactId].meetingSession.storyRef = storyRef;
-                }
-            }, chatId);
-            bus.emit('meet:started', { contactId, ...info });
-            return info;
+                    if (state.contacts?.[contactId]) {
+                        state.contacts[contactId].meetingSession.storyPending = false;
+                        state.contacts[contactId].meetingSession.draft = null;
+                        state.contacts[contactId].meetingSession.storyRef = storyRef;
+                    }
+                }, chatId);
+                bus.emit('meet:started', { contactId, ...info });
+                return info;
+            } finally { offSwitch?.(); }
         },
 
         /** 散场：切回在线、写一条手机纪事（只存手机侧事实 + 当时正文时间，不抄正文）。 */
@@ -208,7 +240,7 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
                 const name = contact.remark || contact.name;
                 const storyTime = state.worldMode === 'story_attached' ? story.time : '';
                 const text = `和${name}见面后回到手机。见面前带进正文的近况：${lines.join('；') || '（无）'}`;
-                const chr = createChronicle({ now, text, contactId, source: 'meet_recap', storyTime, storyRef: s.storyRef ? structuredClone(s.storyRef) : null, homeChatId: chatId });
+                const chr = createChronicle({ now, text, contactId, source: 'meet_recap', storyTime, storyRef: s.storyRef ? structuredClone(s.storyRef) : null, homeChatId: chatId, homeChat: contact.homeChat });
                 s.lastMeet = { at: now, anchor: s.anchor, lines, ...(storyTime ? { storyTime } : {}) };
                 Object.assign(s, { active: false, startedAt: null, timeAnchorLine: '', injectedLines: [], storyPending: false, storyRef: null, error: '' });
                 state.meetings[contactId] = s;

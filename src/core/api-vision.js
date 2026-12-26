@@ -2,8 +2,13 @@
 import { VISION_PRESETS, visionSettings } from '../transport/adapters/vision.js';
 
 /** 换了接口地址又没给新 key 时，旧 key 不能跟着发去新地址。 */
-export const dropStaleKey = (next, current) => (Object.hasOwn(next, 'url') && !Object.hasOwn(next, 'key') && visionSettings(next).url !== current.url
-    ? { ...next, key: '' } : next);
+export function sameVisionTarget(left, right) {
+    const a = visionSettings(left), b = visionSettings(right);
+    return a.url === b.url && a.mode === b.mode;
+}
+
+export const dropStaleKey = (next, current) => !Object.hasOwn(next, 'key') && !sameVisionTarget({ ...current, ...next }, current)
+    ? { ...next, key: '' } : next;
 
 export function createVisionApi({ ctx, kernel, getSettings, subApi, update }) {
     return {
