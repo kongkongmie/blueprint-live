@@ -7,6 +7,7 @@ import { openTextSize } from '../diy.js';
 import { faceOf, openGroupInfo, watchGroup } from '../groups.js';
 import { openContactProfileSheet } from '../contact-profile.js';
 import { personFace } from '../person-home.js';
+import { nickBlock, nickTarget, openNickSheet } from '../nickname.js';
 import { openPeek, peekEntry } from '../peek.js';
 import { openCardCleanSheet, openProfileDeckSheet } from '../profile-deck.js';
 import { run, showError, wire } from '../shared.js';
@@ -14,8 +15,8 @@ import { run, showError, wire } from '../shared.js';
 // 私聊顶部提示（跨卡 / 纯手机 / 借用主 API / 真实分享 / 设定偏重）收进 ··· 菜单，入口上只留小红点。
 function chatNotes(data, v) {
     const costNote = v.enabled && v.costWarning ? `<div class="lv-note lv-chatnote">现在借用写正文的模型回信，会花正文的额度。</div>` : '';
-    const originNote = v.phoneOnly
-        ? data.capabilities?.localTools ? '' : `<div class="lv-note lv-chatnote">纯手机好友 · 和正文没有关系，点右上角可以改 TA 的人设</div>`
+    const originNote = v.contact?.isBrain ? '' : v.phoneOnly
+        ? data.capabilities?.localTools ? '' : `<div class="lv-note lv-chatnote">纯手机好友，聊天不会写入正文。</div>`
         : (!v.inCurrentChat ? `<div class="lv-note lv-chatnote">TA 来自另一段故事（${esc(v.homeChat?.charName || '另一聊天')}）· 在这里聊的不会进当前正文，想用线下模式请切回那边</div>` : '');
     const searchPrompt = !data.capabilities?.localTools && v.needsSearchConsent
         ? `<div class="lv-note lv-chatnote lv-searchprompt"><span>打开「TA 会转真实网页」后，TA 会把网上看到的内容转给你</span>${btn('ask-search-consent', '看说明并打开', 'lv-link')}</div>`
@@ -55,12 +56,14 @@ export function topActions(page, v, c) {
     const eye = v.enabled && data.setPerspective ? perspectiveButton(c.perspective === true) : '';
     const canCall = v.enabled && life && data.call && c.kind !== 'group';
     const lifeGroup = life && c.kind === 'group';
-    const topAct = locked() ? '' : c.isBrain ? btn('brain-profile', icon('persona', 19), 'lv-iconbtn lv-brain-link', '主脑资料') + eye + more : c.kind === 'group' ? (lifeGroup ? btn('group-info', icon('group', 19), 'lv-iconbtn', '群资料') + more : select.groupMore()) : `${btn('profile', icon('persona', 17), 'lv-iconbtn', '资料：人设、口吻与提示词预览')}${canCall ? fold(callKey()) : ''}${eye}${meetBtn}${more}`;
+    const topAct = locked() ? '' : c.isBrain ? btn('brain-profile', icon('persona', 19), 'lv-iconbtn lv-brain-link', '主脑资料') + (canCall ? fold(callKey()) : '') + eye + meetBtn + more : c.kind === 'group' ? (lifeGroup ? btn('group-info', icon('group', 19), 'lv-iconbtn', '群资料') + more : select.groupMore()) : `${btn('profile', icon('persona', 17), 'lv-iconbtn', '资料：人设、口吻与提示词预览')}${canCall ? fold(callKey()) : ''}${eye}${meetBtn}${more}`;
     return { topAct, lifeGroup };
 }
 
-export function chatHeading({ ctx, data, select }, v, { c, name, lifeGroup, contactAvatar, people, topAct }) {
-    return (select.header() ?? heading({ back: 'list', title: name, subtitle: c.isBrain ? '现实时间' : c.kind === 'group' ? `${c.participantIds.length} 位${lifeGroup ? '好友和你' : '联系人'}` : v.status.text, right: topAct, face: v.floor && !people ? personFace(c, contactAvatar, 'lv-byline-avatar') : `<span class="lv-byline-avatar">${faceOf(data, c)}</span>`, mode: ctx.theme.mode }));
+export function chatHeading({ ctx, data, select, locked }, v, { c, name, lifeGroup, contactAvatar, people, topAct }) {
+    const titleBlock = !locked() && !c.isBrain && c.kind !== 'group' && nickTarget(ctx)
+        ? nickBlock(ctx, c, { tag: 'b', status: v.status.text }).html : '';
+    return (select.header() ?? heading({ back: 'list', titleBlock, title: name, subtitle: c.isBrain ? '现实时间' : c.kind === 'group' ? `${c.participantIds.length} 位${lifeGroup ? '好友和你' : '联系人'}` : v.status.text, right: topAct, face: v.floor && !people ? personFace(c, contactAvatar, 'lv-byline-avatar') : `<span class="lv-byline-avatar">${faceOf(data, c)}</span>`, mode: ctx.theme.mode }));
 }
 
 export function resumeBanner({ meeting, data, id }) {
@@ -79,6 +82,10 @@ export function headerHandlers(page) {
             try { await run(ctx, data.brain.sayFirst()); }
             catch (error) { ui.toast(error.message); }
             finally { b.disabled = false; }
+        },
+        nick: (_, button) => {
+            const c = data.getContact(id);
+            if (c && !c.isBrain && c.kind !== 'group') nickBlock(ctx, c, { tag: 'b', status: ctl.view().status.text, onSaved: () => refreshBody() }).handlers.nick(_, button);
         },
         profile: () => openContactProfileSheet(ctx, id, { onUpdated: () => refreshBody() }),
         call: () => ui.navigate(`chat/${id}/call`),
@@ -106,14 +113,15 @@ export function headerHandlers(page) {
         'chat-more': (_, button) => {
             const v = ctl.view();
             const group = v.contact?.kind === 'group';
-            ui.sheet(`<h2>${group ? '群聊' : '私聊'}操作</h2>` + (page.noticeHTML ? `<div class="lv-chatnotes">${page.noticeHTML}</div>` : '')
-                + (v.enabled && data.peek && !v.contact?.isBrain && !group ? peekEntry : '') + '<div class="lv-morelist">' + foldedKeys(button) + (group ? btn('watch', '看他们聊', 'lv-paperbtn') : '') + (v.contact?.isBrain && data.morning ? go('morning/brain', '今天的一页', 'lv-paperbtn') : '') + select.moreHTML()
-                + (editable() ? btn('branches', `聊天分支${data.chatEdit.list(id).list.length ? ` · ${data.chatEdit.list(id).list.length} 条` : ''}`, 'lv-paperbtn') + btn('clear-chat', '清空聊天，重新开始', 'lv-paperbtn') : '') + btn('text-size', '字号', 'lv-paperbtn') + '</div>' + btn('close', '关闭', 'lv-link'), {
+            ui.sheet(`<h2>${v.contact?.isBrain ? '主脑' : group ? '群聊操作' : '私聊操作'}</h2>` + (page.noticeHTML ? `<div class="lv-chatnotes">${page.noticeHTML}</div>` : '')
+                + (v.enabled && data.peek && !group ? peekEntry : '') + '<div class="lv-morelist">' + foldedKeys(button) + (group ? btn('watch', '看他们聊', 'lv-paperbtn') : '') + (v.contact?.isBrain && data.morning ? go('morning/brain', '今天的一页', 'lv-paperbtn') : '') + (v.contact?.isBrain && v.enabled ? go('moments/brain', '朋友圈', 'lv-paperbtn') + go('weibo/brain', '微博', 'lv-paperbtn') + go('mail', '信箱', 'lv-paperbtn') + go('diary/brain', '交换日记', 'lv-paperbtn') + go('schedule/brain', '日程', 'lv-paperbtn') + go('chat/brain/pages', '线下模式', 'lv-paperbtn') : '') + select.moreHTML()
+                + (!group && !v.contact?.isBrain && nickTarget(ctx) ? btn('rename-nick', '改昵称', 'lv-paperbtn') : '') + (editable() ? btn('branches', `聊天分支${data.chatEdit.list(id).list.length ? ` · ${data.chatEdit.list(id).list.length} 条` : ''}`, 'lv-paperbtn') + btn('clear-chat', '清空聊天，重新开始', 'lv-paperbtn') : '') + btn('text-size', '字号', 'lv-paperbtn') + '</div>' + btn('close', '关闭', 'lv-link'), {
                 ariaLabel: group ? '更多群聊操作' : '更多私聊操作',
                 wire: s => wire(s, {
                     watch: () => { ui.closeSheet(); return watchGroup(ctx, id); },
                     ...select.moreHandlers,
                     peek: () => openPeek(ctx, id),
+                    'rename-nick': () => openNickSheet(ctx, id, { onSaved: () => refreshBody() }),
                     branches: () => openBranches(ctx, id),
                     'clear-chat': () => openClearChat(ctx, id),
                     'text-size': () => openTextSize(ctx),

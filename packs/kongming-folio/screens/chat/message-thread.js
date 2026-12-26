@@ -1,3 +1,4 @@
+import { shownName } from '../../../../src/apps/kit.js';
 import { agreementCandidateCard, agreementPin, btn, empty, esc, go, heading, icon, messageBubble, timeSeparator, typingIndicator } from '../../parts.js';
 import { brainWelcome } from '../brain.js';
 import { stayCard } from '../stay.js';
@@ -15,7 +16,7 @@ export function createThreadRenderer(page) {
     return function bodyHTML(v) {
         const c = v.contact;
         if (!c) return heading({ back: 'list', title: '联系人不存在' });
-        const name = c.remark || c.name;
+        const name = shownName(c);
         const contactAvatar = data.getContactAvatar?.(c.id) ?? '';
         const userAvatar = data.getUserProfile?.()?.avatar ?? '';
         const m = v.meeting;

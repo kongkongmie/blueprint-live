@@ -1,4 +1,5 @@
 // 空明手札 · 主屏上的每一样东西怎么画：图标、小组件、装饰。返回 null 就是此刻没什么可看，平时不占地方。
+import { shownName } from '../../../src/apps/kit.js';
 import { feedUnread } from '../../../src/apps/feed-view.js';
 import { weatherSourceLabel } from '../../../src/apps/weather-view.js';
 import { btn, esc, go, icon, portrait } from '../parts.js';
@@ -49,7 +50,7 @@ const PAINT = {
         return { html: `<section class="lv-today" aria-label="今天">${today.map(line).join('')}</section>`, h: today.length > 1 ? 2 : 1 };
     },
     now({ data, first, status }) {
-        return first && { html: go(`chat/${first.id}`, `${face(data, first.id)}<span><b>${esc(first.remark || first.name)}</b><small>${esc(first.doing || '去聊两句吧')}</small></span><em><i class="lv-dot"></i>${esc(status)}</em>`, 'lv-todayrow lv-todaylead', `和${first.name}聊天`) };
+        return first && { html: go(`chat/${first.id}`, `${face(data, first.id)}<span><b>${esc(shownName(first))}</b><small>${esc(first.doing || '去聊两句吧')}</small></span><em><i class="lv-dot"></i>${esc(status)}</em>`, 'lv-todayrow lv-todaylead', `和${shownName(first)}聊天`) };
     },
     read: env => dailyCard(env, 'read'),
     heart: env => dailyCard(env, 'heart'),

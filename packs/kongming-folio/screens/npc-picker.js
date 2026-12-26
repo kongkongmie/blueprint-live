@@ -1,4 +1,4 @@
-import { STYLES, guessSex } from '../../../src/apps/kit.js';
+import { STYLES, guessSex, shownName } from '../../../src/apps/kit.js';
 import { btn, esc, portrait } from '../parts.js';
 import { wire } from './shared.js';
 
@@ -11,7 +11,7 @@ export function npcPicker(ctx, c, priority, back) {
     const action = (act, label, selected) => btn(act, label, 'lv-choice' + (selected ? ' lv-selected' : ''));
     const styles = [['mix', '跟随主题'], ...STYLES];
     const selected = styles.find(([key]) => state.style === key);
-    const sheet = ui.sheet(`<div class="lv-npc-picker"><div class="lv-face-title">${face('')}<div><h2>${esc(c.name)} · 默认头像</h2><p>${priority ? '自定义或角色卡头像优先' : '与当前正文聊天同步'}</p></div></div>
+    const sheet = ui.sheet(`<div class="lv-npc-picker"><div class="lv-face-title">${face('')}<div><h2>${esc(shownName(c))} · 默认头像</h2><p>${priority ? '自定义或角色卡头像优先' : '与当前正文聊天同步'}</p></div></div>
         <div class="lv-options">${action('reroll','换一张')}${action('sex:f','女',state.sex === 'f')}${action('sex:m','男',state.sex === 'm')}${action('hide',state.hidden ? '显示' : '隐藏')}${action('reset','还原')}</div>
         <h3>所有人的画风</h3><p>DiceBear · ${selected[2] ? selected[2] + ' · ' + selected[3] : '随正文主题自动选择'}</p>
         <div class="lv-style-grid">${styles.map(([key,label,author,license]) => btn('style:' + key,face(key) + label, key === state.style ? 'lv-selected' : '', [label,author,license].filter(Boolean).join(' · '))).join('')}</div>

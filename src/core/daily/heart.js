@@ -3,6 +3,8 @@
 import { resolvePhoneClock } from '../../realtime/clocks.js';
 import { buildStageMessages } from '../../memory/stage-prompt.js';
 import { LiveError } from '../errors.js';
+import { isCardHolder } from '../../memory/card-kind.js';
+import { brainFeaturePersona } from '../brain-feature.js';
 import { parseWords } from '../morning.js';
 import { isContactHomeChat } from '../state-view.js';
 
@@ -11,9 +13,9 @@ import { storyChatKey } from '../story-chat-key.js';
 const KEEP = 12;
 const list = value => (Array.isArray(value) ? value : []);
 
-/** 能写心声的人：不是群、不是主脑、手机里有 TA 的底细；用户还不知道是谁的小号不写，免得说漏。 */
-export const canFeel = (contact, thread) => !!contact && !contact.isBrain && contact.kind !== 'group' && !(contact.altOf && !contact.altKnown)
-    && !!(contact.personaCard || contact.profileDeck || thread?.hotMessages?.length);
+/** 能写心声的人：不是群，手机里有 TA 的底细；用户还不知道是谁的小号不写，免得说漏。 */
+export const canFeel = (contact, thread) => !!contact && contact.kind !== 'group' && !(contact.altOf && !contact.altKnown)
+    && !!(contact.isBrain || contact.personaCard || contact.profileDeck || thread?.hotMessages?.length);
 
 /** 随机一位，近来写过的往后排。recent：写过的编号，新的在前。 */
 export function pickPerson(ids, recent, random = Math.random) {
@@ -25,10 +27,9 @@ export function pickPerson(ids, recent, random = Math.random) {
 
 export function createHeart(ctx, jobs, today, random) {
     const { store, clock, me, getSettings, getComposedState, isStoryChat, storyNow, offsetMinutes, budgetTokens } = ctx;
-    /** 眼前是哪部手机；主脑那边、没开正文聊天时没有。 */
+    /** 眼前是哪部手机；没开正文聊天时没有。 */
     function place() {
         const lifeId = store.getLifeId() ?? null;
-        if (lifeId === 'brain') return null;
         if (lifeId != null) return { lifeId, scope: store.scoped(lifeId), chatId: null, mine: () => true };
         const chatId = ctx.host.getChatId?.() ?? null;
         const home = ctx.host.getHomeChatRef?.();
@@ -36,7 +37,7 @@ export function createHeart(ctx, jobs, today, random) {
         return !key || !isStoryChat() ? null : { lifeId, scope: store.story, chatId, key, mine: contact => isContactHomeChat(contact, home) };
     }
     const hearts = at => list(at.scope.getPhoneState()?.hearts).filter(item => item?.contactId && item.text && (item.storyKey ?? null) === (at.key ?? null) && (at.key || item.chatId == null));
-    const people = at => { const view = getComposedState(); return Object.values(view.contacts).filter(c => at.mine(c) && canFeel(c, view.threads[c.id])).map(c => c.id); };
+    const people = at => { const view = getComposedState(); return Object.values(view.contacts).filter(c => at.mine(c) && !isCardHolder(c, view.appData) && canFeel(c, view.threads[c.id])).map(c => c.id); };
     const keyOf = at => `heart:${at.lifeId ?? at.key}:${today().dateStr}`;
     const cardOf = at => hearts(at).find(item => item.date === today().dateStr && getComposedState().contacts[item.contactId]) ?? null;
 
@@ -44,6 +45,7 @@ export function createHeart(ctx, jobs, today, random) {
         const settings = getSettings(), now = clock.now(), view = getComposedState(), who = me(at.lifeId), story = at.lifeId == null ? storyNow() : null;
         const attached = story && view.worldMode === 'story_attached';
         return buildStageMessages({ mode: 'heart', settings, chatState: view, contactId, now, offsetMinutes, budget: budgetTokens,
+            featurePersona: brainFeaturePersona(ctx, view.contacts[contactId], at.lifeId),
             userLabel: who.name || '用户', tavernPersona: who.tavernPersona, story, whenText: attached ? story.time : '',
             clockInfo: attached ? null : resolvePhoneClock({ worldMode: view.worldMode, calendarAnchor: view.calendarAnchor, now, offsetMinutes }) }).messages;
     }
@@ -59,6 +61,7 @@ export function createHeart(ctx, jobs, today, random) {
             if (!ids.length) return Promise.reject(new LiveError('rejected', '先加一位联系人'));
             const date = today().dateStr, before = hearts(at), contactId = pickPerson(ids, before.map(item => item.contactId), random);
             return jobs.run(keyOf(at), async ({ ask }) => {
+                if (at.lifeId === 'brain' && store.getLifeId() !== at.lifeId) throw new LiveError('rejected', '手机已切换');
                 const text = parseWords(await ask(buildMessages(at, contactId)))
                     .slice(0, 3).join('\n').replace(/^[「“"]([^「」“”"]*)[」”"]$/, '$1').slice(0, 600);
                 if (!text) throw new LiveError('empty', '没有收到内容，再试一次');

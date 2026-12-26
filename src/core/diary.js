@@ -75,7 +75,7 @@ export function createDiary(ctx) {
         books() {
             const phone = phoneNow();
             if (!phone) return [];
-            return Object.values(phone.contacts).filter(c => !c.isBrain && c.kind !== 'group').map(({ id }) => {
+            return Object.values(phone.contacts).filter(c => c.kind !== 'group').map(({ id }) => {
                 const own = phone.diary?.[id] ?? {}, pages = own.pages ?? [];
                 return { contactId: id, count: pages.length, unread: pages.some(fresh), away: !!awayPage(own), when: when(due(id)),
                     busy: api.busy(id), draft: !!own.draft, error: own.draft?.error ?? '', at: pages.at(-1)?.handedAt ?? 0 };

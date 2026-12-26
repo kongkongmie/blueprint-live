@@ -1,6 +1,6 @@
 // 空明手札 · 零件（parts）：只把数据画成 HTML 字符串，不碰存档、不发请求。
 // 换版式包时，业务控制器（src/apps/chat-controller.js）原样复用，只换这里的长相。
-import { chatImageSrc, describeMessagePlain, guessSex, paymentStatus, safeHttpUrl, safeImageSrc } from '../../src/apps/kit.js';
+import { chatImageSrc, describeMessagePlain, guessSex, paymentStatus, safeHttpUrl, safeImageSrc, shownName } from '../../src/apps/kit.js';
 import { defaultImageCard, defaultShare, defaultSticker, renderMessageBody } from '../../src/ui/message-parts.js';
 import { icon } from './icons.js';
 
@@ -36,10 +36,10 @@ export const go = (path, inner, cls = '', title = '') => btn(`go:${path}`, inner
 export const label = text => `<small class="lv-kicker">${text}</small>`;
 export const modeButton = mode => btn('mode', icon(mode === 'day' ? 'sun' : 'moon'), 'lv-iconbtn', '切换日夜');
 
-export function heading({ back = 'home', backAction, title = '', subtitle = '', right, face = '', mode = 'day', subtitleAction = '' }) {
+export function heading({ back = 'home', backAction, title = '', subtitle = '', right, face = '', mode = 'day', subtitleAction = '', titleBlock = '' }) {
     const line = `<i class="lv-dot"></i>${esc(subtitle)}`;
     const detail = subtitleAction ? btn(subtitleAction, line + icon('down', 10), 'lv-statuslink', `在场状态：${subtitle}`) : line;
-    return `<header class="lv-top">${btn(backAction || `go:${back}`, icon('back', 20), 'lv-iconbtn', '返回')}${face}<div><b>${esc(title)}</b>${subtitle ? `<small>${detail}</small>` : ''}</div><span class="lv-topbuttons">${right ?? modeButton(mode)}</span></header>`;
+    return `<header class="lv-top">${btn(backAction || `go:${back}`, icon('back', 20), 'lv-iconbtn', '返回')}${face}${titleBlock || `<div><b>${esc(title)}</b>${subtitle ? `<small>${detail}</small>` : ''}</div>`}<span class="lv-topbuttons">${right ?? modeButton(mode)}</span></header>`;
 }
 
 export function empty({ iconName = 'letters', title = '', desc = '', actionHTML = '' } = {}) {
@@ -189,6 +189,6 @@ export const typingIndicator = (name, group) => `<div class="lv-typing" role="st
 
 /** 线下模式预览弹层里的约定行：改期只显示「旧约（删除线）→ 新约」一次，没改期就一行；时间 / 地点只补约定原文里没写的部分。 */
 export const meetRoute = pin => (pin ? `<div class="lv-route">${pin.was ? `<del>${esc(pin.was)}</del>${icon('arrow', 16)}` : ''}<strong>${esc(pin.text)}</strong>${pin.extra ? `<small>${esc(pin.extra)}</small>` : ''}</div>` : '');
-export const meetPreviewHeader = (contact, routeText = '') => `<div class="lv-meethead"><small>手札　/　${esc(contact?.remark || contact?.name || '')}</small><h1>线下模式${icon('book', 26)}</h1></div>${routeText ? `<div class="lv-route"><span>${routeText}</span></div>` : ''}`;
+export const meetPreviewHeader = (contact, routeText = '') => `<div class="lv-meethead"><small>手札　/　${esc(shownName(contact))}</small><h1>线下模式${icon('book', 26)}</h1></div>${routeText ? `<div class="lv-route"><span>${routeText}</span></div>` : ''}`;
 
 export { icon };

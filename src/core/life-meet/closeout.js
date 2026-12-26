@@ -1,4 +1,4 @@
-import { meetAvatar } from '../../storage/life-chats.js';
+import { meetAvatar, meetLife } from '../../storage/life-chats.js';
 import { putNote } from '../../memory/notebook.js';
 import { VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
 
@@ -31,7 +31,7 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
                 candidates: visible.map(({ floor, swipeId }) => ({ floor, swipeId })) } : null;
             await controls.verifyOwner(true);
             await store.mutateSettings(settings => {
-                const life = settings.lives[state.session.lifeId];
+                const life = meetLife(settings, state.session.lifeId);
                 life.meets ??= {};
                 const record = life.meets[sessionId] ??= { id: sessionId, contactId: state.session.contactId, kind: state.session.kind ?? 'novel', place: '', sky: '' };
                 Object.assign(record, { segments, summary, excerpt: summary ? '' : excerpt });
@@ -114,7 +114,7 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
                 return { ...await status(), phase: 'ready' };
             }
             if (!state.session.chatKey) {
-                const record = store.getSettings().lives?.[state.session.lifeId]?.meets?.[state.session.sessionId];
+                const record = meetLife(store.getSettings(), state.session.lifeId)?.meets?.[state.session.sessionId];
                 if (!record) { finish(); return { restored: true }; }
                 state.localRows = clone(record.rows ?? []);
                 const pending = state.session.pending;
@@ -128,7 +128,7 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
                 emit('recovered');
                 return status();
             }
-            const life = store.getSettings().lives?.[state.session.lifeId];
+            const life = meetLife(store.getSettings(), state.session.lifeId);
             const binding = life?.dedicatedChats?.[state.session.contactId];
             if (!sameChat(binding, state.session.chatKey) || meetAvatar(life, state.session.contactId) !== state.session.chatKey.avatar) {
                 throw lifeMeetError('CHAT_CHANGED', '专属聊天绑定已变化，请回到原聊天');

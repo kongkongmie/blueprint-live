@@ -1,5 +1,6 @@
 // 同层「共同经历」：从当前楼层路径上真实存在的记录现算，只读、不落盘。
 // 来源只有三种：本楼消息引出的约定纪事、散场纪事（带楼层锚）、正文 meow_FM 里双方同场的楼。
+import { nameBook, shownRecord } from '../core/names.js';
 import { floorAnchor, parseMeowFM } from './context-reader.js';
 import { replayFloors } from '../storage/floor-replay.js';
 
@@ -63,8 +64,8 @@ function samePlace(a, b) {
     return a === b;
 }
 
-function recordTitle(record) {
-    const text = String(record.text ?? '');
+function recordTitle(record, contact) {
+    const text = shownRecord(record, nameBook([contact]));
     const head = record.source === 'meet_recap' ? text.split('。')[0] : text.replace(/，只有你和 TA 知道。?$/, '');
     return clip(head.replace(/。$/, ''));
 }
@@ -102,14 +103,14 @@ export function deriveExperiences({ rows, through, chatId, contact, userName = '
             floor = resolveAnchor(rows, record.storyRef);
             if (floor == null) {
                 const gone = { chatId, ...record.storyRef };
-                lost.push({ lost: true, title: recordTitle(record), notes: [], start: { floor: gone.floor, anchor: gone }, end: { floor: gone.floor, anchor: gone } });
+                lost.push({ lost: true, title: recordTitle(record, contact), notes: [], start: { floor: gone.floor, anchor: gone }, end: { floor: gone.floor, anchor: gone } });
                 continue;
             }
         } else if (record.source === 'agreement_change') {
             floor = messages.get(record.sourceMsgRange?.fromMsgId);
         }
         if (floor == null || floor > last || !ordinals.has(floor)) continue;
-        const title = recordTitle(record);
+        const title = recordTitle(record, contact);
         const item = itemAt(floor);
         if (title && !item.notes.includes(title)) item.notes.push(title);
     }

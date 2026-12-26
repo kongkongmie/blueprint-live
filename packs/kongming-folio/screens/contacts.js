@@ -1,9 +1,11 @@
 // 空明手札 · 通讯录：首字母分组、「新的朋友」（正文卡）、新建纯手机好友、联系人档案（人设/口吻/提示词预览/城市）。
-import { floorTarget, openPersonHome, personFace, sameTarget } from './person-home.js';
+import { realNameLine, shownName } from '../../../src/apps/kit.js';
+import { floorTarget, sameTarget } from './nickname.js';
+import { openPersonHome, personFace } from './person-home.js';
 import { buildContactsView } from '../../../src/apps/contacts-view.js';
 import { btn, empty, esc, heading, icon, portrait } from '../parts.js';
 import { brainEntry } from './brain.js';
-import { identityRow, openIdentity } from './identity.js';
+import { identityRow } from './identity.js';
 import { openContactProfileSheet, openCreatePhoneContactSheet } from './contact-profile.js';
 import { openStoryImportSheet, storyImportNote } from './story-import.js';
 import { faceOf, groupForm, openCreateGroup } from './groups.js';
@@ -15,12 +17,11 @@ export function contacts(el, ctx) {
     const locked = floor?.historical || floor?.unsupportedGroup || (floor?.gated && floor.readOnly);
     const inLife = data.context?.get?.().type === 'life';
     let filter = '';
-    // 主脑默认就是好友：每段人生的通讯录第一位都是 TA。正文里的手机属于故事，不放。
-    const brain = inLife && data.brain ? () => brainEntry(ctx) : null;
     const badgeOf = p => (p.phoneOnly
         ? '<span class="lv-chip lv-chip-phone">纯手机</span>'
         : (!p.inCurrentChat && p.homeChatLabel ? `<span class="lv-chip">来自 ${esc(p.homeChatLabel)}</span>` : ''));
     const body = () => {
+        const brain = brainEntry(ctx, filter);
         const needle = filter.trim().toLowerCase();
         const v = buildContactsView(data, floor?.gated ? '' : filter);
         if (floor?.gated && needle) {
@@ -31,8 +32,8 @@ export function contacts(el, ctx) {
             v.groups = v.groups.filter(group => group.people.length);
             v.empty = !v.groups.length;
         }
-        if (v.empty) return empty({ title: filter ? '没有匹配的联系人' : brain ? '还没有别的朋友' : '通讯录还空着', desc: filter ? '换一个名字或首字母。' : `点上面「${data.capabilities?.localTools ? '从角色卡添加' : '新的朋友'}」或「新建手机好友」。` });
-        return v.groups.map(g => `<section><h2 class="lv-section-label">${esc(g.initial)}</h2>${g.people.map(p => `<div class="lv-contactline">${floor?.gated && p.kind !== 'group' ? personFace(p, data.getContactAvatar?.(p.id)) : ''}${btn(`go:chat/${p.id}`, `${floor?.gated && p.kind !== 'group' ? '' : faceOf(data, p)}<span class="lv-rowtext"><b>${esc(p.remark || p.name)}${p.city ? `<span class="lv-chip">${esc(p.city)}</span>` : ''}${badgeOf(p)}</b>${p.subtitle ? `<small>${esc(p.subtitle)}</small>` : ''}</span><span class="lv-rowtail">${icon('right', 15)}</span>`, 'lv-entry')}${locked || p.kind === 'group' ? '' : btn(`profile:${p.id}`, icon('edit', 15), 'lv-iconbtn lv-citybtn', `编辑${p.name}的档案与人设`)}</div>`).join('')}</section>`).join('');
+        if (v.empty) return brain || empty({ title: filter ? '没有匹配的联系人' : '通讯录还空着', desc: filter ? '换一个名字或首字母。' : `点上面「${data.capabilities?.localTools ? '从角色卡添加' : '新的朋友'}」或「新建手机好友」。` });
+        return brain + v.groups.map(g => `<section><h2 class="lv-section-label">${esc(g.initial)}</h2>${g.people.map(p => `<div class="lv-contactline">${floor?.gated && p.kind !== 'group' ? personFace(p, data.getContactAvatar?.(p.id)) : ''}${btn(`go:chat/${p.id}`, `${floor?.gated && p.kind !== 'group' ? '' : faceOf(data, p)}<span class="lv-rowtext"><b>${esc(shownName(p))}${p.city ? `<span class="lv-chip">${esc(p.city)}</span>` : ''}${badgeOf(p)}</b>${realNameLine(p) ? `<small class="lv-realname">${esc(realNameLine(p))}</small>` : ''}${p.subtitle ? `<small>${esc(p.subtitle)}</small>` : ''}</span><span class="lv-rowtail">${icon('right', 15)}</span>`, 'lv-entry')}${locked || p.kind === 'group' ? '' : btn(`profile:${p.id}`, icon('edit', 15), 'lv-iconbtn lv-citybtn', `编辑${shownName(p)}的档案与人设`)}</div>`).join('')}</section>`).join('');
     };
     // 整理设定时认出来、还没加的人：灰头像，点开再决定
     const ghosts = () => {
@@ -59,8 +60,8 @@ export function contacts(el, ctx) {
         ui.sheet(`<h2>新的朋友</h2><p class="lv-note">${v.onlyMet ? '已开启：只能加正文里认识了的人。' : '已关闭正文出场限制。'}</p>${v.pending.map(p => `<div class="lv-appitem">${portrait(p.name, '', p.avatarUrl || '')}<div><b>${esc(p.name)}</b><small>${esc(p.brief || '正文主角色')}</small></div>${btn(`addpending:${p.id}`, '通过', 'lv-paperbtn')}</div>`).join('') || empty({ title: '暂无申请', desc: '正文里认识的人都已经是好友了。' })}<form class="lv-inlineform" data-form="addname"><input name="name" maxlength="24" aria-label="手动输入名字" placeholder="手动输入正文里出现过的名字"><button class="lv-paperbtn">添加</button></form><div class="lv-sheetactions">${btn('close', '完成', 'lv-primary')}</div>`, {
             ariaLabel: '新的朋友',
             wire: (sheetEl, close) => wire(sheetEl, {
-                addpending: async id => { try { const c = await data.addContactFromPending(id); ui.toast(`已添加 ${c.name}`); close(); ctx.ui.refresh(); } catch (e) { showError(ctx, e); } },
-            }, { submit: async e => { try { const c = await data.addContactByName(e.target.elements.name.value); ui.toast(`已添加 ${c.name}`); close(); ctx.ui.refresh(); } catch (err) { showError(ctx, err); } } }),
+                addpending: async id => { try { const c = await data.addContactFromPending(id); ui.toast(`已添加 ${shownName(c)}`); close(); ctx.ui.refresh(); } catch (e) { showError(ctx, e); } },
+            }, { submit: async e => { try { const c = await data.addContactByName(e.target.elements.name.value); ui.toast(`已添加 ${shownName(c)}`); close(); ctx.ui.refresh(); } catch (err) { showError(ctx, err); } } }),
         });
     };
     const openProfile = id => openContactProfileSheet(ctx, id, { onUpdated: () => ctx.ui.refresh() });
@@ -81,14 +82,13 @@ export function contacts(el, ctx) {
     };
     const canGroup = () => (inLife ? (data.groups?.options().length ?? 0) >= 2 : !locked && floor?.gated && !floor.readOnly && !floor.generating);
 
-    el.innerHTML = `${heading({ title: '通讯录', mode: ctx.theme.mode })}<div class="lv-folio lv-scroll"><label class="lv-search">${icon('search', 17)}<input type="search" data-contact-search aria-label="搜索联系人" placeholder="搜索联系人"></label>${inLife ? identityRow(data.getIdentity()) : ''}${locked ? '<p class="lv-note">通讯录只读</p>' : `<div class="lv-contact-actions">${data.capabilities?.localTools ? '<button class="lv-btn lv-invitations" data-local-book="cards">从角色卡添加</button>' : btn('friends', `新的朋友 <span>${pendingCount() ? `${pendingCount()} 位可添加` : '正文好友'} ${icon('right', 13)}</span>`, 'lv-invitations')}${btn('newphone', `<span>${icon('plus', 15)} 新建手机好友</span>`, 'lv-invitations')}</div>`}${canGroup() ? btn('newgroup', '发起群聊', 'lv-invitations') : ''}${floor?.unsupportedGroup ? '<p class="lv-note">同层手机暂不支持酒馆原生群聊</p>' : ''}${offNote(ctx)}${data.capabilities?.localTools ? '' : storyImportNote(ctx)}${brain?.() ?? ''}<div data-contact-results>${body()}${ghosts()}</div></div>${socialNav('contacts', unreadOf(ctx))}`;
-    wire(el, { brain: () => openBrain(ctx, 'contacts'), identity: () => openIdentity(ctx, { onSaved: () => ui.refresh() }), person: id => openPersonHome(ctx, id), storyimport: () => openStoryImportSheet(ctx), friends, newgroup: openGroup, newphone: openNewPhone, ghost: openGhost, profile: openProfile, editcity: openProfile }, { input: e => { if (e.target.matches('[data-contact-search]')) { filter = e.target.value; el.querySelector('[data-contact-results]').innerHTML = body() + ghosts(); } } });
+    el.innerHTML = `${heading({ title: '通讯录', mode: ctx.theme.mode })}<div class="lv-folio lv-scroll"><label class="lv-search">${icon('search', 17)}<input type="search" data-contact-search aria-label="搜索联系人" placeholder="搜索联系人"></label>${data.getIdentity ? identityRow(data.getIdentity()) : ''}${locked ? '<p class="lv-note">通讯录只读</p>' : `<div class="lv-contact-actions">${data.capabilities?.localTools ? '<button class="lv-btn lv-invitations" data-local-book="cards">从角色卡添加</button>' : btn('friends', `新的朋友 <span>${pendingCount() ? `${pendingCount()} 位可添加` : '正文好友'} ${icon('right', 13)}</span>`, 'lv-invitations')}${btn('newphone', `<span>${icon('plus', 15)} 新建手机好友</span>`, 'lv-invitations')}</div>`}${canGroup() ? btn('newgroup', '发起群聊', 'lv-invitations') : ''}${floor?.unsupportedGroup ? '<p class="lv-note">同层手机暂不支持酒馆原生群聊</p>' : ''}${offNote(ctx)}${data.capabilities?.localTools ? '' : storyImportNote(ctx)}<div data-contact-results>${body()}${ghosts()}</div></div>${socialNav('contacts', unreadOf(ctx))}`;
+    wire(el, { brain: () => openBrain(ctx, 'contacts'), identity: () => ui.navigate('my-info'), person: id => openPersonHome(ctx, id), storyimport: () => openStoryImportSheet(ctx), friends, newgroup: openGroup, newphone: openNewPhone, ghost: openGhost, profile: openProfile, editcity: openProfile }, { input: e => { if (e.target.matches('[data-contact-search]')) { filter = e.target.value; el.querySelector('[data-contact-results]').innerHTML = body() + ghosts(); } } });
     ui.onRefresh(() => {
-        const pinned = el.querySelector('.lv-brain-entry');
-        if (brain && pinned) pinned.outerHTML = brain();
         const next = data.floor?.status?.();
         if (['gated', 'historical', 'readOnly', 'generating', 'unsupportedGroup', 'chatId', 'floorIndex', 'swipeId']
             .some(k => next?.[k] !== floor?.[k])) return ui.refresh();
+        el.querySelector('.lv-folionav').outerHTML = socialNav('contacts', unreadOf(ctx));
         el.querySelector('[data-contact-results]').innerHTML = body() + ghosts();
     });
 }

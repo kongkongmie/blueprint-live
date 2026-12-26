@@ -44,6 +44,7 @@ import { createProfileDeckApi } from './api-profile-deck.js';
 import { createWorldApi } from './api-world.js';
 import { createRetractions } from './retractions.js';
 import { createCadenceModule } from './cadence-deps.js';
+import { brainFeaturePersona } from './brain-feature.js';
 import { BRAIN, createBrain } from './brain.js';
 import { createAccount } from './account.js';
 import { createFaceApi } from './face-api.js';
@@ -103,7 +104,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     const storyStore = store.story;
     const isStoryChat = () => {
         const home = host.getHomeChatRef?.();
-        return !lifeMeet?.ownsChat() && !Object.values(getSettings().lives ?? {}).some(life => Object.values(life.dedicatedChats ?? {}).some(ref => sameChat(home, ref)));
+        return !lifeMeet?.ownsChat() && ![getSettings().brain?.offline, ...Object.values(getSettings().lives ?? {})].some(life => Object.values(life?.dedicatedChats ?? {}).some(ref => sameChat(home, ref)));
     };
     function getStoryBase(chatId = host.getChatId?.()) {
         const phone = storyStore.getPhoneState();
@@ -179,7 +180,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     // 正文手机（含酒馆群聊）里不跑任何后台请求；status 只认单人卡，群聊靠 gate 挡。
     const inStoryFloor = () => store.getLifeId() == null && !!(floorApi?.gate() || floorApi?.status().active);
     const me = createIdentity({ host, store });
-    const scheduler = createScheduler({ me, kernel, host, store, getState: getComposedState, subApi, clock, bus, weather, getSettings, offsetMinutes, logger, isGated: () => host.storage?.readOnly || store.getLifeId() === BRAIN || lifeMeet?.paused(store.getLifeId()) || store.getLifeId() == null && lifeApiEntered || inStoryFloor() });
+    const scheduler = createScheduler({ me, kernel, host, store, getState: getComposedState, subApi, clock, bus, weather, getSettings, offsetMinutes, logger, featurePersona: (c, id) => brainFeaturePersona(ctx, c, id), isGated: () => host.storage?.readOnly || lifeMeet?.paused(store.getLifeId()) || store.getLifeId() == null && lifeApiEntered || inStoryFloor() });
     const stickers = createStickerLibrary({ registry, getSettings });
     const search = createSearchService({ host, kernel, store, getSettings, clock, offsetMinutes });
     const meetFlow = createMeetFlow({ store, clock, bus, host, kernel, storyNow: () => storyNow(), getState: getComposedState, weather, offsetMinutes });
@@ -195,7 +196,6 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     ctx.arrivals = createArrivals({ ...ctx, paused: id => lifeMeet.paused(id) });
     const call = createCall(ctx);
     const mail = ctx.mail = createMail(ctx);
-    const stay = ctx.stay = createStay({ ...ctx, calling: () => { const now = call.api.get(); return !!now && now.phase !== 'ended'; } });
     const diary = ctx.diary = createDiary(ctx);
     const lifeStage = createLifeStage(ctx, lifeMeet);
     lifeMeet.setHelpers({ localNovel: lifeStage.novel, digest: lifeStage.digest, ensureCard: createLifeCard(ctx) });
@@ -208,6 +208,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     const account = ctx.account = createAccount({ ...ctx, crypto });
     const feats = ctx.feats = createFeats(ctx);
     ctx.brain = createBrain(ctx);
+    const stay = ctx.stay = createStay({ ...ctx, calling: () => { const now = call.api.get(); return !!now && now.phase !== 'ended'; } });
     const morning = ctx.morning = createMorning(ctx);
     const daily = ctx.daily = createDaily({ ...ctx, isStoryChat }, { random: dailyRandom });
     bus.on('brain:changed', ({ restored }) => { if (restored) ctx.brain.arm(); });
@@ -221,7 +222,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     ctx.floor = storyCtx.floor = floor;
     const storyRecord = createStoryRecordModule(storyCtx);
     const storyImport = createStoryImportModule(storyCtx);
-    const lorePeople = ctx.lorePeople = createLorePeople(storyCtx);
+    const lorePeople = ctx.lorePeople = createLorePeople(storyCtx, store);
     const lifeApi = createLives({ store, host, clock, bus, storyStart: createStoryStart(ctx), focusFloor: (index, enter) => enter ? floor.api.focus(index) : floor.api.status() });
     bus.on('context:changed', ({ type }) => {
         if (type === 'life') lifeApiEntered = true;
@@ -316,7 +317,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
 
     function visibleSettings(settings) {
         const { key, ...vision } = settings.api.vision;
-        const { visionCache, imageVerdicts, lives, brain, brainKnowledge, localCards, privacyLock: lockSettings, account: _account, faceSalt: _faceSalt, feats: _feats, usage: _usage, ...rest } = settings;
+        const { visionCache, imageVerdicts, lives, brain, brainKnowledge, localCards, spareIdentities, privacyLock: lockSettings, account: _account, faceSalt: _faceSalt, feats: _feats, usage: _usage, ...rest } = settings;
         const { credential, recovery, ...publicLock } = lockSettings;
         return { ...rest, privacyLock: publicLock, api: { ...settings.api, vision: { ...vision, hasKey: !!key } } };
     }

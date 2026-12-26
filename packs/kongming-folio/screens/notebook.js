@@ -1,3 +1,4 @@
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon } from '../parts.js';
 import { showError, wire } from './shared.js';
 import { openWorkshop } from './prompt-workshop.js';
@@ -13,7 +14,7 @@ export const notebookEntry = () => `<div class="lv-journal-tabs">${Object.entrie
 
 export function openNotebook(ctx, id, tab, back) {
     const { data, ui } = ctx;
-    const c = data.getContact(id), name = c.remark || c.name;
+    const c = data.getContact(id), name = shownName(c);
     const saveId = data.getNotebook(id).saveId;
     let category = '';
     function page(label, body, handlers) {
@@ -105,7 +106,7 @@ export function openRetrieval(ctx, id, back = () => ctx.ui.closeSheet(), el = nu
     const contacts = data.getContacts().filter(c => data.getPhoneState().threads[c.id]?.kind !== 'group');
     const field = (key, label) => `<label class="lv-field">${label}<input type="number" step="0.1" min="0" max="5" name="${key}" value="${o[key]}"></label>`;
     const modeNames = { all: '整本都带（推荐）', auto: data.capabilities?.localTools ? '只挑相关的 · 兼容端点 → 关键词' : '只挑相关的 · 酒馆 → 兼容端点 → 关键词', endpoint: '只挑相关的 · 本机兼容端点 → 关键词', local: '只挑相关的 · 仅关键词' };
-    const books = contacts.map(c => ({ id: c.id, name: c.remark || c.name, saveId: c.homeChat?.chatId }));
+    const books = contacts.map(c => ({ id: c.id, name: shownName(c), saveId: c.homeChat?.chatId }));
     ui.sheet(title('小本本怎么带', '设置　/　记忆')
         + `<label class="lv-field">回信时<select name="mode">${Object.entries(modeNames).map(([v, name]) => `<option value="${v}" ${o.mode === v ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
         + `<p class="lv-note">每条都记得很短，整本带也不多。写到八千字以上，才先舍掉不重要的旧事。</p>${el ? btn('note-style', '改 TA 记事的写法', 'lv-paperbtn') : ''}`

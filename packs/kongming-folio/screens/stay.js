@@ -1,4 +1,5 @@
 // 空明手札 · 一起待着：一页安静的纸，中间是还剩多久，TA 在旁边做自己的事，隔一阵冒一句，浮出来又淡下去。
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon, portrait } from '../parts.js';
 import { createSpeaker } from '../speak.js';
 import { voiceSheet } from './call.js';
@@ -70,7 +71,7 @@ export function stayPage(el, ctx, id) {
     const contact = data.getContact(id), back = () => ui.navigate('chat/' + id);
     const first = data.stay?.get();
     if (!contact || first?.contactId !== id || first.phase === 'ended') return back();
-    const name = contact.remark || contact.name, speaker = createSpeaker(win, VOICE_KEY);
+    const name = shownName(contact), speaker = createSpeaker(win, VOICE_KEY);
     const voiceOn = () => speaker.voices().some(v => v.voiceURI === speaker.picked());
     const mine = () => { const s = data.stay.get(); return s?.contactId === id ? s : null; };
     let sid = first.id, gone = false, fade = null, seen = first.line && first.line.ago > RECENT ? first.line.n : (first.line?.n ?? 0) - 1, poked = 0, drawn = '', bye = false, touched = false;

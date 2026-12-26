@@ -2,6 +2,7 @@
 // 仅在总开关开、且存在开启现实作息的非剧情附属联系人时才挂心跳定时器；无副 API 严格 0 请求。
 // 本文件只做「心跳编排 + tick 串行化」；日程解析在 schedule-parse.js，日程生成与在场状态在 schedule-plan.js，
 // 冲突改写与揭晓在 schedule-reveal.js。
+import { isCardHolder } from '../memory/card-kind.js';
 import { readStoryContext } from '../memory/context-reader.js';
 import { shouldSummarizeThread, summarizeThread } from '../memory/soft-summary.js';
 import { refundBudget } from './budget.js';
@@ -22,7 +23,7 @@ export function lastActiveAt(phone) {
     return last;
 }
 
-export function createScheduler({ me, kernel, host, store, getState, subApi, clock, bus, weather, getSettings, offsetMinutes, logger = console, isGated = () => false } = {}) {
+export function createScheduler({ me, kernel, host, store, getState, subApi, clock, bus, weather, getSettings, offsetMinutes, logger = console, featurePersona, isGated = () => false } = {}) {
     let queue = Promise.resolve();
     let timerId = null;
     let offVis = null;
@@ -33,7 +34,7 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
         const view = getState(curChatId);
         if (view.worldMode !== 'story_attached' && view.routineEnabled) return true;
         const phone = store.getPhoneState();
-        return Object.values(view.contacts ?? {}).some(c => {
+        return Object.values(view.contacts ?? {}).filter(c => !isCardHolder(c, view.appData)).some(c => {
             const info = contactWorldInfo(c, view, curChatId, phone);
             return info.worldMode !== 'story_attached' && info.routineEnabled;
         });
@@ -68,7 +69,7 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
     }
 
     const baseDeps = {
-        kernel, store, subApi, bus, weather, getSettings, getState, logger,
+        kernel, store, subApi, bus, weather, getSettings, getState, logger, featurePersona,
     };
 
     async function runTick(now, lifeId) {
@@ -107,13 +108,18 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
         const storyKey = store.getChatKey();
         const current = () => kernel.isEnabled() && !isGated() && store.getLifeId() === lifeId && store.getChatKey() === storyKey;
         const refund = () => refundBudget({ store: store.scoped(lifeId), dateStr: zone.dateStr });
-        const run = { now, settings, zone, view, curChatId, storyKey, curStory, isLongOffline, offlineMs, summary, current, refund };
+        const run = { lifeId, now, settings, zone, view, curChatId, storyKey, curStory, isLongOffline, offlineMs, summary, current, refund };
 
         await generateSchedules(deps, run);   // 1. 每日首开 / 长离线：批生成日程
         if (!current()) return summary;
         await updatePresence(deps, run);      // 2. 按今日日程更新在场状态
         if (!current()) return summary;
         await revealDueMessages(deps, run);   // 3. 冲突改写 + 揭晓
+
+        if (lifeId === 'brain') {
+            bus.emit('realtime:tick', summary);
+            return summary; // 主脑有自己的记忆流程
+        }
 
         // 4. 自动软小结检查（满足跨日 >=10 或 满40条，且预算允许）
         if (!current()) return summary;

@@ -2,6 +2,7 @@
 // 账本 settings.feats 只有次数和日期：
 //   { counts: { 项: 次数 }, people: { 联系人指纹: { n, last, cleared } }, lastDay, got: { 编号: 日期 }, fresh: [还没告诉主脑的], worn }
 // 只加不减，不设定时器、不发请求；只读聊天和正文，不改它们。日期为空表示「有账本之前就做到了」。
+import { shownName } from './names.js';
 import { resolveZoneParts } from '../realtime/clocks.js';
 import { sha256 } from './account.js';
 import { FEATS, GROUPS } from './feat-list.js';
@@ -101,7 +102,7 @@ const isMine = author => author?.kind === 'me' || (author?.kind === 'alt' && aut
 function countPast(settings, zoneOf) {
     const feats = normalizeFeats();
     const days = new Set();
-    const phones = [[settings.phone, null, true], [settings.brain, null, false], ...Object.values(settings.lives ?? {}).map(life => [life.phone, life, false])];
+    const phones = [[settings.phone, null, true], [settings.brain, { meets: settings.brain?.offline?.meets, chat: settings.brain?.chat }, false], ...Object.values(settings.lives ?? {}).map(life => [life.phone, life, false])];
     for (const [phone, life, story] of phones) {
         for (const [id, current] of Object.entries(phone?.threads ?? {})) {
             const contact = phone.contacts?.[id];
@@ -235,7 +236,7 @@ export function createFeats(ctx) {
     });
     // 人生里的见面：第一段写成了才算见到，重写同一段、后面几段都不再计。
     bus.on('lifeMeet:committed', ({ sessionId, segment }) => {
-        const meet = Object.values(getSettings().lives ?? {}).map(life => life.meets?.[sessionId]).find(Boolean);
+        const meet = [getSettings().brain?.offline, ...Object.values(getSettings().lives ?? {})].map(life => life?.meets?.[sessionId]).find(Boolean);
         if (meet?.segments?.length === 1 && !(segment?.swipeCount > 1)) did('meet');
     });
     const heard = new Set();
@@ -293,7 +294,7 @@ export function createFeats(ctx) {
             }
             const since = Math.min(contact.addedAt > 0 ? contact.addedAt : Infinity, msgs[0]?.createdAt ?? Infinity);
             const { name, remark, avatar = '' } = contact;
-            return [{ who: { id, name: remark || name, avatar, life, here: lifeId === here },
+            return [{ who: { id, name: shownName({ name, remark }), avatar, life, here: lifeId === here },
                 total: msgs.length + stored, opens, late, lateAt, days: Number.isFinite(since) ? Math.max(0, daysApart(zoneOf(since).dateStr, zoneOf(now).dateStr)) : -1 }];
         }));
         const top = (key, least, line) => {

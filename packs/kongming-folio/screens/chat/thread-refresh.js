@@ -5,6 +5,8 @@ export function bindThreadRefresh(page, v0, bodyHTML, composer, observe) {
     const { el, ctx, ui, data, ctl, id, select, scrollDown } = page;
     const { bodyEl } = page;
     page.refreshBody = (why = '') => {
+        // 来消息时保留正在输入的昵称，结束编辑后再根据最新视图重画。
+        if (bodyEl.querySelector?.('.lv-top .lv-nickinput') === el.ownerDocument?.activeElement && el.ownerDocument?.activeElement) return;
         select.sync();
         const v = ctl.view();
         const t = el.querySelector('.lv-thread');

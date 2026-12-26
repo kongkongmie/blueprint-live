@@ -1,3 +1,4 @@
+import { brainFeaturePersona } from './brain-feature.js';
 // 「一次写完、封着等」的共用底子：信箱和交换日记都从这里发请求、记忙闲、在聊天里留条。
 // 写的东西先存成草稿，哪一步失败都原样留着，错误记在草稿上；落完盘才算不忙。
 import { buildStageMessages } from '../memory/stage-prompt.js';
@@ -13,7 +14,7 @@ export function createLifeWriter(ctx, { purpose, changed }) {
     const running = new Map(); // `${lifeId}:${contactId}:${kind}` → AbortController
     const keyOf = (lifeId, contactId, kind) => `${lifeId}:${contactId}:${kind}`;
     const offset = () => resolveZoneParts(clock.now(), { offsetMinutes: ctx.offsetMinutes }).offsetMinutes;
-    const inLife = id => id != null && id !== 'brain';
+    const inLife = id => id != null;
     const phoneNow = () => inLife(store.getLifeId()) ? store.getPhoneState() : null;
 
     return {
@@ -25,7 +26,7 @@ export function createLifeWriter(ctx, { purpose, changed }) {
         need(contactId, refusal) {
             kernel.guard();
             const lifeId = store.getLifeId(), contact = phoneNow()?.contacts?.[contactId];
-            if (!contact || contact.isBrain || contact.kind === 'group') throw new LiveError('rejected', refusal);
+            if (!contact || contact.kind === 'group') throw new LiveError('rejected', refusal);
             if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '线下模式进行中，散场之后再来');
             return { lifeId, contact, scope: store.scoped(lifeId) };
         },
@@ -42,16 +43,19 @@ export function createLifeWriter(ctx, { purpose, changed }) {
                 await keep(draft);
                 changed(contactId);
                 if (!subApi.status({ manual: false }).configured) throw new LiveError('unconfigured', '这里要先接好模型，去设置里接一下');
+                controller.signal.throwIfAborted();
+                if (lifeId === 'brain' && store.getLifeId() !== lifeId) throw new LiveError('cancelled', '手机已切换');
                 const settings = getSettings(), who = me(lifeId), userLabel = who.name || '用户';
                 const chatState = composeState({ phone: scope.getPhoneState(), chat: scope.getChatState() });
                 const contact = chatState.contacts[contactId];
                 const { messages } = buildStageMessages({
-                    ...rest, input: signal(userLabel), settings, chatState, contactId, userLabel, now: at, offsetMinutes: ctx.offsetMinutes, budget: budgetTokens, tavernPersona: who.tavernPersona,
+                    ...rest, featurePersona: brainFeaturePersona(ctx, contact, lifeId), input: signal(userLabel), settings, chatState, contactId, userLabel, now: at, offsetMinutes: ctx.offsetMinutes, budget: budgetTokens, tavernPersona: who.tavernPersona,
                     clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now: at,
                         offsetMinutes: ctx.offsetMinutes }),
                 });
                 const result = await subApi.request({ messages, signal: controller.signal, purpose, priority: 'interactive', manual: false });
                 controller.signal.throwIfAborted();
+                if (lifeId === 'brain' && store.getLifeId() !== lifeId) throw new LiveError('cancelled', '手机已切换');
                 return await commit(parse(result.text, contact.name));
             } catch (error) {
                 const message = controller.signal.aborted ? '' : error?.message || '没有成功，再试一次';

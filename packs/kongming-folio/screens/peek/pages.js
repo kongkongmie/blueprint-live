@@ -43,9 +43,9 @@ export function appPage(phone, app, options) {
 
 const bubble = ({ ref, mine, name, text, note }) => `<div class="lv-peek-bubble${mine ? ' lv-outgoing' : ''}">${face(name)}<div>${ref ? btn('item:' + ref, esc(text)) : `<p>${esc(text)}</p>`}${note ? `<small>${note}</small>` : ''}</div></div>`;
 
-export function threadPage(row, owner) {
+export function threadPage(row, owner, shown = owner) {
     const group = new Set(row.lines.filter(line => line.from !== owner).map(line => line.from)).size > 1;
-    return row.lines.map(line => bubble({ ref: line.id, mine: [owner, '我', 'TA'].includes(line.from), name: line.from, text: line.text, note: group && line.from !== owner ? esc(line.from) : '' })).join('');
+    return row.lines.map(line => bubble({ ref: line.id, mine: [owner, '我', 'TA'].includes(line.from), name: [owner, 'TA'].includes(line.from) ? shown : line.from, text: line.text, note: group && line.from !== owner ? esc(line.from) : '' })).join('');
 }
 
 /** 从 TA 那边看你们俩：TA 的话在右边。没发的话躺在输入框里。 */

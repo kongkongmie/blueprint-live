@@ -1,5 +1,6 @@
 // 双城天气视图模型（纯逻辑，无 DOM）：兼容同步缓存预读与异步 getWeather() 结果。
 export { weatherSourceLabel } from '../realtime/story-weather.js';
+import { shownName } from '../core/names.js';
 import { weatherSnapshot } from '../realtime/story-weather.js';
 import { resolveContactWorld } from '../core/contact-world.js';
 
@@ -53,7 +54,7 @@ export function buildWeatherView(data, { contactId = null, weatherResult = null,
         contacts,
         selectedContact: contact,
         contactCity,
-        contactName: contact ? (contact.remark || contact.name) : '',
+        contactName: contact ? shownName(contact) : '',
         hasAnyCity: !!(userCity || contactCity),
         sameCity,
         cityFilter: ['both', 'me', 'ta'].includes(cityFilter) ? cityFilter : 'both',

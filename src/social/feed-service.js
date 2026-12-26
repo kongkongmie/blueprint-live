@@ -11,6 +11,8 @@ import { feedBlock } from '../memory/prompts.js';
 import { altAuthor, altsOf, MY_ALT, openAlt, publicPost, renameAlt } from './feed-alts.js';
 import { createFollows } from './feed-follow.js';
 import { splitFeed } from './feed-protocol.js';
+import { mixReal, realCandidates, realLines, splitReal } from './feed-real.js';
+import { brainFeaturePersona } from '../core/brain-feature.js';
 import { addComment, addPost, applyFeed, feedAudience, feedContext, rememberAction, visiblePosts } from './feed-store.js';
 
 const reject = message => { throw new LiveError('rejected', message); };
@@ -19,7 +21,7 @@ const required = text => clean(text) || reject('内容不能为空');
 const findPost = (feed, id) => feed.posts.find(p => p.id === id) || reject('找不到这条动态');
 
 export function createFeedService(ctx) {
-    const { host, store, clock, bus, kernel, getSettings, getComposedState, subApi, storyNow } = ctx;
+    const { host, store, clock, bus, kernel, getSettings, getComposedState, subApi, storyNow, search } = ctx;
     // 同层接管时动态读写当前楼层路径，否则读写这段人生自己的 feed。
     const floor = () => (store.getLifeId() == null && ctx.floor?.feed.active() ? ctx.floor.feed : null);
     const user = () => ({ kind: 'me', name: ctx.me().name || '用户' });
@@ -200,7 +202,7 @@ export function createFeedService(ctx) {
             const p = findPost(feed, id);
             if (p.app !== 'weibo') reject('仅微博支持转发');
             p.reposts++;
-            const original = { id, author: p.author, text: p.text, images: p.images, topic: p.topic };
+            const original = { id, author: p.author, text: p.text, images: p.images, topic: p.topic, ...(p.real && { real: p.real }) };
             const out = addPost(feed, { app: 'weibo', text: clean(text), original }, poster(feed, 'weibo', asAlt), 'user', clock.now());
             if (!asAlt) rememberAction(feed, out, '转发');
             return out;
@@ -216,36 +218,44 @@ export function createFeedService(ctx) {
             const settings = getSettings();
             if (layer && !settings.feed.enabled) reject('动态已关闭');
             const contact = contactId ? view.contacts[contactId] : st?.contactId ? view.contacts[st.contactId] :
-                Object.values(view.contacts).find(c => isContactHomeChat(c, home));
-            if (lifeId === 'brain' || contact?.isBrain) reject('主脑没有动态');
+                lifeId === 'brain' ? view.contacts.brain : Object.values(view.contacts).find(c => isContactHomeChat(c, home));
             if (contactId && !contact) reject('找不到联系人');
             const ids = contact ? feedAudience(view, contact.id) : [];
             // 同一段人生、聊天、楼层候选和受众还在刷，就接上那一次，不再发请求。
             const key = JSON.stringify([lifeId, lifeId == null ? storyChatKey(home) ?? chatId : chatId, signature ?? null, [...ids].sort()]);
             if (refreshing.has(key)) return refreshing.get(key);
             const run = async () => {
-                // 手动刷新由旁白写所有人，联系人的小号归属都要交代；主脑没有动态。
-                const altKeys = settings.feed.alts === false ? [] : Object.keys(view.contacts).filter(id => !view.contacts[id].isBrain && view.contacts[id].kind !== 'group');
+                // 手动刷新由旁白写所有人，联系人的小号归属都要交代。
+                const altKeys = settings.feed.alts === false ? [] : Object.keys(view.contacts).filter(id => view.contacts[id].kind !== 'group');
                 const { text, actionIds } = feedContext(view, ids, settings, altKeys);
                 const profile = resolveContactProfile(contact);
                 const userName = user().name;
-                const story = !contact || isContactHomeChat(contact, home) ? storyNow() : null;
+                const story = lifeId !== 'brain' && (!contact || isContactHomeChat(contact, home)) ? storyNow() : null;
                 // 同层动态所有人都可能看到：私聊原文与可能混有手机内容的大总结都不送。
                 const recent = layer ? [] : view.threads[contact?.id]?.hotMessages ?? [];
                 const publicText = text => (layer ? String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】/g, '') : text);
                 const archive = [
                     '用户：' + userName, contact && '当前联系人：' + contact.name,
-                    profile.persona, profile.world, profile.history, profile.relations,
+                    brainFeaturePersona(ctx, contact, lifeId) || profile.persona, profile.world, profile.history, profile.relations,
                     story?.plot, layer ? story?.scene : story?.megaTail,
                     ...(story?.chatHistory ?? []).map(row => row.speaker + '：' + publicText(row.text)),
                     ...recent.filter(m => m.deliveryState === 'sent').slice(-8).map(m => messageLine(m, contact.name, userName)), text,
                 ].filter(Boolean).join('\n');
-                const { messages } = buildFeedRequest(settings, { userName, charName: contact?.name, archive, layer });
-                const res = await subApi.request({ messages, purpose: 'feed', priority: 'interactive', manual: true });
-                const parsed = splitFeed(stripThinking(res.text));
-                if (!parsed.lines.length) reject('没有收到有效动态');
+                const news = await realCandidates({ search, timers: kernel.timers, settings: settings.feed, posts: read()?.posts,
+                    text: recent.slice(-8).map(m => m.text).filter(Boolean).join('\n'), persona: profile.persona });
+                const { messages } = buildFeedRequest(settings, { userName, charName: contact?.name, archive, layer,
+                    real: news.length ? { mode: settings.feed.realNews, items: news } : null });
+                kernel.guard();
+                if (lifeId === 'brain' && store.getLifeId() !== lifeId) reject('手机已切换，本次刷新已放弃');
+                const res = await subApi.request({ messages, purpose: 'feed', priority: 'interactive', manual: lifeId !== 'brain', forceSubApi: lifeId === 'brain' });
+                kernel.guard();
+                if (lifeId === 'brain' && store.getLifeId() !== lifeId) reject('手机已切换，本次刷新已放弃');
+                const found = splitReal(stripThinking(res.text));
+                const parsed = splitFeed(news.length ? found.rest : stripThinking(res.text));
+                if (!parsed.lines.length && !(news.length && found.picks.length)) reject('没有收到有效动态');
+                const lines = mixReal(parsed.lines, found, news, { maxPosts: settings.feed.maxPosts, mode: settings.feed.realNews, userName });
                 if ((lifeId == null && home && !sameStoryChat(home, host.getHomeChatRef?.())) || (layer && layer.signature() !== signature)) reject('正文已切换或剧情已经变化，本次刷新已放弃');
-                return receive({ chatId, lifeId, ids, userName, limits: settings.feed, actionIds, altKeys }, parsed.lines, 'manual', 'gen');
+                return receive({ chatId, lifeId, ids, userName, limits: settings.feed, actionIds, altKeys }, lines, 'manual', 'gen');
             };
             const job = run().finally(() => refreshing.delete(key));
             refreshing.set(key, job);
@@ -286,9 +296,10 @@ export function createFeedService(ctx) {
     };
 }
 
-export function buildFeedRequest(settings, { userName, charName, archive, layer }) {
+export function buildFeedRequest(settings, { userName, charName, archive, layer, real }) {
     return buildTask(settings, 'feed', {
         source: () => archive,
-        task: tpl => feedBlock(tpl, settings, 'feed_refresh_task', { altOwner: settings.feed.alts === false ? '' : '联系人', floor: !!layer }),
+        task: tpl => feedBlock(tpl, settings, 'feed_refresh_task', { altOwner: settings.feed.alts === false ? '' : '联系人', floor: !!layer,
+            real: real && { mode: real.mode, content: realLines(real.items) } }),
     }, { userName, charName });
 }

@@ -183,11 +183,12 @@ function sceneRequest(scene, f, settings, id) {
     const clockInfo = resolvePhoneClock({ worldMode: state.worldMode, now, offsetMinutes: 480 });
     const archive = [contact.name, contact.personaCard, userLabel + '：' + input].filter(Boolean).join('\n');
     const names = { charName: contact.name, userName: userLabel };
+    if (id === 'brain_phone_life') return { messages: [{ role: 'system', content: resolvePrompt(id, settings).text }] };
     if (id === 'vision_caption') return { messages: buildVisionMessages(settings, '').map(({ role, content }) => ({
         role, content: content.map(part => part.type === 'text' ? part.text : '［示例图片］').join('\n'),
     })) };
     // 交给酒馆正文的、夹在人设里的几段不单独占词条，单独看。
-    const alone = { offline_open_intent: { intent: '只写沈既白整理旧地图' }, offline_open_continue: {}, life_meet_supplement: { content: '- 约好今晚在车站见。\n- 沈既白把银杏书签带在身上。' },
+    const alone = { offline_open_intent: { intent: '只写沈既白整理旧地图' }, offline_open_continue: {}, life_meet_world_contact: { charName: contact.name }, life_meet_supplement: { content: '- 约好今晚在车站见。\n- 沈既白把银杏书签带在身上。' },
         story_name_card: { userName: userLabel, known: '<!--手机名片｜晚安勿扰｜沈既白｜小号｜不知道-->' },
         story_alt_known: { handle: '晚安勿扰', real: contact.name }, story_alt_hidden: { handle: '晚安勿扰', real: contact.name } }[id];
     if (alone) return { messages: [{ role: id.startsWith('offline_open_') ? 'user' : 'system', content: fillNames(renderTemplate(resolvePrompt(id, settings).text, alone), names) }] };
@@ -246,7 +247,8 @@ function sceneRequest(scene, f, settings, id) {
             recentChat: archive, agreements: '今晚在车站见', pendingList: '1. 书店还开着。' }, userLabel);
         return buildBatchRequest(contact, state, state, clockInfo, settings, { now, offlineHours: 24, compressed: id === 'schedule_compressed' });
     case 'feed': return buildFeedRequest(id === 'feed_npc_rules' ? { ...settings, feed: { ...settings.feed, npcLevel: 'normal' } } : settings,
-        { archive, ...names, layer: id === 'feed_floor_task' });
+        { archive, ...names, layer: id === 'feed_floor_task', real: id.startsWith('feed_real') ? { mode: 'auto',
+            items: [{ ref: 'F1', sourceLabel: '知乎热榜', title: '旧书集市开了', summary: '每周六上午' }] } : null });
     case 'draw': return buildDrawRequest(settings, { desc: '傍晚的站台，对着玻璃门拍的自己，围巾裹到下巴', name: contact.name, userName: userLabel,
         ...(id === 'draw_looks' ? { persona: contact.personaCard } : { looks: 'adult man, short black hair, grey eyes, thin silver glasses' }) });
     case 'weather': return buildWeatherRequest(settings, { day: clockInfo.dateStr, city: '临江', climateCity: '杭州' }, archive);

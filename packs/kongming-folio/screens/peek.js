@@ -1,4 +1,5 @@
 // 查手机：一部完整的「TA 的手机」。桌面、各个 App 和动手的面板在 peek/ 里，这里管打开、翻页和请求。
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon } from '../parts.js';
 import { openClipRecord } from './chat/story-record.js';
 import { desktop, wallpaper } from './peek/desktop.js';
@@ -12,7 +13,8 @@ const UP = { mine: 'messages', thread: 'messages', hidden: 'album', alt: 'weibo'
 export function openPeek(ctx, id, onBack = ctx.ui.closeSheet) {
     const { data, ui } = ctx, { peek, draw } = data;
     if (!ctx.isEnabled()) return ui.toast('蓝图 Live 已关闭');
-    const owner = data.getContact(id).name;
+    const owner = data.getContact(id).name; // 模型写回来的署名按本名认
+    const shown = () => shownName(data.getContact(id)) || owner;
     const el = ui.sheet('', { ariaLabel: 'TA 的手机' });
     if (!el) return;
     el.classList.add('lv-peek');
@@ -40,8 +42,8 @@ export function openPeek(ctx, id, onBack = ctx.ui.closeSheet) {
         }
         const thread = page === 'thread' ? rowOf(ref) : null;
         const { title, note = '' } = page === 'mine' ? mineTitle(phone) : { title: thread?.name ?? { hidden: '隐藏相册', weibo: '微博', alt: '@' + (data.feed.alts.of(id)?.handle ?? '小号') }[page] ?? app()?.name };
-        const view = page === 'mine' ? minePage(phone, owner) : { foot: '', body: error ? failed() : busy ? waiting(`正在打开${esc(title)}`)
-            : thread ? threadPage(thread, owner) : page === 'weibo' || page === 'alt' ? weiboPage(data.feed, id, owner, page === 'alt')
+        const view = page === 'mine' ? minePage(phone, shown()) : { foot: '', body: error ? failed() : busy ? waiting(`正在打开${esc(title)}`)
+            : thread ? threadPage(thread, owner, shown()) : page === 'weibo' || page === 'alt' ? weiboPage(data.feed, id, owner, page === 'alt')
                 : appPage(phone, page === 'hidden' ? phone.apps.find(item => item.key === 'album') : app(), { draw, hidden: page === 'hidden' }) };
         return `<header class="lv-peek-bar">${btn('up', icon('back', 20), 'lv-iconbtn', '返回')}<div><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div></header>
             <div class="lv-peek-body" data-page="${page}">${view.body}</div>${view.foot}`;

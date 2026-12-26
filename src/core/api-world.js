@@ -28,7 +28,7 @@ export function createWorldApi(ctx) {
         /** 这段人生里大家的时间与作息；剧情手机里返回 null。asked：开局那句「要不要主动找你」答过没有。 */
         getLifeWorld() {
             const id = store.getLifeId();
-            if (id == null || id === 'brain') return null;
+            if (id == null) return null;
             const chat = store.getChatState();
             return { ...lifeWorld(chat, store.getPhoneState()?.contacts), asked: !!chat?.modeChosen };
         },
@@ -37,7 +37,8 @@ export function createWorldApi(ctx) {
             const chatId = host.getChatId?.();
             if (lifeId == null && chatId == null) throw new LiveError('rejected', '当前没有打开的聊天');
             const now = ctx.lifeMeet?.frozen(store.getLifeId()) ?? clock.now();
-            const storyTime = storyNow().time;
+            if (lifeId === 'brain') patch = { ...patch, worldMode: 'parallel', calendarAnchor: null };
+            const storyTime = lifeId === 'brain' ? '' : storyNow().time;
             const home = host.getHomeChatRef?.();
             const profileKey = storyChatKey(home);
             const out = await store.mutateChat(s => {

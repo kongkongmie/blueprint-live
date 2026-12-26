@@ -4,6 +4,7 @@ import { feats } from './screens/feats.js';
 import { feedNotice } from '../../src/apps/feed-view.js';
 import { watchIncoming } from './screens/call.js';
 import { chat } from './screens/chat.js';
+import { myInfo } from './screens/my-info.js';
 import { contacts } from './screens/contacts.js';
 import { diary } from './screens/diary.js';
 import { diy } from './screens/diy.js';
@@ -32,6 +33,7 @@ const pages = {
     home,
     list,
     contacts,
+    'my-info': myInfo,
     chat,
     meet: chat,
     weather,
@@ -55,7 +57,7 @@ export const screens = { meetSheet: meetSheetHook };
 for (const [id, paint] of Object.entries(pages)) {
     screens[id] = (el, ctx, route) => {
         if (ctx.data.feed && ctx.ui.onLeave) ctx.ui.onLeave(ctx.data.feed.onChange(event => {
-            const notice = feedNotice(event);
+            const notice = feedNotice(event, ctx.data.getContacts?.());
             if (notice && ctx.isEnabled()) ctx.ui.toast(notice);
         }));
         const gone = id === 'chat' && /\/feed\/(p\d+)$/.exec(route.path ?? '')?.[1];

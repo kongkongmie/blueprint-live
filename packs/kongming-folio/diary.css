@@ -30,3 +30,4 @@
 #bp-live-root .lv-diaryhead input:focus {border-color:var(--lv-accent);}
 #bp-live-root .lv-diaryhead input:read-only {opacity:.6;}
 @container (min-width:640px) {#bp-live-root .lv-leaf {width:50%;padding-inline:30px;} #bp-live-root .lv-blankleaf {display:block;} #bp-live-root .lv-leaf:nth-child(even) {scroll-snap-align:none;border-left:1px solid var(--lv-border-soft);}}
+#bp-live-root .lv-diarynav .lv-iconbtn {min-width:40px;min-height:40px;}

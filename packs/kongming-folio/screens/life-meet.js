@@ -90,6 +90,7 @@ function createLifePage(weather) {
             else if (a === 'size') s.large = !s.large;
             else if (a === 'eye') s.think = !s.think;
             else if (card) return;
+            else if (a === 'card-choice') s.cardChoice = v;
             else if (a === 'sky') s.sky = chooseSky({ manual: v });
             else if (a === 'place') { s.place = s.place === context.places[v] ? '' : context.places[v]; }
             else if (a === 'kind') s.kind = v;

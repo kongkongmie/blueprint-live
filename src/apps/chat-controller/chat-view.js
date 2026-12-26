@@ -1,3 +1,4 @@
+import { nameBook, shownMessage, shownName, shownRecord } from '../../core/names.js';
 import { quoteText } from '../../memory/message-format.js';
 import { resolveContactWorld } from '../../core/contact-world.js';
 import { buildPromptPreview } from '../prompt-preview.js';
@@ -5,7 +6,7 @@ import { groupMessages } from './message-list.js';
 
 export const STATUS_TEXT = { online: '在线', busy: '忙线', asleep: '可能睡了', meeting: '线下模式中' };
 /** 引用上写谁说的；撤回的那条自己会说清楚。 */
-const speakerOf = (msg, contact) => !msg || msg.kind === 'retracted' ? '' : msg.from === 'me' ? '我' : msg.speaker || contact?.remark || contact?.name || '';
+const speakerOf = (msg, contact, book) => !msg || msg.kind === 'retracted' ? '' : msg.from === 'me' ? '我' : msg.speaker ? book.of(msg.speaker, msg.from) : shownName(contact);
 
 /** 约定一行描述：改期的带上被划掉的旧文本。 */
 export function describeAgreement(a) {
@@ -18,6 +19,7 @@ export function describeAgreement(a) {
 export function buildChatView(context) {
     const { data, contactId, loadedShards, ui, messages } = context;
     const contact = data.getContact(contactId);
+    const book = nameBook(data.getContacts?.());
     const enabled = data.isEnabled();
     const all = messages();
     const queued = all.filter(m => m.from === 'me' && m.deliveryState === 'pending');
@@ -86,13 +88,13 @@ export function buildChatView(context) {
         if (!msg) return item;
         if (msg.kind === 'retracted') {
             const shown = !msg.archived && data.isRetractionPending?.(contactId, msg.id);
-            if (shown) return { ...item, retracting: true, msg: { ...msg, kind: 'text', text: msg.retracted.text, retracted: undefined } };
+            if (shown) return { ...item, retracting: true, msg: { ...shownMessage(msg, book), kind: 'text', text: msg.retracted.text, retracted: undefined } };
             const { by, at, seenByUser } = msg.retracted;
             return { ...item, msg: { id: msg.id, kind: 'retracted', from: msg.from, archived: msg.archived, retracted: { by, at, seenByUser } } };
         }
         const quoted = byId.get(msg.quoteId);
         const quote = quoteText(quoted) || elsewhere[msg.quoteId] || '';
-        return { ...item, quote, ...(quote && { quoteFrom: speakerOf(quoted, contact) }), ...(floor && msg.quoteId && !quote && { quoteGone: true }) };
+        return { ...item, msg: shownMessage(msg, book), quote, ...(quote && { quoteFrom: speakerOf(quoted, contact, book) }), ...(floor && msg.quoteId && !quote && { quoteGone: true }) };
     });
     return {
         enabled, contact, contactId,
@@ -108,7 +110,7 @@ export function buildChatView(context) {
         tokenGuide,
         items,
         quote: quoteText(byId.get(context.quoteId)),
-        quoteFrom: speakerOf(byId.get(context.quoteId), contact),
+        quoteFrom: speakerOf(byId.get(context.quoteId), contact, book),
         empty: all.length === 0,
         pin: active[0] ?? null,
         activeAgreements: active,
@@ -118,7 +120,7 @@ export function buildChatView(context) {
             .filter(c => (c.knowerIds ?? []).includes(contactId) || c.visibility === 'public')
             .map(c => ({
                 id: c.id,
-                text: c.text,
+                text: shownRecord(c, book),
                 status: c.status,
                 source: c.source,
                 storyTime: c.storyTime ?? '',

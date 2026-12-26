@@ -1,6 +1,7 @@
 // 「我是谁」：每段人生有自己的名字、人设和头像，酒馆里换马甲不影响它；没定过就跟随酒馆当前人设。
 // 同层手机属于正文，永远用酒馆当前人设。取用户名字一律走这里，别再直接读宿主。
 import { safeImageSrc } from '../media/sanitize.js';
+import { makeId } from '../storage/schema.js';
 import { LiveError } from './errors.js';
 
 const trimmed = value => String(value ?? '').trim();
@@ -35,9 +36,9 @@ export function createIdentity({ host, store }) {
         const own = lifeId == null ? '' : realName(user.displayName);
         return {
             own: !!own,
-            name: own || realName(host.getUserName?.()) || realName(user.displayName),
+            name: own || (lifeId === 'brain' ? '对方' : realName(host.getUserName?.()) || realName(user.displayName)),
             // 自己定过身份的人生不再拿酒馆人设兜底：那可能是另一个人。
-            get tavernPersona() { return own ? '' : trimmed(host.getUserPersona?.()); },
+            get tavernPersona() { return own || lifeId === 'brain' ? '' : trimmed(host.getUserPersona?.()); },
             // 主脑只另记了「怎么叫我」，人还是酒馆里那个，头像照抓。
             get defaultAvatar() { return own && lifeId !== 'brain' ? '' : safeImageSrc(host.getUserAvatar?.() ?? ''); },
         };
@@ -65,21 +66,54 @@ export function createIdentityApi({ host, store, kernel, bus, me }) {
             if (lifeId != null) bus.emit('lives:changed', { lifeId });
         },
         /** 可以直接拿来用的身份：酒馆人设在前，别的人生里的我在后；同名同人设只留一份。 */
-        listIdentities() {
+        listIdentities({ all = false } = {}) {
+            kernel.guardSession();
             const seen = new Set();
             const out = [];
-            const push = (from, label, raw) => {
+            const push = (from, label, raw, id) => {
                 const item = cleanIdentity(raw);
                 const key = item.name + '\n' + item.persona;
-                if (!item.name || seen.has(key)) return;
+                if (!all && (!item.name || seen.has(key))) return;
                 seen.add(key);
-                out.push({ from, label, ...item });
+                out.push({ from, label, id, ...item });
             };
             for (const item of host.listPersonas?.() ?? []) push('tavern', item.title || '酒馆人设', item);
             for (const [id, life] of Object.entries(store.getSettings().lives ?? {})) {
-                if (id !== store.getLifeId()) push('life', life.name, { ...life.phone.user, name: life.phone.user?.displayName });
+                if (all || id !== store.getLifeId()) {
+                    const user = life.phone.user;
+                    const who = me(id);
+                    push('life', life.name, { name: who.name, persona: user?.persona || who.tavernPersona, avatar: user?.avatar || who.defaultAvatar }, id);
+                }
+            }
+            for (const [id, item] of Object.entries(store.getSettings().spareIdentities ?? {})) {
+                push('spare', '备用身份', item, id);
             }
             return out;
+        },
+        async saveIdentity({ from, id }, raw) {
+            kernel.guard();
+            const item = cleanIdentity(raw);
+            if (!item.name) throw new LiveError('rejected', '请写下名字');
+            if (trimmed(raw.avatar) && !item.avatar) throw new LiveError('rejected', '头像格式不支持');
+            await store.mutateSettings(settings => {
+                kernel.guard();
+                if (from === 'life' && Object.hasOwn(settings.lives, id)) {
+                    writeIdentity(settings.lives[id].phone, item);
+                } else if (from === 'spare' && (id == null || Object.hasOwn(settings.spareIdentities ?? {}, id))) {
+                    (settings.spareIdentities ??= {})[id ?? makeId('identity')] = item;
+                } else throw new LiveError('rejected', '这份身份已变更，请重新打开');
+            });
+            if (from === 'life') bus.emit('lives:changed', { lifeId: id });
+            bus.emit('world:changed', { identity: true });
+        },
+        async removeSpareIdentity(id, { confirm = false } = {}) {
+            kernel.guard();
+            if (!confirm) throw new LiveError('rejected', '请先确认删除备用身份');
+            await store.mutateSettings(settings => {
+                kernel.guard();
+                delete settings.spareIdentities?.[id];
+            });
+            bus.emit('world:changed', { identity: true });
         },
         tavernIdentity: () => tavernIdentity(host),
     };

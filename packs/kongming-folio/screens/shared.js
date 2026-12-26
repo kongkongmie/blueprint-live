@@ -1,4 +1,5 @@
 // 空明手札 · 屏幕共用工具与常量（纯函数 + HTML 片段，无 DOM 副作用）。
+import { safeHttpUrl, shownName } from '../../../src/apps/kit.js';
 import { btn, esc, go, icon, portrait } from '../parts.js';
 
 export const USER_STATUS_PRESETS = ['上班', '摸鱼', '加班中', '通勤路上', '在家休息', '准备睡了'];
@@ -17,6 +18,13 @@ export function wire(el, handlers, extra = {}) {
     el.oninput = extra.input ?? null;
     el.onchange = extra.change ?? null;
     el.onsubmit = extra.submit ? e => { e.preventDefault(); return extra.submit(e); } : null;
+}
+
+/** 打开外部链接前先问一句。 */
+export function confirmVisit(ui, raw) {
+    const url = safeHttpUrl(raw);
+    if (!url) return;
+    ui.sheet(`<h2>打开外部链接？</h2><p class="lv-caption">${esc(url)}</p><div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}<a class="lv-btn lv-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">确认打开</a></div>`, { ariaLabel: '打开外部链接' });
 }
 
 /** 故事时间串里取 hh:mm 和日期文本；没有就用现实时钟。 */
@@ -59,7 +67,7 @@ export const socialNav = (active, unread) => `<nav class="lv-folionav" aria-labe
     .map(([id, t]) => go(id, `${icon(id, 22)}${id === 'list' && unread ? `<i class="lv-count">${unread > 99 ? '99+' : unread}</i>` : ''}${t}`, active === id ? 'lv-current' : '')).join('')}</nav>`;
 
 export const offNote = ctx => (ctx.isEnabled() ? '' : `<div class="lv-note">蓝图 Live 已关闭 · 已存的纪事仍可读。${go('settings', '去开启', 'lv-link')}</div>`);
-export const unreadOf = ctx => ctx.data.getContacts().reduce((n, c) => n + ctx.data.getUnread(c.id), 0);
+export const unreadOf = ctx => ctx.data.getContacts().reduce((n, c) => n + (c.isBrain ? 0 : ctx.data.getUnread(c.id)), ctx.data.brain?.get?.().unread ?? 0);
 export const showError = (ctx, e) => ctx.ui.toast(e?.message ?? String(e));
 export const openBrain = async (ctx, from) => {
     try {
@@ -68,11 +76,12 @@ export const openBrain = async (ctx, from) => {
     } catch (error) { showError(ctx, error); }
 };
 /** 要先选是谁的入口：只有一位就直接去。 */
-export function pickContact(ctx, title, onPick) {
-    const { data, ui } = ctx, people = data.getContacts().filter(c => c.kind !== 'group' && !c.isBrain);
+export function pickContact(ctx, title, onPick, { brain = false } = {}) {
+    const { data, ui } = ctx, people = data.getContacts().filter(c => c.kind !== 'group' && (brain || !c.isBrain));
+    if (brain && !people.some(c => c.isBrain)) people.push({ id: 'brain', name: data.brain?.get()?.name || '主脑', isBrain: true });
     if (!people.length) { ui.toast('先去通讯录加一位'); return ui.navigate('contacts'); }
     if (people.length === 1) return onPick(people[0].id);
-    ui.sheet(`<h2>${esc(title)}</h2><div class="lv-whopick">${people.map((c, i) => btn('who:' + i, `${portrait(c, '', data.getContactAvatar?.(c.id) ?? '')}<b>${esc(c.remark || c.name)}</b>${icon('right', 15)}`)).join('')}</div>${btn('close', '取消', 'lv-link')}`, {
+    ui.sheet(`<h2>${esc(title)}</h2><div class="lv-whopick">${people.map((c, i) => btn('who:' + i, `${portrait(c, '', data.getContactAvatar?.(c.id) ?? '')}<b>${esc(shownName(c))}</b>${icon('right', 15)}`)).join('')}</div>${btn('close', '取消', 'lv-link')}`, {
         ariaLabel: title, wire: (sheet, close) => wire(sheet, { who: i => { close(); onPick(people[Number(i)].id); } }),
     });
 }

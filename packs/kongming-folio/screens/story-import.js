@@ -1,6 +1,8 @@
 // 空明手札 · 正文手机消息待确认：主屏 / 通讯录上的通知条 + 确认面板（新建联系人并导入 / 忽略）。
 // 数据只经 data.getPendingStoryImports / confirmStoryImport / ignoreStoryImport，不碰存档。
-import { floorTarget, personLabel, sameTarget } from './person-home.js';
+import { nameBook } from '../../../src/apps/kit.js';
+import { floorTarget, sameTarget } from './nickname.js';
+import { personLabel } from './person-home.js';
 import { btn, esc, icon } from '../parts.js';
 import { showError, wire } from './shared.js';
 
@@ -20,10 +22,10 @@ export function storyImportNote(ctx) {
     return `${btn('storyimport', `<span class="lv-importnote-text">${icon('letters', 15)}<span>${esc(text)}</span></span><span class="lv-importnote-go">查看 ${icon('right', 13)}</span>`, 'lv-importnote')}`;
 }
 
-function itemHTML(p) {
-    const preview = p.messages.slice(0, 3).map(m => `<li class="${m.mine ? 'lv-mine' : ''}"><small>${esc(m.displayTime)}</small>${esc(m.speaker ? `${m.speaker}：` : '')}${esc(m.rawText)}</li>`).join('');
+function itemHTML(p, book) {
+    const preview = p.messages.slice(0, 3).map(m => `<li class="${m.mine ? 'lv-mine' : ''}"><small>${esc(m.displayTime)}</small>${esc(m.speaker ? `${book.of(m.speaker)}：` : '')}${esc(m.rawText)}</li>`).join('');
     const more = p.messages.length > 3 ? `<li class="lv-more">还有 ${p.messages.length - 3} 条…</li>` : '';
-    const who = p.groupName ? `群聊『${p.groupName}』` : `『${p.senderName}』`;
+    const who = p.groupName ? `群聊『${p.groupName}』` : `『${book.of(p.senderName)}』`;
     const action = p.groupName
         ? `<span class="lv-chip">等待匹配群聊</span>`
         : `${p.identityChoices ? `<select aria-label="正文人物身份"><option value="" disabled selected>请选择身份</option><option value="">新建联系人</option>${p.identityChoices.map(c => `<option value="${esc(c.id)}">${esc(personLabel(c, p.identityChoices))}</option>`).join('')}</select>` : ''}${btn(`confirm:${p.id}`, p.identityChoices ? '确认身份并导入' : '新建联系人并导入', 'lv-smallprimary')}`;
@@ -35,7 +37,8 @@ export function openStoryImportSheet(ctx, { onChanged } = {}) {
     const expectedFloor = floorTarget(data.floor?.status?.());
     const body = () => {
         const list = pendingOf(ctx);
-        return list.length ? list.map(itemHTML).join('') : `<p class="lv-note">没有待确认的了。</p>`;
+        const book = nameBook(data.getContacts?.());
+        return list.length ? list.map(p => itemHTML(p, book)).join('') : `<p class="lv-note">没有待确认的了。</p>`;
     };
     ui.sheet(`<h2>正文里的手机消息</h2><p class="lv-note">请选择消息对应的联系人，也可以新建联系人。</p><div data-import-list>${body()}</div><div class="lv-sheetactions">${btn('close', '完成', 'lv-primary')}</div>`, {
         ariaLabel: '正文手机消息待确认',

@@ -1,4 +1,4 @@
-import { backgroundFor, parseGallery } from '../../../src/apps/kit.js';
+import { backgroundFor, parseGallery, shownName } from '../../../src/apps/kit.js';
 import { RAW } from '../materials.js';
 import { btn, esc, icon } from '../parts.js';
 import { wire } from './shared.js';
@@ -47,7 +47,7 @@ export function openGallery(ctx, kind) {
     if (!ctx.isEnabled()) return ui.toast('请先开启小手机');
     const saved = theme.prefs.backgrounds || [];
     const cover = kind === 'cover', isHome = kind === 'home';
-    const contacts = kind === 'chat' ? `<label class="lv-field">使用范围<select name="scope"><option value="chat">所有聊天</option>${data.getContacts().map(c => `<option value="chat:${esc(c.id)}">仅 ${esc(c.remark || c.name)}</option>`).join('')}</select></label>` : '';
+    const contacts = kind === 'chat' ? `<label class="lv-field">使用范围<select name="scope"><option value="chat">所有聊天</option>${data.getContacts().map(c => `<option value="chat:${esc(c.id)}">仅 ${esc(shownName(c))}</option>`).join('')}</select></label>` : '';
     const title = titles[kind];
     const control = (key, label, max) => `<label>${label}<input type="range" name="${key}" min="0" max="${max}"><output></output></label>`;
     const sheet = ui.sheet(`<div class="lv-gallery"><h2>${title}</h2>${contacts}

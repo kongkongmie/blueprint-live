@@ -1,0 +1,22 @@
+#bp-live-root .lv-my-info {overflow-wrap:anywhere;text-wrap:pretty;padding-bottom:24px;}
+#bp-live-root .lv-my-info :is(.lv-info-actions,.lv-info-face,.lv-rule) {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;}
+#bp-live-root .lv-my-info .lv-info-face b {flex:1;min-width:0;font:500 calc(18px*var(--lv-fs))/1.5 var(--lv-font-title);}
+#bp-live-root .lv-my-info :is(.lv-me-row b,.lv-me-row small,.lv-paperbtn,.lv-chip,.lv-rule h3) {white-space:normal;overflow:visible;max-width:100%;height:auto;text-wrap:pretty;}
+#bp-live-root .lv-my-info :is(select,textarea) {width:100%;min-width:0;max-width:100%;}
+#bp-live-root .lv-info-current {margin-top:10px;padding:14px 16px;background:var(--lv-accent-soft);border-radius:var(--lv-r-m);}
+#bp-live-root .lv-info-current header,#bp-live-root .lv-my-info .lv-info-call {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+#bp-live-root .lv-info-current header strong {flex:none;font:500 calc(14px*var(--lv-fs))/1.5 var(--lv-font-serif);color:var(--lv-accent-ink);}
+#bp-live-root .lv-info-current header span {font-size:calc(13px*var(--lv-fs));text-align:right;}
+#bp-live-root .lv-info-current .lv-me-row b {font:400 calc(22px*var(--lv-fs))/1.4 var(--lv-font-title);}
+#bp-live-root .lv-info-current .lv-me-row small,#bp-live-root .lv-info-current > small {font-size:calc(13px*var(--lv-fs));line-height:1.55;color:var(--lv-ink-2);}
+#bp-live-root .lv-info-current .lv-journal-check {margin:0;min-height:40px;}
+#bp-live-root .lv-my-info .lv-info-call {width:100%;margin-bottom:18px;border-bottom:1px solid var(--lv-border-soft);padding:10px 0;text-align:left;}
+#bp-live-root .lv-info-call span {flex:none;}
+#bp-live-root .lv-info-call b {font-weight:400;text-align:right;color:var(--lv-accent-ink);text-decoration:underline;text-underline-offset:4px;}
+#bp-live-root .lv-info-actions .lv-rule {flex:1;margin:0;}
+#bp-live-root .lv-my-info .lv-info-actions .lv-chip {margin-right:auto;line-height:1.55;font-size:calc(12px*var(--lv-fs));color:var(--lv-ink-2);}
+#bp-live-root .lv-my-info [data-current] {border-inline-start:3px solid var(--lv-accent);}
+#bp-live-root .lv-my-info [data-current] .lv-chip {color:var(--lv-accent-ink);}
+#bp-live-root .lv-my-info :is(.lv-paperbtn,select,summary),#bp-live-root .lv-sheet input[name=callMe] {min-height:40px;}
+#bp-live-root .lv-my-info .lv-journal-paper > button {width:100%;color:var(--lv-accent-ink);}
+#bp-live-root .lv-my-info .lv-journal-paper > p {line-height:1.6;text-wrap:pretty;}

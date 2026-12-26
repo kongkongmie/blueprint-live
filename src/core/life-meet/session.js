@@ -1,5 +1,5 @@
 import { acquireMeetLease } from './lease.js';
-import { meetAvatar } from '../../storage/life-chats.js';
+import { meetAvatar, meetLife } from '../../storage/life-chats.js';
 import { PROMPT, JOURNAL, VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
 
 const cleanIntent = value => Array.from(clean(value)).slice(0, 300).join('').trim();
@@ -28,9 +28,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
         } catch { return null; }
     }
     function belongs(record) {
-        const lives = store.getSettings().lives;
-        if (!record || !Object.hasOwn(lives ?? {}, record.lifeId)) return false;
-        return Object.hasOwn(lives[record.lifeId]?.phone?.contacts ?? {}, record.contactId);
+        return !!record && Object.hasOwn(meetLife(store.getSettings(), record.lifeId)?.phone?.contacts ?? {}, record.contactId);
     }
     const load = (base, owner) => JSON.parse(win.localStorage.getItem(key(base, owner)) ?? 'null');
     let revision = 0;
@@ -148,7 +146,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     /** 在酒馆里：长文和对戏都写进专属聊天；独立版：写在手机自己的存档里。 */
     const route = () => st && host.capabilities?.dedicatedMeet !== false ? 'dedicated' : 'local';
 
-    async function enter({ lifeId, contactId, kind = 'novel', place = '', intent = '', sky = '', weather = '', length = 800 }) {
+    async function enter({ lifeId, contactId, kind = 'novel', cardChoice, place = '', intent = '', sky = '', weather = '', length = 800 }) {
         kernel.guard();
         if (state.opening || state.session) throw lifeMeetError('HOST_BUSY', '线下模式已在进行');
         state.opening = true;
@@ -157,20 +155,25 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             await verifyOwner();
             if (read()) throw lifeMeetError('RECOVERY_REQUIRED', '请先恢复上次的线下模式');
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
-            if (!store.getSettings().lives?.[lifeId]?.phone.contacts[contactId]) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
+            if (!meetLife(store.getSettings(), lifeId)?.phone.contacts[contactId]) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
+            if (lifeId === 'brain' && (store.getLifeId() !== 'brain' || contactId !== 'brain')) throw lifeMeetError('CONTACT_MISSING', '请先打开主脑聊天');
             const dedicated = route() === 'dedicated';
             await verifyOwner();
-            if (dedicated) await state.ensureCard?.({ lifeId, contactId });
+            const contact = meetLife(store.getSettings(), lifeId).phone.contacts[contactId];
+            const chosen = contact.cardOriginName ? (['original', 'phone'].includes(cardChoice) ? cardChoice : contact.meetCardChoice ?? 'original') : null;
+            const ensured = dedicated && await state.ensureCard?.({ lifeId, contactId, cardChoice: chosen });
             kernel.guard();
-            const life = store.getSettings().lives[lifeId];
-            const avatar = meetAvatar(life, contactId);
+            const life = meetLife(store.getSettings(), lifeId);
+            const avatar = ensured || meetAvatar(life, contactId);
+            const effective = chosen === 'original' && avatar !== contact.cardAvatar ? 'phone' : chosen;
             if (dedicated && !(avatar && st.hasCard(avatar))) throw lifeMeetError('CARD_MISSING', '联系人没有可用角色卡');
             const returnKey = current();
             const draft = st.draft();
             const bindings = clone(life);
             // 原来那张卡在酒馆里删掉了，聊天也就没了：换新卡，另开一份。
-            const usable = ref => ref && (ref.avatar === avatar || st.hasCard(ref.avatar)) ? ref : null;
-            const existing = usable(bindings.dedicatedChats?.[contactId]);
+            const usable = ref => ref?.avatar === avatar && (lifeId !== 'brain' || ref.chatId?.startsWith('Live-')) ? ref : null;
+            const alternate = bindings.alternateMeetChats?.[contactId]?.[avatar];
+            const existing = usable(bindings.dedicatedChats?.[contactId]) ?? (alternate?.lifeId === lifeId ? usable(alternate.ref) : null);
             const imported = bindings.importedChats?.[contactId];
             const carry = !!imported && (imported.avatar === avatar || !st.hasCard?.(imported.avatar));
             const chatKey = dedicated ? existing ?? { avatar, chatId: 'Live-' + uuid() } : null;
@@ -200,11 +203,17 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             persist();
             if (chatKey) st.draft('');
             await store.mutateSettings(settings => {
-                const target = settings.lives[lifeId];
+                const target = meetLife(settings, lifeId);
                 target.meets ??= {};
                 target.meets[state.session.sessionId] = { id: state.session.sessionId, contactId, ...setup, segments: [] };
                 if (!chatKey) return;
+                const old = target.dedicatedChats?.[contactId];
+                if (old && old.avatar !== avatar) {
+                    const byContact = (target.alternateMeetChats ??= {});
+                    (byContact[contactId] ??= {})[old.avatar] = { lifeId, ref: old };
+                }
                 (target.dedicatedChats ??= {})[contactId] = chatKey;
+                if (effective) target.phone.contacts[contactId].meetCardChoice = effective;
                 if (carry) delete target.importedChats[contactId];
             });
             return { sessionId: state.session.sessionId, chatKey, returnKey, place: setup.place, intent: setup.intent };
@@ -225,7 +234,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     }
 
     async function readMeet({ lifeId, sessionId }) {
-        const life = store.getSettings().lives?.[lifeId];
+        const life = meetLife(store.getSettings(), lifeId);
         if (Object.hasOwn(life?.meets ?? {}, sessionId)) {
             const { rows: savedRows, committedTurn, ...record } = life.meets[sessionId];
             return clone(record);
@@ -244,7 +253,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             ...([400, 800, 1500].includes(length) && { length }),
         };
         await store.mutateSettings(settings => {
-            const life = settings.lives?.[lifeId];
+            const life = meetLife(settings, lifeId);
             if (!Object.hasOwn(life?.meets ?? {}, sessionId)) throw lifeMeetError('MEET_MISSING', '找不到这一段');
             if (kind !== undefined && !['stage', 'novel'].includes(kind)) throw lifeMeetError('INVALID_ACTION', '未知写法');
             Object.assign(life.meets[sessionId], patch);

@@ -1,3 +1,4 @@
+import { shownName } from '../../../../src/apps/kit.js';
 import { btn, esc } from '../../parts.js';
 import { showError, sw, wire } from '../shared.js';
 
@@ -19,7 +20,7 @@ export function openCreatePhoneContactSheet(ctx, { onCreated } = {}) {
             ? data.capabilities?.localTools ? '<p class="lv-note">人设可以以后再补。</p>' : `<p class="lv-note">纯手机好友不依赖酒馆角色卡、不进任何正文，可随时在人设里写详细设定（不设字数上限）。</p>`
                 + `<form class="lv-formstack" data-form="create-phone">`
                 + `<label class="lv-field">名字<input name="name" maxlength="24" required value="${esc(form.name)}" placeholder="给 TA 起个名字"></label>`
-                + `<label class="lv-field">备注（可选）<input name="remark" maxlength="24" value="${esc(form.remark)}" placeholder="列表与聊天标题优先显示"></label>`
+                + `<label class="lv-field">昵称（可选）<input name="remark" maxlength="24" value="${esc(form.remark)}" placeholder="手机里就这么称呼 TA，TA 不知道"></label>`
                 + `<label class="lv-field">手机人设（不限字数）<textarea name="persona" rows="4" class="lv-textarea" placeholder="性格、背景、经历、和你的关系…">${esc(form.persona)}</textarea></label>`
                 + `<label class="lv-field">网聊口吻（不限字数）<textarea name="chatVoice" rows="2" class="lv-textarea" placeholder="平时发消息怎么说话？例如：短句多、爱用波浪号、很少发语音…">${esc(form.chatVoice)}</textarea></label>`
                 + `<label class="lv-field">TA 的时间<select name="worldMode"><option value="co_world" ${form.worldMode === 'co_world' ? 'selected' : ''}>跟现实同步（时刻与天气和你一样）</option><option value="parallel" ${form.worldMode === 'parallel' ? 'selected' : ''}>自定义时间（不混入现实天气）</option></select></label>`
@@ -51,7 +52,7 @@ export function openCreatePhoneContactSheet(ctx, { onCreated } = {}) {
                             let obj;
                             try { obj = JSON.parse(raw); } catch { showError(ctx, 'JSON 格式有误，请检查括号与引号'); return; }
                             const created = await data.importPhoneContact(obj);
-                            ui.toast(`已导入好友 ${created.name}`);
+                            ui.toast(`已导入好友 ${shownName(created)}`);
                             close();
                             onCreated?.(created);
                             return;
@@ -66,7 +67,7 @@ export function openCreatePhoneContactSheet(ctx, { onCreated } = {}) {
                             routineEnabled: routine,
                             city: elMap.city?.value ?? form.city,
                         });
-                        ui.toast(`已新建手机好友 ${created.name}`);
+                        ui.toast(`已新建手机好友 ${shownName(created)}`);
                         close();
                         onCreated?.(created);
                     } catch (err) { showError(ctx, err); }

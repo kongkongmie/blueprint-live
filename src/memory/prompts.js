@@ -39,10 +39,19 @@ export function withFeedAltRule(text, settings, owner) {
 }
 
 /** 动态任务全文：条数上限、路人、小号、正文里的手机，按设置拼好。altOwner 为空 = 这次没人能开小号。 */
-export function feedTask(settings, id, { altOwner = '', floor = false } = {}) {
+export function feedTask(settings, id, { altOwner = '', floor = false, real } = {}) {
     let text = withFeedNpcRule(renderFeedTemplate(resolvePrompt(id, settings).text, settings.feed), settings, settings.feed.npcLevel);
     if (altOwner) text = withFeedAltRule(text, settings, altOwner);
-    return floor ? insertFeedRule(text, resolvePrompt('feed_floor_task', settings).text) : text;
+    if (floor) text = insertFeedRule(text, resolvePrompt('feed_floor_task', settings).text);
+    return real ? insertFeedRule(text, realRule(settings, real)) : text;
+}
+
+/** 混真热点的写法和候选清单；「看情况」再加一条世界对不上就不放。 */
+function realRule(settings, { mode, content }) {
+    const max = settings.feed.maxPosts;
+    const count = max == null ? '几条（和自己编的微博差不多多）' : `最多 ${Math.floor(max / 2)} 条`;
+    const fit = mode === 'auto' ? [resolvePrompt('feed_real_fit', settings).text] : [];
+    return [...fit, renderTemplate(resolvePrompt('feed_real_rules', settings).text, { count, content })].join('\n');
 }
 
 /** 放进请求的动态任务。改过的词条漏了 {{setvar}} 时，尾部格式沿用默认那一句。 */

@@ -16,12 +16,12 @@
 #bp-live-root .lv-home-date h1 {flex:1;min-width:0;margin:0;font-weight:400;}
 #bp-live-root .lv-homeclock {display:block;margin-left:-3px;color:var(--lv-ink);font:200 68px/1 "Segoe UI Light","Segoe UI","HarmonyOS Sans SC","PingFang SC",system-ui,sans-serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums;}
 #bp-live-root .lv-home-date time {display:block;margin-top:8px;color:var(--lv-ink-2);font:400 calc(14px*var(--lv-fs))/1.5 var(--lv-font-sans);letter-spacing:.03em;}
-#bp-live-root .lv-home-date .lv-iconbtn {flex:none;width:38px;height:38px;color:var(--lv-ink-2);}
-#bp-live-root .lv-home .lv-userstatus {display:inline-flex;align-self:flex-start;align-items:center;gap:7px;max-width:100%;min-height:32px;padding:0;border:0;background:var(--lv-clear);color:var(--lv-ink-muted);font:calc(13px*var(--lv-fs))/1.5 var(--lv-font-sans);text-align:left;}
+#bp-live-root .lv-home-date .lv-iconbtn {flex:none;width:40px;height:40px;color:var(--lv-ink-2);}
+#bp-live-root .lv-home .lv-userstatus {display:inline-flex;align-self:flex-start;align-items:center;gap:7px;max-width:100%;min-height:40px;padding:0;border:0;background:var(--lv-clear);color:var(--lv-ink-2);font:calc(13px*var(--lv-fs))/1.5 var(--lv-font-sans);text-align:left;}
 #bp-live-root .lv-backdrop + .lv-home .lv-userstatus {color:var(--lv-ink-2);}
 #bp-live-root .lv-home .lv-userstatus > span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 #bp-live-root .lv-home .lv-userstatus svg {flex:none;}
-#bp-live-root .lv-home .lv-otherphone {display:inline-flex;align-self:flex-start;align-items:center;gap:3px;min-height:32px;padding:0 13px;border:1px solid var(--lv-border);border-radius:var(--lv-r-pill);background:var(--lv-glass);color:var(--lv-accent-ink);font:calc(12.5px*var(--lv-fs))/1.5 var(--lv-font-sans);backdrop-filter:blur(14px);}
+#bp-live-root .lv-home .lv-otherphone {display:inline-flex;align-self:flex-start;align-items:center;gap:3px;min-height:40px;padding:0 13px;border:1px solid var(--lv-border);border-radius:var(--lv-r-pill);background:var(--lv-glass);color:var(--lv-accent-ink);font:calc(12.5px*var(--lv-fs))/1.5 var(--lv-font-sans);backdrop-filter:blur(14px);}
 
 #bp-live-root .lv-home ~ .lv-dock {margin:0 14px 6px;border-color:color-mix(in srgb,var(--lv-ink) 12%,var(--lv-clear));border-radius:22px;background:color-mix(in srgb,var(--lv-surface) 34%,var(--lv-clear));backdrop-filter:blur(20px) saturate(1.5);}
 #bp-live-root .lv-home ~ .lv-dock .lv-active {background:var(--lv-clear);box-shadow:none;color:var(--lv-accent-ink);}
@@ -31,3 +31,27 @@
 #bp-live-root [data-drawn=paper] {border:1px solid var(--lv-border);background:var(--lv-surface) !important;}
 #bp-live-root .lv-mat-drawn {position:absolute;inset:0;}
 #bp-live-root .lv-tuning[hidden] {display:none;}
+/* 短屏先收日期和间距，保留翻页与底栏的点按范围。 */
+#bp-live-root .lv-home:not([data-editing]) .lv-homepages {container:lv-pages / size;}
+#bp-live-root .lv-home:not([data-editing]) .lv-homepage:not(:first-child) {padding-top:clamp(24px,8cqh,58px);}
+#bp-live-root .lv-homepage:not(:first-child) .lv-homegrid {row-gap:20px;}
+#bp-live-root .lv-homepage .lv-hcal {background:color-mix(in srgb,var(--lv-surface) 66%,var(--lv-clear));}
+#bp-live-root .lv-homepage .lv-app small {text-shadow:0 0 4px var(--lv-surface),0 0 8px var(--lv-surface);}
+@container lv-pages (height < 760px) {
+  #bp-live-root .lv-homepage:first-child {gap:5px;padding-block:6px;}
+  #bp-live-root .lv-homepage:first-child .lv-homegrid {grid-auto-rows:clamp(68px,11.4cqh,80px);row-gap:8px;}
+  #bp-live-root .lv-homepage:first-child .lv-app {gap:3px;}
+  #bp-live-root .lv-homepage:first-child .lv-app span {width:46px;height:46px;border-radius:15px;}
+  #bp-live-root .lv-homepage:first-child .lv-hdaily {padding:9px 11px;}
+  #bp-live-root .lv-homepage:has(.lv-homeask) .lv-home-date h1 {display:flex;align-items:center;gap:12px;}
+  #bp-live-root .lv-homepage:has(.lv-homeask) .lv-homeclock {font-size:38px;}
+  #bp-live-root .lv-homepage:has(.lv-homeask) time {margin:0;font-size:calc(13px*var(--lv-fs));text-wrap:balance;}
+}
+#bp-live-root .lv-screen .lv-status {padding-block:3px 1px;}
+#bp-live-root[data-device=mobile] .lv-screen .lv-status {padding-top:max(3px,env(safe-area-inset-top));}
+#bp-live-root .lv-status :is(.lv-statusback,.lv-pop-status,.lv-statuslock,.lv-floortag) {min-height:40px;min-width:40px;}
+#bp-live-root .lv-status .lv-floortag {border:0;background:var(--lv-clear);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-page .lv-top .lv-iconbtn {width:40px;min-width:40px;min-height:40px;}
+#bp-live-root .lv-homepage:not(:first-child) .lv-app span {background-color:color-mix(in srgb,var(--lv-surface) 60%,var(--lv-clear));}
+#bp-live-root .lv-homepage:not(:first-child) .lv-app small {background:color-mix(in srgb,var(--lv-surface) 78%,var(--lv-clear));padding-inline:4px;border-radius:var(--lv-r-s);}
+#bp-live-root .lv-homepage .lv-hdaily p {text-wrap:pretty;}

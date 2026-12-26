@@ -1,6 +1,8 @@
 import { promptLabel } from '../memory/prompts.js';
 import { altAuthor, altNotes, authorName, matchAlt, openAlt, ownedByUser, renameAlt } from './feed-alts.js';
 import { resolveContactProfile } from '../memory/card-cleaner.js';
+import { cleanLine } from '../media/link-card.js';
+import { REAL_MODES } from './feed-real.js';
 
 /** NPC 动态多少：few = 只有联系人 / 卡里提到的熟人（旧行为，不追加规则）；normal 约三成；many 约五成。 */
 export const NPC_LEVELS = ['few', 'normal', 'many'];
@@ -12,7 +14,8 @@ export function feedSettings(raw) {
     const cap = (n, max) => (n == null || n === '' || !Number.isFinite(Number(n)) ? null : limit(Number(n), max));
     return { enabled: raw?.enabled !== false, every: limit(raw?.every, 3, 1, 3),
         maxPosts: cap(raw?.maxPosts, 3), maxComments: cap(raw?.maxComments, 5),
-        npcLevel: NPC_LEVELS.includes(raw?.npcLevel) ? raw.npcLevel : 'normal', alts: raw?.alts !== false };
+        npcLevel: NPC_LEVELS.includes(raw?.npcLevel) ? raw.npcLevel : 'normal', alts: raw?.alts !== false,
+        realNews: REAL_MODES.includes(raw?.realNews) ? raw.realNews : 'auto' };
 }
 
 export function emptyFeed() {
@@ -84,9 +87,9 @@ function trim(feed, app) {
     feed.actions = feed.actions.filter(a => !drop.has(a.postId));
 }
 
-export function addPost(feed, { app, text, images, visibleTo = 'all', topic, original }, author, source, at) {
+export function addPost(feed, { app, text, images, visibleTo = 'all', topic, original, real }, author, source, at) {
     const post = { id: 'p' + ++feed.postSeq, app, author, text, at, source, likes: [], comments: [],
-        mine: { liked: false, commented: false }, ...(images?.length && { images }),
+        mine: { liked: false, commented: false }, ...(images?.length && { images }), ...(real && { real }),
         ...(app === 'moments' ? { visibleTo } : { reposts: 0, likeCount: 0, ...(topic && { topic }), ...(original && { original }) }) };
     feed.posts.push(post);
     trim(feed, app);
@@ -127,6 +130,13 @@ export function applyFeed(feed, lines, { contacts, ids, userName, source, at, li
             post = addPost(feed, item, author, source, at);
             if (!feed.posts.includes(post)) continue;
             result.posts++;
+            for (const reply of item.replies ?? []) {
+                if (limits.maxComments != null && result.comments >= limits.maxComments) break;
+                const by = resolveAuthor(feed, { contacts, name: reply.name, app, userName, altKeys });
+                if (!by) continue;
+                addComment(feed, post, by, reply.text, undefined, at);
+                result.comments++;
+            }
         } else {
             const target = targets.get(item.postId);
             if (!post || !target || !canSee(post, author.contactId)) continue;
@@ -157,7 +167,11 @@ export function rememberAction(feed, post, op, commentId) {
 }
 
 function snippet(p, nameOf = author => author.name) {
-    return [p.text, p.topic, p.images?.map(i => '图：' + i.desc).join('、'), p.original && '转自' + nameOf(p.original.author) + '：' + p.original.text].filter(Boolean).join(' ');
+    // 热点标题是外面抓来的字，进提示词前再清一遍；正文就是标题时不重复。
+    const link = real => real && '链接《' + cleanLine(real.title, 80) + '》';
+    const own = p.real && p.text !== p.real.title && link(p.real);
+    return [p.text, own, p.topic, p.images?.map(i => '图：' + i.desc).join('、'),
+        p.original && '转自' + nameOf(p.original.author) + '：' + [p.original.text, link(p.original.real)].filter(Boolean).join(' ')].filter(Boolean).join(' ');
 }
 
 export function feedAttachment(state, contactId, postId) {

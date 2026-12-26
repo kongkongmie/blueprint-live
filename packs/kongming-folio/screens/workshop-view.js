@@ -1,4 +1,4 @@
-import { SCENES } from '../../../src/apps/kit.js';
+import { SCENES, shownName } from '../../../src/apps/kit.js';
 import { esc } from '../parts.js';
 
 export const names = { user: '用户消息', system: '系统指令', text: '正文', assistant: '角色回复' };
@@ -76,7 +76,7 @@ export function compareLines(before, after) {
 export function requestView({ messages, highlights, sample }, contacts, contactId) {
     const count = messages.reduce((sum, m) => sum + Array.from(m.content).length, 0);
     return `<label>联系人 <select data-contact>${contacts.map(c =>
-        `<option value="${esc(c.id)}" ${contactId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('') || '<option>示例联系人</option>'}</select></label>
+        `<option value="${esc(c.id)}" ${contactId === c.id ? 'selected' : ''}>${esc(shownName(c))}</option>`).join('') || '<option>示例联系人</option>'}</select></label>
         <h3>整份请求 · ${count} 字</h3>
         <p>${sample ? '使用示例资料' : '用联系人资料和示例情境拼接'}，部分任务使用示例内容。高亮处是这一条，尚未发送。</p>`
         + messages.map(({ role, content }, i) => {

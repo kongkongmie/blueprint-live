@@ -1,3 +1,4 @@
+import { cardMaterial } from '../../memory/card-import.js';
 import { floorMemory } from '../../memory/floor-record.js';
 import { buildChatMessages } from '../../memory/prompt-builder.js';
 import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
@@ -38,7 +39,11 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
             }));
         const saved = Object.values(getBaseState(chatId).contacts).find(c =>
             c.id === thread.id || (thread.id === s.mainThreadId && home?.avatar && c.homeChat?.avatar === home.avatar && String(c.homeChat?.chatId) === String(chatId)));
-        const contacts = getBaseState(chatId).contacts;
+        const base = getBaseState(chatId);
+        const contacts = base.contacts;
+        const imported = cardMaterial(base.appData?.cardImport);
+        const cardImport = !s.group && thread.id === s.mainThreadId && raw && imported?.avatar === raw.avatar
+            && imported.name === raw.charName ? imported : null;
         const cardPersona = raw?.fields?.map(f => stripThinking(f.content)).filter(Boolean).join('\n') ?? '';
         const ownPersona = c => c.id === s.mainThreadId ? cardPersona : stripThinking(c.personaCard ?? '');
         // 小号：人还是那个人，人设取正主的，另说明用户知不知道
@@ -75,7 +80,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
                 threads: { [thread.id]: { id: thread.id, kind: thread.kind, hotMessages,
                     ...(!s.group && floorMemory(replay, [thread.id, ...(thread.id === s.mainThreadId ? [s.dmId] : [])])) } },
             },
-            contactId: thread.id, userBatchIds: input.map(m => m.id), story: safeStory,
+            cardImport, contactId: thread.id, userBatchIds: input.map(m => m.id), story: safeStory,
             stickers: stickerNames(s),
             quotePool: replay.messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s)),
             now: clock.now(), userName: host.getUserName?.(), tavernPersona: host.getUserPersona?.(),

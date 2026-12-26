@@ -7,3 +7,5 @@
 #bp-live-root .lv-linkrow .lv-sharethumb {flex:none;width:60px;height:60px;margin:2px 0 0;object-fit:cover;border-radius:var(--lv-r-s);background:var(--lv-sheet);}
 #bp-live-root .lv-linkcard footer {border-top-style:solid;border-top-color:var(--lv-border-soft);color:var(--lv-ink-muted);}
 #bp-live-root .lv-richbubble + .lv-bubble {margin-top:6px;}
+/* 微博里真热点的来源卡片 */
+#bp-live-root .lv-linkcard.lv-feed-source {width:100%;margin:6px 0;}

@@ -20,7 +20,7 @@ export function peopleInEntry(entry) {
     const lines = content.split('\n');
     const found = [];
     lines.forEach((line, at) => {
-        const hit = NAME_TAG.exec(line), plain = hit ? null : NAME_LINE.exec(line);
+        const hit = NAME_TAG.exec(line.trimEnd()), plain = hit ? null : NAME_LINE.exec(line.trimEnd());
         const who = readName(hit?.[3] ?? plain?.[2] ?? '{{');
         if (who) found.push({ ...who, at, indent: (hit ?? plain)[1].length });
     });
@@ -29,7 +29,7 @@ export function peopleInEntry(entry) {
     const top = Math.min(...found.map(f => f.indent));
     const mains = found.filter((f, i) => f.indent === top && found.findIndex(o => o.name === f.name && o.indent === top) === i);
     const source = { book: String(entry.book ?? ''), uid: String(entry.uid ?? ''), title: String(entry.title ?? '') };
-    if (mains.length === 1) return [{ name: mains[0].name, aliases: mains[0].aliases, text: content.trim(), source }];
+    if (mains.length === 1) return [{ name: mains[0].name, aliases: mains[0].aliases, text: content, source }];
     return mains.map(({ name, aliases, at }, i) => ({ name, aliases, source, text: lines.slice(at, mains[i + 1]?.at).join('\n').trim() }));
 }
 

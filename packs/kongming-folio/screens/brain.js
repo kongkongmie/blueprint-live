@@ -1,17 +1,20 @@
 import { btn, esc, icon, portrait } from '../parts.js';
+import { openPeek } from './peek.js';
 import { accountRow, openAccount, openClearChat, wallKey } from './chat-tools.js';
 import { callMeInput } from './identity.js';
 import { openWorkshop } from './prompt-workshop.js';
 import { readAvatarFile, showError, splitTime, wire } from './shared.js';
 
-export function brainEntry(ctx) {
+export function brainEntry(ctx, filter = '') {
+    if (!ctx.data.brain) return '';
     const p = ctx.data.brain.get();
+    if (!p.name.toLowerCase().includes(filter.trim().toLowerCase())) return '';
     const last = ctx.ui.brainPreview?.();
     const time = splitTime('', last?.createdAt);
-    const line = last?.kind === 'retracted' ? '撤回了一条消息' : last?.text || (last ? '收到一条消息' : '想聊聊今天吗？');
+    const line = last?.kind === 'retracted' ? '撤回了一条消息' : last?.text || (last ? '收到一条消息' : '还没有消息');
     return `<button type="button" class="lv-btn lv-brain-entry" data-act="brain" ${ctx.isEnabled() ? '' : 'disabled'}>
         ${portrait({ ...p, isBrain: true })}<span><b>${esc(p.name)}</b><small>${esc(line)}</small></span>
-        <span><time title="${time.date}">现实 · ${time.clock}</time>${p.unread ? `<i class="lv-count" aria-label="${p.unread} 条未读">${p.unread}</i>` : ''}</span></button>`;
+        <span><time title="${time.date}">置顶${last ? ' · ' + time.clock : ''}</time>${p.unread ? `<i class="lv-count" aria-label="${p.unread} 条未读">${p.unread}</i>` : ''}</span></button>`;
 }
 
 /** 空聊天页：取回留言、破墙。wall 是 `data.brain.wall()`，独立版没有酒馆就没有破墙。callMe 为空时先问称呼。 */
@@ -36,7 +39,7 @@ const switches = {
 };
 const amounts = [['less', '简短'], ['normal', '适中'], ['more', '多说一点']];
 const tabs = ['形象与人格', '关系与记忆', '系统设置'];
-const part = (n, title, en) => `<h3><i>0${n}</i>${title}<small>${en}</small></h3>`;
+const part = title => `<h3>${title}</h3>`;
 const words = (iconName, title, desc) => `<span class="lv-bp-icon">${icon(iconName, 20)}</span><span class="lv-bp-text"><b>${title}</b><small>${desc}</small></span>`;
 const banner = (iconName, title, desc) => `<div class="lv-bp-card lv-bp-banner">${words(iconName, title, desc)}</div>`;
 
@@ -50,39 +53,43 @@ export function brainProfile(ctx) {
     const field = key => `<label>${area[key][0]}<textarea rows="2" name="${key}" placeholder="${area[key][1]}">${esc(p[key])}</textarea></label>`;
     const toggle = key => `<button type="button" class="lv-btn lv-switch" data-act="toggle-brain:${key}" aria-pressed="${!!p[key]}">${words(...switches[key])}<span class="lv-knob" aria-hidden="true"></span></button>`;
     const sheet = ui.sheet(`<div class="lv-brain lv-bp">
-        <header><div><small>Blueprint Live / Profile</small><h2>主脑资料</h2></div>${btn('close', '取消', 'lv-link')}${btn('save-brain', '保存', 'lv-primary')}
+        <header><div><h2>主脑资料</h2></div>${btn('close', '取消', 'lv-link')}${btn('save-brain', '保存', 'lv-primary')}
         <nav role="tablist" aria-label="主脑资料分页">${tabs.map((name, i) => `<button type="button" class="lv-btn" role="tab" id="lv-bp-tab${i}" aria-controls="lv-bp-panel${i}" data-act="tab:${i}">${name}</button>`).join('')}</nav></header>
 
+        ${ctx.isEnabled() ? `<details class="lv-bp-card lv-brain-phone"><summary>${icon('phone', 18)}主脑的手机${icon('down', 16)}</summary><div>${[
+            ['peek-brain', '查手机'], ['brain-app:moments', '朋友圈'], ['brain-app:weibo', '微博'], ['brain-app:schedule', '日程'],
+            ['brain-app:mail', '信箱'], ['brain-app:diary', '交换日记'], ['brain-meet', '线下模式'],
+        ].map(([act, label]) => btn(act, label, 'lv-paperbtn')).join('')}</div></details>` : ''}
         <div role="tabpanel" id="lv-bp-panel0" aria-labelledby="lv-bp-tab0">
         <div class="lv-bp-card lv-bp-id">${btn('face', `<span data-face>${face()}</span><i>${icon('image', 14)}</i>`, '', '更换头像')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
         <div><label>名字<span><input name="name" maxlength="40" value="${esc(p.name)}">${icon('edit', 17)}</span></label>
         <p>${btn('face', '更换头像', 'lv-link')}${btn('reset-face', '恢复头像', 'lv-link')}</p></div></div>
-        ${part(1, '人格', 'Persona')}
+        ${part('人格')}
         <details class="lv-bp-card" data-personas><summary>${words('layers', '人格', '选择原作人格，或保留原生')}<em data-persona></em>${icon('right', 16)}</summary>
         <input type="search" data-filter placeholder="搜名字或原作" aria-label="搜人格名字或原作"><div class="lv-brain-choices"></div></details>
-        ${part(2, '表达习惯', 'Voice')}${field('personality')}${field('voice')}
+        ${part('表达习惯')}${field('personality')}${field('voice')}
         <div class="lv-bp-label" id="lv-bp-amount">回信篇幅</div>
         <div class="lv-bp-seg" role="group" aria-labelledby="lv-bp-amount">${amounts.map(([key, title]) => `<button type="button" class="lv-btn" data-act="amount:${key}" aria-pressed="${key === p.amount}">${title}</button>`).join('')}</div>
         </div>
 
         <div role="tabpanel" id="lv-bp-panel1" aria-labelledby="lv-bp-tab1" hidden>
         ${banner('chat', '你们的关系', '决定 TA 怎样称呼你，以及了解你的程度。')}
-        ${part(1, '关系设定', 'Relationship')}${field('relation')}${field('knows')}
+        ${part('关系设定')}${field('relation')}${field('knows')}
         <label>TA 怎么叫我<input name="callMe" maxlength="40" value="${esc(p.callMe)}" placeholder="你的本名或昵称"></label>
-        <p class="lv-bp-hint">填你本人的名字，不是故事里的角色名。</p>
-        ${part(2, '陪伴方式', 'Presence')}<div class="lv-bp-card">${toggle('later')}${toggle('feats')}${toggle('morning')}</div>
+        <p class="lv-bp-hint">这个称呼只用于主脑聊天。</p>
+        ${part('陪伴方式')}<div class="lv-bp-card">${toggle('later')}${toggle('feats')}${toggle('morning')}</div>
         </div>
 
         <div role="tabpanel" id="lv-bp-panel2" aria-labelledby="lv-bp-tab2" hidden>
         ${banner('lock', '主脑核心', '管理基础设定、知识来源与聊天记录。')}
-        ${part(1, '权限与设定', 'Core')}<div class="lv-bp-card">${toggle('archives')}
+        ${part('权限与设定')}<div class="lv-bp-card">${toggle('archives')}
         <details><summary>${words('lock', '底层设定 · 只读', '身份固定为主脑，性格和口吻可以改。')}${icon('right', 16)}</summary>
         <p data-locked-note ${p.lockedEdited ? '' : 'hidden'}>已在提示词后台改过。</p><div class="lv-brain-text" data-locked>${lockedText()}</div>${btn('edit-locked', '去提示词后台改', 'lv-link')}</details></div>
-        ${part(2, '知识库', 'Knowledge')}<div class="lv-bp-card" data-knowledge><div class="lv-bp-row">${words('book', '蓝图知识库', `${esc(kb.status().version)}<br><span data-version></span>`)}
+        ${part('知识库')}<div class="lv-bp-card" data-knowledge><div class="lv-bp-row">${words('book', '蓝图知识库', `${esc(kb.status().version)}<br><span data-version></span>`)}
         <button type="button" class="lv-btn lv-bp-line" data-act="check-brain" ${online ? '' : 'disabled'}>${icon('refresh', 15)}检查更新</button></div>
         ${online ? '' : '<p>外链已关闭，仅使用本地知识库。</p>'}<p data-feedback role="status"></p>
         <label class="lv-bp-search">${icon('search', 17)}<input type="search" data-query aria-label="查知识库" placeholder="试着问：怎么加好友？"></label><div data-results aria-live="polite"></div></div>
-        ${part(3, '数据管理', 'Data')}<div class="lv-bp-card">${accountRow(data)}</div>${btn('clear-brain', `${icon('bin', 18)}<span>清空聊天，重新开始</span>${icon('right', 16)}`, 'lv-bp-danger')}
+        ${part('数据管理')}<div class="lv-bp-card">${accountRow(data)}</div>${btn('clear-brain', `${icon('bin', 18)}<span>清空聊天，重新开始</span>${icon('right', 16)}`, 'lv-bp-danger')}
         </div></div>`, { ariaLabel: '主脑资料' });
     if (!sheet) return;
     const find = selector => sheet.querySelector(selector);
@@ -163,6 +170,9 @@ export function brainProfile(ctx) {
             } catch { note.textContent = '没取到新版，继续用手机里现有的'; }
             finally { b.disabled = false; }
         },
+        'peek-brain': () => { ui.closeSheet(); openPeek(ctx, 'brain'); },
+        'brain-meet': () => ui.navigate('chat/brain/pages'),
+        'brain-app': app => ui.navigate(app === 'mail' ? 'mail' : app + '/brain'),
         'clear-brain': () => openClearChat(ctx, 'brain'),
         account: () => openAccount(ctx),
     }, {

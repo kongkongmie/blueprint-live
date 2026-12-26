@@ -81,7 +81,7 @@ function bookPage(el, ctx, contact) {
             book.draft?.error ? '上次没交成功，写的内容还在。' : pages.length || book.draft ? '' : `写完交给${name}，明早还回来。`,
             on ? go(`diary/${id}/write`, icon('pen', 15) + (book.draft ? '接着写' : '开始写'), 'lv-primary') : '') });
         const tops = [...el.querySelectorAll('.lv-leaf')].map(leaf => leaf.scrollTop);
-        el.innerHTML = `${heading({ back: 'diary', title: `和${name}的日记`, right: btn('remove', icon('bin', 18), 'lv-iconbtn', '撕掉这一页') })}
+        el.innerHTML = `${heading({ back: id === 'brain' ? 'chat/brain' : 'diary', title: `和${name}的日记`, right: btn('remove', icon('bin', 18), 'lv-iconbtn', '撕掉这一页') })}
             <div class="lv-diary"><div class="lv-spread">${leaves.map(leaf => leaf.html).join('')}${leaves.length % 2 ? '<article class="lv-leaf lv-blankleaf" aria-hidden="true"></article>' : ''}</div>
             <nav class="lv-diarynav" aria-label="翻页">${btn('prev', icon('back', 18), 'lv-iconbtn', '上一页')}<p aria-live="polite"></p>${btn('next', icon('arrow', 18), 'lv-iconbtn', '下一页')}</nav></div>`;
         const fresh = pages.findIndex(page => page.fresh);

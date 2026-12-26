@@ -1,6 +1,6 @@
 import { backdrop } from './backgrounds.js';
-import { audience, authorKey, buildFeedView, feedNotice, isSelf, isVerified } from '../../../src/apps/feed-view.js';
-import { chatImageSrc } from '../../../src/apps/kit.js';
+import { audience, authorKey, buildFeedView, feedNotice, isSelf, isVerified, realTipDue } from '../../../src/apps/feed-view.js';
+import { chatImageSrc, shownName } from '../../../src/apps/kit.js';
 import { drawnPhoto } from '../drawn-photo.js';
 import { photoActions } from './draw.js';
 import { cameraButton, wireCamera } from './image-panel.js';
@@ -8,7 +8,7 @@ import { btn, empty, esc, heading, icon, portrait } from '../parts.js';
 import { coverPrint } from '../materials.js';
 import { shore } from '../prints.js';
 import { accountsHTML, editMyAlt, followButton, guessAlt, profileHTML, tellMyAlt } from './feed-alts.js';
-import { offNote, showError, wire, withBusy } from './shared.js';
+import { confirmVisit, offNote, showError, wire, withBusy } from './shared.js';
 
 const appName = app => app === 'moments' ? '朋友圈' : '微博';
 const pad = n => String(n).padStart(2, '0');
@@ -33,8 +33,14 @@ function content(p, draw) {
     }).join('');
     return `${text ? `<p>${text}</p>` : ''}${photos ? `<div class="lv-feed-photos">${photos}</div>` : ''}`;
 }
-function original(p, draw) {
-    return `<section class="lv-feed-original"><b>@${esc(p.author.name)}</b>${content(p, draw)}</section>`;
+// 真热点的来源卡片；正文就是标题时（手机自己补的那种）卡片里不再抄一遍。
+function source(p, id) {
+    if (!p.real) return '';
+    const title = p.text === p.real.title ? '看原文' : p.real.title;
+    return btn('source:' + id, `<b>${esc(title)}</b><small>${icon('link', 13)}${esc(p.real.sourceLabel)}</small>`, 'lv-rich lv-web lv-linkcard lv-feed-source', '打开链接');
+}
+function original(p, draw, id) {
+    return `<section class="lv-feed-original"><b>@${esc(p.author.name)}</b>${content(p, draw)}${id ? source(p, id) : ''}</section>`;
 }
 function interactions(p, weibo, readOnly) {
     const likes = !weibo && p.likes.length ? `<div>${icon('heart', 14)} ${esc(p.likes.join('、'))}</div>` : '';
@@ -60,7 +66,7 @@ function entry(p, album, avatarHTML, contacts, readOnly, draw, following) {
     // 好友默认都关注着，卡片上只在没关注时出按钮；取消去主页。
     const follow = wb && !album && !readOnly && !isSelf(a) && !(following && a.kind === 'contact') ? followButton('follow:' + p.id, following, a.name) : '';
     return `<article class="lv-feed-post" data-post="${esc(p.id)}">${album && !wb ? `<time>${when(p).split('　')[0]}</time>` : avatar}
-        <div><header><b>${esc(a.name)}</b>${handle}${follow}</header>${content(p, draw)}${p.original ? original(p.original, draw) : ''}
+        <div><header><b>${esc(a.name)}</b>${handle}${follow}</header>${content(p, draw)}${source(p, p.id)}${p.original ? original(p.original, draw, p.id) : ''}
         <footer>${ops}</footer>${wb || readOnly ? '' : `<div class="lv-feed-menu" hidden>${like}${comment}</div>`}${interactions(p, wb, readOnly)}</div></article>`;
 }
 
@@ -71,7 +77,7 @@ function editor(ctx, app, done, post, reply, repost) {
     const fields = app === 'weibo' ? '<label class="lv-field">话题<input name="topic" maxlength="60" placeholder="添加一个话题"></label>'
         : `<fieldset><legend>谁可以看</legend><label><input type="radio" name="scope" value="all" checked>全部</label>
         <label><input type="radio" name="scope" value="pick" ${contacts.length ? '' : 'disabled'}>选联系人</label>
-        <div class="lv-feed-choices" hidden>${contacts.map(c => `<label><input type="checkbox" name="person" value="${esc(c.id)}">${esc(c.remark || c.name)}</label>`).join('')}</div></fieldset>`;
+        <div class="lv-feed-choices" hidden>${contacts.map(c => `<label><input type="checkbox" name="person" value="${esc(c.id)}">${esc(shownName(c))}</label>`).join('')}</div></fieldset>`;
     const extras = `<label class="lv-field">相片描述（选填）<input name="desc" placeholder="不上传图片也可以写下画面"></label>
         <label class="lv-feed-file">${icon('image', 17)}<span>选择本地图片（选填）</span><input name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>${cameraButton()}${fields}`;
     const mine = app === 'weibo' && data.feed.alts.mine();
@@ -112,9 +118,9 @@ function editor(ctx, app, done, post, reply, repost) {
 export function feedScreen(el, ctx, route) {
     const { data, ui } = ctx, { feed } = data, app = route.id;
     const wb = app === 'weibo';
-    let hot = wb || route.path === 'weibo/hot', album, topic, busy = false, active = true;
+    let hot = wb || route.path === 'weibo/hot', album, topic, busy = false, active = true, tip = false;
     let rows, trends, savedScroll = 0;
-    const contactName = id => { const c = id && data.getContact?.(id); return c ? c.remark || c.name : ''; };
+    const contactName = id => { const c = id && data.getContact?.(id); return c ? shownName(c) : ''; };
     const myAlt = () => { const alt = feed.alts.mine(); return alt && { kind: 'alt', mine: true, altId: alt.altId, name: alt.handle, seed: alt.seed, bio: alt.bio, history: alt.history }; };
     const enabled = () => data.isEnabled() && !!feed.snapshot();
     const historical = () => !!data.floor?.status?.().historical;
@@ -125,7 +131,7 @@ export function feedScreen(el, ctx, route) {
         const viewportTop = scroll && scroller.getBoundingClientRect().top;
         const anchor = scroll && [...scroller.querySelectorAll('[data-post]')].find(n => n.getBoundingClientRect().bottom > viewportTop);
         const offset = anchor && anchor.getBoundingClientRect().top;
-        ({ rows, trends } = buildFeedView(feed.list(app), { app, hot: hot && !album, author: album && authorKey(album), topic, isFollowed: feed.follows.has }));
+        ({ rows, trends } = buildFeedView(feed.list(app), { app, hot: hot && !album, author: album && authorKey(album), topic, isFollowed: feed.follows.has, contacts: data.getContacts() }));
         // 改名、认出来之后，主页跟着换成最新的样子。
         if (album) album = rows[0]?.author ?? (album.mine ? { ...album, ...myAlt() } : album);
         const who = wb ? null : album || { kind: 'me', name: data.getUserProfile()?.name || '我' };
@@ -142,11 +148,12 @@ export function feedScreen(el, ctx, route) {
         const accounts = wb && enabled() && !historical() ? accountsHTML(data.getUserProfile()?.name || '我', feed.alts.mine()) : '';
         const search = hot ? `<section class="lv-feed-trends"><h3>${icon('search', 16)} 热搜</h3>${trends.map((tag, i) => btn('trend:' + i, `<i>${i + 1}</i>${esc(tag)}`, topic === tag ? 'lv-selected' : '')).join('') || '<small>有话题后会在这里上榜</small>'}</section>` : '';
         const tabs = wb && !album ? `<nav class="lv-feed-tabs" role="tablist" aria-label="微博">${[['hot', '热门', hot], ['following', '关注', !hot]].map(([id, name, on]) => `<button type="button" class="lv-btn${on ? ' lv-selected' : ''}" role="tab" aria-selected="${on}" data-act="tab:${id}">${name}</button>`).join('')}</nav>` : '';
+        const netTip = tip ? `<p class="lv-note lv-feed-nettip">想看真热点，${btn('net-settings', '去设置里打开联网', 'lv-link')}</p>` : '';
         const right = enabled() && !historical() ? btn('refresh-feed', icon('refresh', 20), busy ? 'lv-iconbtn lv-spinning' : 'lv-iconbtn', busy ? '刷新中…' : '刷新') + btn('publish', icon(wb ? 'pen' : 'camera', 21), 'lv-iconbtn', `发${appName(app)}`) : '';
-        const head = heading({ backAction: album && 'exit-album', title: album ? (wb ? '微博主页' : '个人相册') : appName(app), right });
+        const head = heading({ back: data.context?.get()?.lifeId === 'brain' ? 'chat/brain' : undefined, backAction: album && 'exit-album', title: album ? (wb ? '微博主页' : '个人相册') : appName(app), right });
         const blank = empty({ title: wb && !hot && !album ? '关注的人还没发微博' : '这一页还是空的', desc: !enabled() ? '开启 Live 并打开正文聊天后即可刷新。' : wb && !hot && !album ? '在「热门」里看到喜欢的，点一下关注。' : '和朋友聊聊天，或刷新看看新动态。' });
         el.innerHTML = head + tabs
-            + `<div class="lv-scroll lv-feed ${wb ? 'lv-feed-weibo' : ''} ${album && !wb ? 'lv-feed-album' : ''}">${offNote(ctx)}${feed.snapshot() ? '' : '<p class="lv-note">请先打开正文聊天</p>'}${historical() ? '<p class="lv-note">正在回看历史楼，这里只能看。</p>' : ''}${wb ? profile || accounts + search : cover}
+            + `<div class="lv-scroll lv-feed ${wb ? 'lv-feed-weibo' : ''} ${album && !wb ? 'lv-feed-album' : ''}">${offNote(ctx)}${feed.snapshot() ? '' : '<p class="lv-note">请先打开正文聊天</p>'}${historical() ? '<p class="lv-note">正在回看历史楼，这里只能看。</p>' : ''}${wb ? netTip + (profile || accounts + search) : cover}
             ${entries.join('') || blank}</div>`;
         const next = el.querySelector('.lv-scroll');
         const same = anchor && [...next.querySelectorAll('[data-post]')].find(n => n.dataset.post === anchor.dataset.post);
@@ -175,6 +182,8 @@ export function feedScreen(el, ctx, route) {
     draw(true);
     wire(el, {
         ...photoActions(ctx),
+        source: id => { const p = find(id); confirmVisit(ui, p.real?.url ?? p.original?.real?.url); },
+        'net-settings': () => ui.navigate('settings/feed'),
         'home-main': () => openHome({ kind: 'me', name: data.getUserProfile()?.name || '我' }),
         'home-alt': () => openHome(myAlt()),
         'my-alt': write(() => editMyAlt(ctx, () => { if (active) draw(); })),
@@ -200,14 +209,16 @@ export function feedScreen(el, ctx, route) {
             busy = true; draw();
             try {
                 const result = await withBusy(ctx, `正在刷新${appName(app)}动态…`, () => feed.refresh());
-                if (active && !feedNotice({ op: 'manual', result })) ui.toast('暂时没有新动态');
+                if (active && !feedNotice({ op: 'manual', result }, data.getContacts())) ui.toast('暂时没有新动态');
+                // 出现过一次就记下，离开这页后不再提。
+                if (active && realTipDue(data, app)) { tip = true; await data.updateSettings({ share: { feedTipSeen: true } }); }
             } finally { busy = false; draw(); if (active) markRead(); }
         }),
     });
     ui.onLeave(() => { active = false; });
     ui.onLeave(data.on?.('draw:changed', () => draw()) ?? (() => {}));
     ui.onLeave(feed.onChange(event => {
-        if (event.op === 'switch') { ui.navigate(app); return; }
+        if (event.op === 'switch') { ui.navigate(data.context?.get()?.lifeId === 'brain' ? app + '/brain' : app); return; }
         if (event.op === 'read' || event.op === 'manual' && busy) return;
         draw();
         markRead();

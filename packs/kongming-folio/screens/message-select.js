@@ -1,5 +1,5 @@
 // 聊天的多选。同层：仅隐藏、回退到这之前、撤销；历史楼、正文生成中不出现。人生和主脑：删除、从这里分支、撤销。
-import { describeMessagePlain } from '../../../src/apps/kit.js';
+import { describeMessagePlain, nameBook, shownMessage } from '../../../src/apps/kit.js';
 import { btn, esc, icon } from '../parts.js';
 import { branchFrom } from './chat-tools.js';
 import { showError, wire } from './shared.js';
@@ -87,7 +87,7 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
     function row(item, html, selectable) {
         const msg = item.msg;
         if (!selecting || !msg || !selectable.has(msg.id)) return html;
-        const who = item.mine || msg.from === 'me' ? '我' : msg.speaker || '对方';
+        const who = item.mine || msg.from === 'me' ? '我' : shownMessage(msg, nameBook(data.getContacts())).speaker || '对方';
         const label = `${who}：${msg.kind === 'retracted' ? '已撤回的消息' : describeMessagePlain(msg)}`.slice(0, 60);
         return `<div class="lv-pickrow"><div class="lv-pickbody" inert>${html}</div>`
             + `<button type="button" class="lv-pickhit" role="checkbox" aria-checked="${picked.has(msg.id)}" aria-label="选择 ${esc(label)}" data-act="sel-pick:${esc(msg.id)}">`
@@ -154,7 +154,7 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
         const list = (title, items) => (items.length ? `<h3>${title}</h3><ul class="lv-picklist">${items.map(text => `<li>${esc(text)}</li>`).join('')}</ul>` : '');
         confirm = ui.sheet(
             `<h2>回退到这之前</h2><p class="lv-note">将撤掉 ${preview.roundCount} 轮、${preview.messageCount} 条消息。</p>`
-            + list('涉及会话', preview.threads.map(t => `${t.name} · ${t.count} 条`))
+            + list('涉及会话', preview.threads.map(t => `${nameBook(data.getContacts()).of(t.name, t.id)} · ${t.count} 条`))
             + list('一并撤掉的约定与记录', preview.events)
             + '<p class="lv-note">你说过的话会放回待发送。</p>'
             + `<div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}${btn('sel-confirm', '确认回退', 'lv-primary')}</div>`,

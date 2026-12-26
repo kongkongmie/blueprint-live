@@ -1,6 +1,6 @@
 import { esc } from '../../parts.js';
 import { LIFT, skyInfo, skyShelf, stockSkies } from '../meet-sky.js';
-import { novelParas } from '../../../../src/apps/kit.js';
+import { novelParas, shownName } from '../../../../src/apps/kit.js';
 import { base, online } from './meet-weather.js';
 
 const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -19,12 +19,13 @@ export function castOf(segments, lead) {
     return new Map([...new Set(names)].map((name, i) => [name, i < HUES ? i : 1 + (i - 1) % (HUES - 1)]));
 }
 const beat = (b, mine) => `<span class="lv-${esc(b.kind)}">${b.kind === 'act' ? `（${esc(b.text)}）` : esc(b.text)}${mine && b.kind === 'think' ? '<small> · 仅自己可见</small>' : ''}</span>`;
-export function turns(items, mine, cast) {
+/** who = 这场的联系人：名牌上换成昵称，颜色仍按本名认。 */
+export function turns(items, mine, cast, who) {
     return items.map(x => {
         if (x.kind === 'scene') return [x.time, x.place].some(Boolean) ? `<p class="lv-slate">${esc([x.time, x.place].filter(Boolean).join('　'))}</p>` : '';
         if (x.kind === 'env') return `<p class="lv-env">${esc(x.text)}</p>`;
         const quiet = !mine && x.beats.every(b => b.kind === 'think');
-        return `<section class="lv-turn${mine ? ' lv-me' : ''}${quiet ? ' lv-quiet' : ''}"${mine ? '' : ` data-hue="${cast?.get(x.name) ?? 0}"`}>${mine ? '' : `<h2>${esc(x.name)}</h2>`}<p>${x.beats.map(b => beat(b, mine)).join(' ')}</p></section>`;
+        return `<section class="lv-turn${mine ? ' lv-me' : ''}${quiet ? ' lv-quiet' : ''}"${mine ? '' : ` data-hue="${cast?.get(x.name) ?? 0}"`}>${mine ? '' : `<h2>${esc(x.name === who?.name ? shownName(who) : x.name)}</h2>`}<p>${x.beats.map(b => beat(b, mine)).join(' ')}</p></section>`;
     }).join('');
 }
 const run = r => r.kind === 'text' ? esc(r.text) : `<span class="lv-n${r.kind}">${esc(r.text)}</span>`;
@@ -33,8 +34,8 @@ export const story = value => `<div class="lv-prose">${novelParas(value).map(x =
     : x.kind === 'phone' ? `<p class="lv-nphone"><small>${esc(x.who)}　${esc(x.time)}</small>${esc(x.text)}</p>`
         : `<p class="lv-n${x.kind}">${x.runs.map(run).join('')}</p>`).join('')}</div>`;
 const folds = extras => extras?.length ? `<div class="lv-nextras">${extras.map(x => `<details><summary>${esc(x.title)}${I.next}</summary><p>${esc(x.text)}</p></details>`).join('')}</div>` : '';
-function segment(x, cast) {
-    return (x.stage ? turns(x.stage.user, true) + turns(x.stage.reply, false, cast) : prose(x.userText, true) + story(x.display) + folds(x.extras))
+function segment(x, cast, who) {
+    return (x.stage ? turns(x.stage.user, true) + turns(x.stage.reply, false, cast, who) : prose(x.userText, true) + story(x.display) + folds(x.extras))
         + (x.capsule ? `<details class="lv-mcap"><summary>${I.cap}${esc(Array.from(x.capsule).length > 13 ? Array.from(x.capsule).slice(0, 12).join('') + '…' : x.capsule)}</summary><p>${esc(x.capsule)}</p></details>` : '');
 }
 
@@ -75,13 +76,14 @@ export function createMeetView(context, weather) {
     }
     function before() {
         const dedicated = api.route?.({ lifeId, contactId: id }) === 'dedicated';
-        return `<div class="lv-beforebody"><small>今天 ${esc(s.time)}${skyInfo(s.sky)?.[1] ? '，' + skyInfo(s.sky)[1] : ''}</small><h1>线下模式 · ${esc(who.remark || who.name)}</h1>
+        return `<div class="lv-beforebody"><small>今天 ${esc(s.time)}${skyInfo(s.sky)?.[1] ? '，' + skyInfo(s.sky)[1] : ''}</small><h1>线下模式 · ${esc(shownName(who))}</h1>
         <label class="lv-midea">这段想写什么<small>选填</small><textarea name="intent" rows="3" maxlength="300" placeholder="不填就接着当前剧情写">${esc(s.intent)}</textarea></label>
         <input class="lv-mplace" maxlength="40" aria-label="地点（选填）" placeholder="地点（选填）" value="${esc(s.place)}">
         ${context.places.length ? `<div class="lv-places">${context.places.map((v, i) => button('place:' + i, esc(v), pressed(s.place === v))).join('')}</div>` : ''}
         <div class="lv-ways">${Object.entries(ways).map(([k, v]) => button('way:' + k, `<b>${v}</b><span>${k === 'novel' ? '写成小说，一次一段' : '一人一句，你演自己'}</span>`, pressed(k === s.way))).join('')}</div>
         ${!stage() && api.route ? '<p>' + (dedicated ? '由酒馆的主 API 按你的预设写，会比对戏慢。' + (who.cardAvatar ? '' : 'TA 还没有角色卡，进去时自动建一张「Live 角色」。') : '用手机档案和对话线路写长文。') + '</p>' : ''}
         ${data.capabilities?.localNovel && !dedicated && !stage() ? `<div class="lv-places" aria-label="篇幅">${[400, 800, 1500].map(n => button('length:' + n, '约 ' + n + ' 字', pressed(n === s.length))).join('')}</div>` : ''}
+        ${dedicated && !stage() && who.cardOriginName ? `<p>长文用哪份设定</p><div class="lv-ways lv-cardways" role="group" aria-label="长文用哪份设定">${button('card-choice:original', '<b>酒馆原卡</b><span>世界书齐全，长文更稳</span>', pressed((s.cardChoice || who.meetCardChoice || 'original') === 'original'))}${button('card-choice:phone', '<b>手机设定</b><span>跟着你在手机里的改动</span>', pressed((s.cardChoice || who.meetCardChoice) === 'phone'))}</div>` : ''}
         ${agreements.length ? `<details><summary class="lv-bring"><small>带去</small><span>${esc(agreements[0].text)}</span>${I.next}</summary>${agreements.map(a => `<p>${esc([a.whenText, a.whereText, a.text].filter(Boolean).join(' · '))}</p>`).join('')}</details>` : ''}
         <div class="lv-skyrow" role="group" aria-label="窗景">${skyrow()}</div></div>
         <footer class="lv-go">${note()}${button('enter', s.busy ? '正在翻页…' : '翻开这一页')}</footer>`;
@@ -103,7 +105,7 @@ export function createMeetView(context, weather) {
         const versions = last && !card && !s.busy && !s.recovery ? `<div class="lv-versions">${button('left', I.back, last.swipeId ? 'aria-label="上一版"' : 'disabled')}<span>${last.swipeId + 1} / ${last.swipeCount}</span>${button('right', I.next, last.swipeId + 1 < last.swipeCount ? 'aria-label="下一版"' : 'disabled')}${button('add', '重写这段', 'class="lv-again"')}</div>` : '';
         const pending = s.writing ? (s.pending || '') + '<div class="lv-prose lv-stream" aria-live="off"></div>' : '';
         const excerpt = card?.capsule.excerpt ? `<p class="lv-excerpt"><small>没有整理出摘要，这一句摘自正文</small>${esc(card.capsule.text)}</p>` : '';
-        const html = list.map(x => segment(x, castOf(list, who.name))).join('') + excerpt + versions + pending;
+        const html = list.map(x => segment(x, castOf(list, who.name), who)).join('') + excerpt + versions + pending;
         const intent = !card && !s.segments.length && !s.recovery && !s.writing && s.intent?.trim();
         const idea = intent ? `<aside class="lv-mbrief"><small>这段想写什么</small><p>${esc(intent)}</p></aside>` : '';
         const place = s.place?.trim() || '线下模式', title = esc(place);

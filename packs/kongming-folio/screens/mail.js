@@ -1,14 +1,15 @@
 // 空明手札 · 信箱：没拆的在最上面，写信、拆信、看明信片；聊天「＋」里的寄信与送 TA 出门也在这里。
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, empty, esc, go, heading, icon, portrait } from '../parts.js';
 import { drawnPhoto } from '../drawn-photo.js';
 import { photoActions } from './draw.js';
 import { showError, wire } from './shared.js';
 
-export const nameOf = c => c?.remark || c?.name || '已删除的联系人';
+export const nameOf = c => shownName(c) || '已删除的联系人';
 export const spaced = when => /^\d/.test(when) ? ' ' + when : when; // 中文和数字之间留一格
 const dateOf = at => { const d = new Date(at); return `${d.getMonth() + 1} 月 ${d.getDate()} 日`; };
 export const faceOf = (data, id, cls = '') => portrait(data.getContact(id) ?? id, cls, data.getContactAvatar?.(id) ?? '');
-export const people = data => data.getContacts().filter(c => c.kind !== 'group' && !c.isBrain);
+export const people = data => data.getContacts().filter(c => c.kind !== 'group');
 const stamp = (data, letter) => `<span class="lv-stamp">${letter.from === 'me' ? portrait('me', '', data.getUserProfile?.()?.avatar ?? '') : faceOf(data, letter.contactId)}</span>`;
 const postmark = at => { const d = new Date(at); return `<span class="lv-postmark" aria-hidden="true"><i>${d.getMonth() + 1}.${d.getDate()}</i></span>`; };
 
@@ -52,7 +53,7 @@ function boxPage(el, ctx) {
         const letters = starred ? box.letters.filter(l => l.starred) : box.letters;
         const blank = !box.unread.length && !box.letters.length && !box.coming.length && !box.trips.length && !box.drafts.length;
         const top = el.querySelector('.lv-scroll')?.scrollTop ?? 0;
-        el.innerHTML = heading({ title: '信箱', mode: ctx.theme.mode, right: ctx.isEnabled() ? btn('go:mail/write', icon('pen', 16) + '写信', 'lv-topact') : '' })
+        el.innerHTML = heading({ back: data.context?.get()?.lifeId === 'brain' ? 'chat/brain' : undefined, title: data.context?.get()?.lifeId === 'brain' ? '主脑的信箱' : '信箱', mode: ctx.theme.mode, right: ctx.isEnabled() ? btn('go:mail/write', icon('pen', 16) + '写信', 'lv-topact') : '' })
             + `<div class="lv-folio lv-scroll lv-mailbox">${blank ? empty({ title: '信箱还空着', desc: '写一封寄出去，过一阵会收到回信。', actionHTML: ctx.isEnabled() ? go('mail/write', '写第一封', 'lv-primary') : '' }) : ''}
             ${section('还没拆', box.unread.map(envelope).join(''))}
             ${section('没寄出', box.drafts.map(d => btn('go:mail/write/' + d.contactId, `${icon('edit', 17)}<span class="lv-rowtext"><b>给${nameById(d.contactId)}</b><small>${esc(d.busy ? '正在寄出…' : d.error ? '没寄成，写的都还在' : d.text)}</small></span>${icon('right', 14)}`, 'lv-mailrow')).join(''))}
@@ -129,7 +130,7 @@ function writePage(el, ctx, contactId, replyTo) {
     const { distances, limits } = data.mail, kept = data.mail.draft(contactId);
     const answering = replyTo || kept?.replyTo;
     let distance = kept?.distance ?? data.mail.distance(contactId), gone = false, saved = kept?.text ?? '', timer = null;
-    el.innerHTML = `${heading({ back: answering ? 'mail/' + answering : 'mail', title: `给${nameOf(contact)}`, right: '<span></span>' })}
+    el.innerHTML = `${heading({ back: answering ? 'mail/' + answering : contact.id === 'brain' ? 'chat/brain' : 'mail', title: `给${nameOf(contact)}`, right: '<span></span>' })}
         <form class="lv-mailwrite"><textarea name="text" class="lv-lines" aria-label="信的内容" maxlength="${limits.letter}" placeholder="见字如面。"></textarea>
         <footer><div class="lv-mailspans" role="radiogroup" aria-label="信要走多远">${Object.entries(distances).map(([key, d]) =>
             `<button type="button" class="lv-btn" role="radio" data-act="far:${key}"><b>${d.label}</b><small>${d.note}</small></button>`).join('')}</div>

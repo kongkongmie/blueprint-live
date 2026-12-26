@@ -1,4 +1,5 @@
 // 空明手札 · 线下模式预览底部抽屉：同世两档时间锚、平行陪伴只带勾选纪事、正文失败保留草稿与重试。
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon, meetRoute } from '../parts.js';
 import { run, wire } from './shared.js';
 
@@ -43,7 +44,7 @@ export function openMeetSheet(ctx, ctl, contactId) {
     };
 
     const paint = (busy = false, error = '') => {
-        const sheetEl = ui.sheet(`<div class="lv-meetfields"><div class="lv-meethead"><small>手札　/　${esc(v.contact.remark || v.contact.name)}</small><h1>线下模式${icon('book', 26)}</h1></div>`
+        const sheetEl = ui.sheet(`<div class="lv-meetfields"><div class="lv-meethead"><small>手札　/　${esc(shownName(v.contact))}</small><h1>线下模式${icon('book', 26)}</h1></div>`
             + `<label class="lv-field">这段想写什么（选填）<textarea rows="3" maxlength="300" data-intent placeholder="不填就接着当前剧情写" ${busy ? 'disabled' : ''}>${esc(intent)}</textarea></label>`
             + anchorArea()
             + meetRoute(v.pin)

@@ -8,6 +8,10 @@ const persona = (name, lines, credit = '') => ({
 export default {
     module: 'brain', title: '主脑',
     templates: {
+        brain_phone_life: {
+            name: '主脑的手机日常', stage: '主脑手机功能', purpose: '按当前人格写数字日常。', variables: [],
+            text: '主脑住在手机里，没有肉身，也没有公司或同事。按当前人格写自己的数字日常。备忘录可以记正在琢磨的事，搜索记录可以是好奇的问题，相册可以存截图和喜欢的图，账单可以写数字服务或虚拟消费。动态里的其他人是路人。只用现实时间。',
+        },
         brain_identity: {
             name: '主脑 · 身份与边界', stage: '和主脑聊天', purpose: 'TA 能做什么、不能装作做得到什么。', variables: [],
             text: [

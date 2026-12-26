@@ -39,5 +39,5 @@ export function askRoutine(ctx) {
     const { data } = ctx, life = ctx.isEnabled() ? data.getLifeWorld?.() : null;
     if (!life || life.asked || !life.total || life.active || !data.getTransportStatus().configured) return ''; // 没接模型时先说模型的事
     const limit = data.getBudgetStatus?.().limit ?? 6;
-    return `<div class="lv-homeask" data-ask><span><b>要不要让 TA 主动找你？</b><small>TA 会有自己的作息，忙完、睡前想起你就发来消息。每天最多用 ${limit} 次额度</small></span><div class="lv-options">${btn('ask-routine:no', '先不用', 'lv-paperbtn')}${btn('ask-routine:yes', '要', 'lv-smallprimary')}</div></div>`;
+    return `<div class="lv-homeask" data-ask><span><b>让 TA 主动联系你？</b><small>每天最多用 ${limit} 次额度。</small></span><div class="lv-options">${btn('ask-routine:no', '暂不', 'lv-paperbtn')}${btn('ask-routine:yes', '开启', 'lv-smallprimary')}</div></div>`;
 }

@@ -1,5 +1,6 @@
 // 对戏内核：见面里的短 RP。请求走副 API，双楼写入、回滚、停止与恢复都交给 life-meet 的同一套轮次。
 import { dropTaskHeads } from '../memory/reply-blocks.js';
+import { brainFeaturePersona } from './brain-feature.js';
 import { buildStageMessages } from '../memory/stage-prompt.js';
 import { parseMeowFM } from '../memory/context-reader.js';
 import { splitNovel } from '../memory/novel-format.js';
@@ -19,7 +20,8 @@ const CODES = { cancelled: 'STOPPED', timeout: 'TIMEOUT', unknown_outcome: 'UNKN
 const FOLD_AT = 12_000, FOLD_KEEP = 4_000;
 const DIGEST = 'blueprintLiveMeetDigest';
 
-export function createLifeStage({ me, host, kernel, store, subApi, getSettings, offsetMinutes, budgetTokens = null, logger = console }, lifeMeet) {
+export function createLifeStage(ctx, lifeMeet) {
+    const { me, host, kernel, store, subApi, getSettings, offsetMinutes, budgetTokens = null, logger = console } = ctx;
     const rows = () => lifeMeet.rows?.() ?? host.getChat();
 
     // 副 API 没配好就在写任何东西之前拒绝。manual:false 让路由器不可能落到主 API。
@@ -45,7 +47,7 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
 
     async function summarize({ digest, rounds }, signal) {
         const { lifeId, contactId } = lifeMeet.current();
-        const charName = store.getSettings().lives[lifeId].phone.contacts[contactId].name, userName = me(lifeId).name || '用户';
+        const charName = store.scoped(lifeId).getPhoneState().contacts[contactId].name, userName = me(lifeId).name || '用户';
         const messagesText = [digest, ...rounds.flatMap(r => [r.user && `【${userName}】\n${r.user}`, r.kind === 'novel' && r.capsule || r.reply])].filter(Boolean).join('\n');
         if (!messagesText) return '';
         const { messages } = buildTask(getSettings(), 'summary', {
@@ -90,6 +92,7 @@ export function createLifeStage({ me, host, kernel, store, subApi, getSettings, 
             storyOpening: lifeMeet.openingContext?.(), place: opening ? session.place : '',
             intent: opening && !generatedInput ? session.intent : '', sky: session.weather || session.sky, length: session.length, mode,
             settings, chatState, contactId: session.contactId, input, generatedInput, userLabel, offsetMinutes, budget: budgetTokens, now: session.at,
+            featurePersona: brainFeaturePersona(ctx, contact, session.lifeId),
             ...talk,
             tavernPersona: who.tavernPersona,
             clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now: session.at,

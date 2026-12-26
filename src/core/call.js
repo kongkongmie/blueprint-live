@@ -1,3 +1,4 @@
+import { brainFeaturePersona } from './brain-feature.js';
 // 打电话：在人生里和联系人通话。只走副 API；每说完一轮就记进手机存档的 callNow，
 // 挂断时变成聊天里的一条通话记录。中途关了网页，下次进来照样补成一条。
 import { callDuration, parseCallReply } from '../memory/call-format.js';
@@ -31,7 +32,8 @@ export function settleCall(phone, call, now, offsetMinutes) {
 }
 
 /** 人生里和一位联系人的请求：打电话、一起待着共用。extra 是 buildStageMessages 里各自要的那几项。 */
-export function stageRequest({ store, clock, me, getSettings, offsetMinutes, budgetTokens }, { lifeId, contactId, ...extra }) {
+export function stageRequest(ctx, { lifeId, contactId, ...extra }) {
+    const { store, clock, me, getSettings, offsetMinutes, budgetTokens } = ctx;
     const scope = store.scoped(lifeId);
     const chatState = composeState({ phone: scope.getPhoneState(), chat: scope.getChatState() });
     const settings = getSettings(), now = clock.now();
@@ -39,7 +41,7 @@ export function stageRequest({ store, clock, me, getSettings, offsetMinutes, bud
     if (!contact) throw new LiveError('unknown', '找不到这位联系人');
     const who = me(lifeId), userLabel = who.name || '用户';
     const { messages } = buildStageMessages({
-        settings, chatState, contactId, userLabel, now, offsetMinutes, budget: budgetTokens, tavernPersona: who.tavernPersona,
+        featurePersona: brainFeaturePersona(ctx, contact, lifeId), settings, chatState, contactId, userLabel, now, offsetMinutes, budget: budgetTokens, tavernPersona: who.tavernPersona,
         clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now,
             offsetMinutes }),
         ...extra,
@@ -140,7 +142,7 @@ export function createCall(ctx) {
         if (!kernel.isEnabled() || lifeId == null || call && call.phase !== 'ended' || ctx.lifeMeet?.paused?.(lifeId)) return;
         const waiting = () => store.getLifeId() === lifeId && missedBy(store.getPhoneState()?.threads?.[threadId], msgId);
         const who = store.getPhoneState()?.contacts[threadId];
-        if (!waiting() || who?.isBrain || who?.kind === 'group') return;
+        if (!waiting() || who?.kind === 'group') return;
         ring = { lifeId, contactId: threadId, msgId, on: false };
         ringTimer = kernel.timers.setTimeout(() => {
             if (!waiting()) return silence();
@@ -166,7 +168,7 @@ export function createCall(ctx) {
                 ready();
                 const lifeId = store.getLifeId();
                 const contact = store.getPhoneState()?.contacts?.[contactId];
-                if (lifeId == null || !contact || contact.isBrain || contact.kind === 'group') throw new LiveError('rejected', '现在只能给人生里的联系人打电话');
+                if (lifeId == null || !contact || contact.kind === 'group') throw new LiveError('rejected', '现在只能给人生里的联系人打电话');
                 if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '线下模式进行中，散场之后再打');
                 if (ctx.stay?.with(contactId)) throw new LiveError('rejected', '正在一起待着，先结束再打');
                 if (call && call.phase !== 'ended') {

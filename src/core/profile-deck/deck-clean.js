@@ -1,3 +1,5 @@
+import { cardMaterial } from '../../memory/card-import.js';
+import { CARD_TOKEN_LIMIT } from '../../memory/card-kind.js';
 import {
     assemblePersonaVerbatim, buildCleanPrompt, derivePersonaText, estimateDeckStats,
     CLEAN_SECTIONS, MAX_CARDS, normalizeCard, normalizeProfileDeck, parseCleanOutput,
@@ -71,18 +73,22 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
         const apiRoute = options?.apiRoute ?? retry?.apiRoute ?? 'main';
         const expectedChatId = retry?.chatId ?? options?.expectedChatId;
         const contact = getComposedState().contacts[contactId];
-        if (!contact) throw new LiveError('not_found', `没有这个联系人：${contactId}`);
+        if (!contact || contact.isBrain) throw new LiveError('not_found', `没有这个联系人：${contactId}`);
         const chatId = currentChatId();
-        const home = host.getHomeChatRef?.();
+        const lifeId = store.getLifeId();
+        const home = lifeId == null ? host.getHomeChatRef?.() : null;
         const checkTarget = () => {
             requireOn();
             if (signal?.aborted) throw normalizeError(signal.reason ?? makeAbortReason('AbortError', '已取消'), { signal });
-            if ((home && !sameStoryChat(home, host.getHomeChatRef?.())) || currentChatId() !== chatId || (expectedChatId != null && String(chatId ?? '') !== String(expectedChatId))) {
+            if (store.getLifeId() !== lifeId || (home && !sameStoryChat(home, host.getHomeChatRef?.())) || currentChatId() !== chatId || (expectedChatId != null && String(chatId ?? '') !== String(expectedChatId))) {
                 throw new LiveError('rejected', '当前正文已切换，请重新打开选材');
             }
         };
         checkTarget();
-        const raw = host.getCardRawSources?.() ?? null;
+        const material = getComposedState().appData;
+        const imported = material?.cardImport;
+        const raw = lifeId == null ? host.getCardRawSources?.() ?? null : cardMaterial(imported) && { ...cardMaterial(imported), charName: imported.name };
+        const worldCard = (material?.cardKind ?? imported?.kind) === 'world';
         const storySources = getStorySources(contact, chatId, raw);
         const warnings = [];
         const booksByName = new Map();
@@ -101,10 +107,10 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
         const persona = await resolveSources(personaSources, raw, warnings, storySources, booksByName);
         const extracts = await resolveSources(extractSources, raw, warnings, storySources, booksByName);
         checkTarget();
-        if (selection) personaMode = persona.length ? 'verbatim' : 'cleaned';
+        if (selection) personaMode = options.aiPersona === 'yes' || !imported && !persona.length ? 'cleaned' : 'verbatim';
         const sections = retry?.missing ?? (selection ? Object.keys(CLEAN_SECTIONS).filter(key => key !== 'persona' || personaMode === 'cleaned') : undefined);
         const personaText = assemblePersonaVerbatim(persona, { tidy: personaMode === 'tidy' });
-        const charName = contact.remark || contact.name;
+        const charName = contact.name;
         const settings = getSettings();
         const active = store.getPhoneState().threads[contactId];
         // 设定卡组跨档共享，知情边界按档建立。补全旧卡不重置手动编辑或已锁定的词条。
@@ -210,35 +216,63 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
         catch (error) { ctx.logger?.warn?.('[蓝图Live] 主要人物没存下', error); }
         bus.emit('profile-deck:changed', { contactId });
         bus.emit('contact:changed', { contactId });
-        return { deck: out, warnings, people, skippedLlm: !!prompt.skipLlm };
+        if (worldCard && !missing.length) await store.mutateChat(chat => {
+            checkTarget();
+            const known = new Map((chat.appData?.storyPeople ?? []).map(person => [person.name, person]));
+            for (const person of parsed.people ?? []) if (!known.has(person.name)) known.set(person.name, person);
+            known.delete(raw?.charName);
+            chat.appData = { ...chat.appData, storyPeople: [...known.values()], worldCards: out.cards.filter(card => ['world', 'history'].includes(card.kind)) };
+        }, chatId);
+        return { deck: out, warnings, people, worldCard, skippedLlm: !!prompt.skipLlm };
     }
 
     return {
         getCardCleanProtection: () => host.getToolInputState?.() ?? null,
         // 只读预检，先于草稿消费和消息落库。清洗中并发发送沿用同一请求。
-        prepareFirstCardMessage(contactId, pending) {
+        prepareFirstCardMessage(contactId, pending, loaded = false) {
             if (inFlight.has(contactId)) return inFlight.get(contactId);
+            const material = getComposedState().appData?.cardImport;
+            const target = getComposedState().contacts[contactId];
+            const lifeId = store.getLifeId(), chatId = currentChatId();
+            const mightUseCard = material && (!target || target.name === material.name)
+                || lifeId == null && (host.getCardRawSources?.()?.boundBooks?.length || host.getCardRawSources?.()?.embeddedBook);
+            if (!loaded && mightUseCard && !cardMaterial(material) && ctx.lorePeople) {
+                return ctx.lorePeople.fill().catch(() => {}).then(() => {
+                    if (store.getLifeId() !== lifeId || currentChatId() !== chatId) throw new LiveError('rejected', '聊天已切换，写好的话会保留');
+                    return api.prepareFirstCardMessage(contactId, pending, true);
+                });
+            }
+            if (material && !cardMaterial(material) && target?.name === material.name && !target.profileDeck?.cleanedAt) {
+                if (!target.personaCard?.trim()) throw new LiveError('rejected', '读不到原角色卡，请重新导入设定');
+                return;
+            }
+            if (pending?.waitOnly) return;
             const hint = api.shouldPromptCardClean(contactId);
-            if (!hint.shouldPrompt) return;
+            if (!hint.requiresClean) return;
             const preview = buildPromptPreview(ctx.api, contactId, undefined, pending);
-            if (preview?.tokens > 20_000) {
-                throw new LiveError('budget', '这次聊天预计超过 2 万 token，建议先整理设定。', {
-                    detail: { type: 'card-clean', chatId: hint.chatId, tokens: preview.tokens },
+            if (hint.kind === 'world' || Math.max(hint.estRawTokens, preview?.tokens ?? 0) > CARD_TOKEN_LIMIT) {
+                throw new LiveError('budget', '请先整理设定，写好的话会保留。', {
+                    detail: { type: 'card-clean', chatId: hint.chatId, tokens: Math.max(hint.estRawTokens, preview?.tokens ?? 0), kind: hint.kind },
                 });
             }
         },
         shouldPromptCardClean(contactId) {
             const none = { shouldPrompt: false, canClean: false, contactId: null, charName: '', rawChars: 0, estRawTokens: 0 };
-            if (!kernel.isEnabled()) return none;
+            if (!kernel.isEnabled() || store.getLifeId() === 'brain') return none;
             const chatId = currentChatId();
-            if (chatId == null) return none;
-            const raw = host.getCardRawSources?.() ?? null;
+            if (chatId == null && store.getLifeId() == null) return none;
+            const material = getComposedState().appData;
+            const imported = material?.cardImport;
+            const inLife = store.getLifeId() != null;
+            const raw = inLife ? imported && { ...imported, charName: imported.name } : host.getCardRawSources?.();
             if (!raw) return none;
-            const contact = resolveTarget(contactId, raw);
+            const contact = inLife && !contactId
+                ? Object.values(getComposedState().contacts).find(value => value.name === raw.charName && value.cardAvatar === raw.avatar)
+                : resolveTarget(contactId, raw);
             const candidate = !contactId && !contact
                 ? ctx.api?.getPendingFriends?.().find(friend => friend.name === raw.charName)
                 : null;
-            if ((contactId && !contact) || (contact && (!isContactHomeChat(contact, host.getHomeChatRef?.()) || contact.name !== raw.charName))) return none;
+            if ((contactId && !contact) || (contact && ((inLife ? contact.cardAvatar !== raw.avatar : !isContactHomeChat(contact, host.getHomeChatRef?.())) || contact.name !== raw.charName))) return none;
             const cards = contact?.profileDeck?.cards ?? [];
             const cleanFailed = contact?.profileDeck?.cleanFailed === true;
             const missing = contact?.profileDeck?.cleanRetry?.missing ?? [];
@@ -248,8 +282,9 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
                 + (raw.embeddedBook?.entries ?? []).filter(e => !e.disabled).reduce((n, e) => n + (e.estTokens ?? 0), 0);
             return {
                 shouldPrompt: !cleanFailed && !contact?.profileDeck?.cleanedAt && chatState(chatId)?.cardCleanDismissed !== true,
+                requiresClean: !contact?.profileDeck?.rawPersonaOnly && !contact?.profileDeck?.cleanedAt,
                 canClean: true, chatId, contactId: contact?.id ?? candidate?.id ?? null, needsContact: !contact, cleanFailed, missing,
-                charName: raw.charName, rawChars, estRawTokens,
+                charName: raw.charName, rawChars, estRawTokens: imported?.tokens ?? estRawTokens, kind: material?.cardKind ?? imported?.kind,
             };
         },
 
@@ -262,15 +297,26 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
             bus.emit('profile-deck:changed', { contactId: null, dismissed: true });
         },
 
+        async useRawCardPersona(contactId, expectedChatId) {
+            requireOn();
+            const hint = api.shouldPromptCardClean(contactId);
+            if (!hint.cleanFailed || String(hint.chatId ?? '') !== expectedChatId) throw new LiveError('rejected', '请回到原聊天重新打开');
+            const imported = cardMaterial(getComposedState().appData?.cardImport);
+            const source = imported ?? host.getCardRawSources?.();
+            const fields = hint.kind === 'world' ? [] : (source?.fields ?? []).filter(field => /^(?:char_desc|char_personality|description|personality)$/.test(field.id));
+            await saveRawPersona(contactId, { fields });
+            if (hint.kind === 'world') await store.mutateChat(chat => { chat.appData.worldPersonaOnly = true; }, hint.chatId);
+        },
         async runCardClean(contactId, options = {}) {
             if (inFlight.has(contactId)) return inFlight.get(contactId);
             const chatId = currentChatId();
-            const raw = options?.selection ? host.getCardRawSources?.() : null;
-            const first = raw && contactId === ctx.api.findCurrentCardContact(raw)?.id && !api.getProfileDeck(contactId)?.cleanedAt;
+            const lifeId = store.getLifeId();
+            const raw = options?.selection ? (lifeId == null ? host.getCardRawSources?.() : getComposedState().appData?.cardImport) : null;
+            const first = raw && api.shouldPromptCardClean(contactId).requiresClean;
             const pending = executeClean(contactId, options).catch(async error => {
-                if (first && kernel.isEnabled() && currentChatId() === chatId
+                if (first && kernel.isEnabled() && store.getLifeId() === lifeId && currentChatId() === chatId && !options.signal?.aborted
                     && (options.expectedChatId == null || String(chatId) === String(options.expectedChatId))) {
-                    await saveRawPersona(contactId, raw);
+                    await saveRawPersona(contactId, raw, { failedOnly: true });
                 }
                 throw error;
             });

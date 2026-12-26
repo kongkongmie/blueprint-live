@@ -1,6 +1,9 @@
 import { turnImages } from '../media/turn-images.js';
+import { sameChat } from './life-meet/meet-shared.js';
+import { searchAllowed } from '../media/search.js';
+import { feedBlock } from '../memory/prompt-builder.js';
 import brainTemplates from '../../prompts/modules/brain.js';
-import { createContact, createDefaultPhoneState, createThread, makeId } from '../storage/schema.js';
+import { createContact, createDefaultChatState, createDefaultPhoneState, createThread, makeId } from '../storage/schema.js';
 import { plannedPayload, parseReply, stripThinking } from '../memory/line-protocol.js';
 import { unfoldBlocks } from '../memory/reply-blocks.js';
 import { isBlankNote } from '../memory/output-protocol.js';
@@ -63,6 +66,8 @@ export function createBrain(ctx) {
     };
     function ensure(settings) {
         const phone = settings.brain ??= createDefaultPhoneState();
+        phone.offline ??= { meets: {}, dedicatedChats: {}, importedChats: {} };
+        phone.chat ??= { ...createDefaultChatState(), worldMode: 'parallel' };
         phone.contacts[BRAIN] ??= createContact({ id: BRAIN, name: '主脑', isBrain: true, pinned: true, source: BRAIN, personaSource: 'phone', worldMode: 'parallel' });
         phone.threads[BRAIN] ??= createThread(BRAIN);
         return phone;
@@ -126,12 +131,13 @@ export function createBrain(ctx) {
         },
         async open({ from = 'list', online = () => true } = {}) {
             kernel.guard();
-            if (!scope.getPhoneState()) await store.mutateSettings(ensure);
+            if (!scope.getPhoneState()?.offline) await store.mutateSettings(ensure);
             await ctx.account.ensure();
             if (store.getLifeId() !== BRAIN) {
                 previous = store.getLifeId();
                 back = from;
                 store.selectLife(BRAIN);
+                bus.emit('context:changed', { type: 'life', lifeId: BRAIN });
                 ctx.scheduler?.syncHeartbeat();
             }
             ctx.onlineAssets = online;
@@ -142,6 +148,7 @@ export function createBrain(ctx) {
         close() {
             if (store.getLifeId() === BRAIN) {
                 store.selectLife(previous ?? null);
+                bus.emit('context:changed', ctx.api?.context?.get() ?? {});
                 ctx.scheduler?.syncHeartbeat();
             }
             return back;
@@ -172,7 +179,8 @@ export function createBrain(ctx) {
     function readWall(fresh = false) {
         const { host } = ctx;
         const supported = host.capabilities?.floor !== false;
-        const chatId = supported ? host.getChatId?.() : null;
+        const privateRef = scope.getPhoneState()?.offline?.dedicatedChats?.[BRAIN];
+        const chatId = supported && !sameChat(privateRef, host.getHomeChatRef?.()) ? host.getChatId?.() : null;
         const rows = chatId == null ? [] : host.getChat?.() ?? [];
         const last = rows.at(-1);
         const key = JSON.stringify([chatId, rows.length, last?.swipe_id, last?.mes?.length, host.getUserName?.()]);
@@ -185,9 +193,9 @@ export function createBrain(ctx) {
         return { supported, ready: wallMemo.value.floors > 0, ...wallMemo.value, storyUser: supported ? realName(host.getUserName?.()) : '' };
     }
     /** 主脑是谁：认人、你们的关系、人格。聊天、早晨一页和每日一读共用。 */
-    function self() {
+    function self({ includeStoryName = false } = {}) {
         const profile = get(), thread = scope.getPhoneState().threads[BRAIN], account = ctx.account.get(), content = knownText(thread);
-        const storyUser = ctx.host.capabilities?.floor === false ? '' : realName(ctx.host.getUserName?.());
+        const storyUser = includeStoryName && ctx.host.capabilities?.floor !== false ? realName(ctx.host.getUserName?.()) : '';
         return {
             brain_names: tpl => tpl('brain_names', { realName: profile.callMe ? `「${profile.callMe}」` : '还没告诉主脑，想知道就自然地问一次',
                 storyUser: storyUser ? `「${storyUser}」` : '（没开着故事）', userId: account.id }),
@@ -221,6 +229,7 @@ export function createBrain(ctx) {
         const hits = knowledge.search(query);
         const notes = rankNotes(thread.notebook, recentQuery(thread, turn.userMsgIds), undefined, { now, options: settings.notebook });
         const lives = archives();
+        const peekNotice = ctx.peek.readNotice(contact);
         const diary = thread.softSummaries?.slice(-5).map(sum => sum.diaryText).filter(Boolean).join('\n');
         const recent = hot.filter(msg => !ids.has(msg.id)).slice(-(settings.rules.phoneHistoryLimit ?? 50));
         const known = stickers.sample(contact).join('、');
@@ -230,7 +239,8 @@ export function createBrain(ctx) {
         const told = ctx.morning?.told(), posted = ctx.daily?.told(), won = profile.feats ? ctx.feats.untold() : [];
         turn.featIds = won.map(feat => feat.id);
         const built = assembleRequest(settings, BRAIN, {
-            ...self(),
+            ...self({ includeStoryName: wall?.ready }),
+            peek_notice: () => peekNotice.text,
             identity: tpl => tpl('brain_identity'),
             soft_summaries: () => labeled(settings, 'softSummaries', diary, '\n'),
             notebook_recall: tpl => notes.length && tpl('notebook_recall', { content: noteLines(notes) }),
@@ -250,12 +260,14 @@ export function createBrain(ctx) {
             brain_wall: tpl => wall?.ready && tpl('brain_wall', { storyUser: storyUser || '用户' }),
             inner_voice_rules: tpl => contact.perspective && tpl('chat_inner_voice_rules'),
             notebook_rules: tpl => notesOn(thread) && tpl('notebook_rules', { categories: categories.join('、') }),
+            share_rules: tpl => turn.allowSearch && tpl('chat_share_rules', { searchLine: turn.feedCandidates?.length ? feedBlock(turn.feedCandidates, settings) : '' }),
             brain_later: tpl => profile.later && tpl('brain_later', zone),
             input: tpl => signal.length ? [promptLabel(settings, 'signalOpen'), signal.map(line).join('\n'), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n')
                 : turn.poked ? tpl('brain_opener') : '（请继续）',
         }, { charName: contact.name, userName: userLabel });
         const { messages, blocks, tokens, bodyTokens, headTailTokens } = built;
         const block = id => blocks.find(item => item.id === id);
+        turn.peekNotice = block('peek_notice').empty ? null : peekNotice;
         turn.promptMeta = { blocks, tokens, bodyTokens, headTailTokens, innerVoiceRuleTokens: block('inner_voice_rules').tokens,
             recallIds: block('notebook_recall').empty ? [] : notes.map(note => note.id) };
         turn.recallTrace = { layer: 'local', hits: turn.promptMeta.recallIds };
@@ -278,6 +290,13 @@ export function createBrain(ctx) {
                 }
             });
         };
+        const phone = scope.getPhoneState();
+        turn.allowSearch = searchAllowed({ settings: getSettings(), contact: phone.contacts[BRAIN] });
+        if (turn.allowSearch) {
+            const text = phone.threads[BRAIN].hotMessages.filter(msg => msg.kind !== 'retracted').slice(-6).map(msg => msg.text).join(' ');
+            turn.feedCandidates = await ctx.search.candidatesFor({ text, signal: turn.controller?.signal });
+        }
+        turn.controller?.signal.throwIfAborted();
         const prompt = build(turn);
         if (!prompt.imageCandidates.length) {
             turn.controller?.signal.throwIfAborted();
@@ -328,7 +347,7 @@ export function createBrain(ctx) {
         arm();
     }
     return { api, request, accept, agreement, arm, self, archives,
-        ensure: async () => { if (!scope.getPhoneState()) await store.mutateSettings(ensure); await ctx.account.ensure(); },
+        ensure: async () => { if (!scope.getPhoneState()?.offline) await store.mutateSettings(ensure); await ctx.account.ensure(); },
         parse(raw, options, turn) {
             const { now, zone } = turn.brainClock;
             return brainReply(raw, options, now, zone);

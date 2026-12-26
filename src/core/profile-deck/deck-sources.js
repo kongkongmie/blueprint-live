@@ -1,3 +1,4 @@
+import { cardMaterial } from '../../memory/card-import.js';
 import { normalizeProfileDeck } from '../../memory/card-cleaner.js';
 import { readStoryContext, readStorySummaries } from '../../memory/context-reader.js';
 import { normalizeStoryHistory } from '../../storage/schema.js';
@@ -7,17 +8,22 @@ import { isContactHomeChat } from '../state-view.js';
 const STORY_SOURCE_TYPES = new Set(['story_history', 'story_summary']);
 
 export function createDeckSources(deck) {
-    const { ctx, host, getComposedState, getSettings, requireOn, currentChatId } = deck;
+    const { ctx, host, store, getComposedState, getSettings, requireOn, currentChatId } = deck;
 
     /** 显式 id 优先，其余交给当前角色卡认人。 */
     function resolveTarget(contactId, raw) {
         const contacts = getComposedState().contacts;
-        if (contactId) return contacts[contactId] ?? null;
+        if (contactId) return contacts[contactId]?.isBrain ? null : contacts[contactId] ?? null;
         return ctx.api.findCurrentCardContact(raw);
     }
 
     async function readBook(bookName) {
         requireOn();
+        if (store.getLifeId() != null) {
+            const entries = cardMaterial(getComposedState().appData?.cardImport)?.entries ?? [];
+            const selected = entries.filter(entry => entry.book === bookName);
+            if (selected.length || bookName === '__embedded__') return { name: bookName, entries: selected };
+        }
         if (typeof host.readWorldBook !== 'function') throw new LiveError('unconfigured', '当前环境读不了世界书');
         const book = await host.readWorldBook(String(bookName ?? ''));
         return { name: String(book?.name ?? bookName), entries: structuredClone(book?.entries ?? []) };
@@ -54,7 +60,7 @@ export function createDeckSources(deck) {
                 if (spec.book != null && spec.uid != null) {
                     if (!bookCache.has(spec.book)) {
                         let book = null;
-                        try { book = (await host.readWorldBook?.(String(spec.book))) ?? null; } catch { book = null; }
+                        try { book = await readBook(String(spec.book)); } catch { book = null; }
                         bookCache.set(spec.book, book);
                     }
                     entry = (bookCache.get(spec.book)?.entries ?? []).find(e => String(e.uid) === String(spec.uid)) ?? null;
@@ -75,7 +81,30 @@ export function createDeckSources(deck) {
     }
 
     const api = {
+        async setCardKind(expectedChatId, kind, expectedLifeId = store.getLifeId()) {
+            requireOn();
+            const chatId = currentChatId();
+            const lifeId = store.getLifeId();
+            if (lifeId !== expectedLifeId || String(chatId ?? '') !== expectedChatId || !['world', 'person', 'people'].includes(kind)) throw new LiveError('rejected', '角色卡已切换，请重新打开');
+            await store.mutateChat(chat => {
+                if (currentChatId() !== chatId || store.getLifeId() !== lifeId || !chat.appData?.cardImport) return;
+                chat.appData.cardKind = kind;
+            }, chatId);
+        },
         getCardSourceCatalog(contactId) {
+            if (getComposedState().contacts[contactId]?.isBrain) return null;
+            const appData = getComposedState().appData;
+            const imported = appData?.cardImport;
+            const kind = appData?.cardKind ?? imported?.kind;
+            const rawImport = cardMaterial(imported);
+            if (store.getLifeId() != null && imported && !rawImport) return null;
+            if (store.getLifeId() != null && rawImport) {
+                const contact = getComposedState().contacts[contactId];
+                const allBooks = [...new Set(rawImport.entries.map(entry => entry.book))];
+                return { kind, lifeId: store.getLifeId(), charName: contact?.name, chatId: String(currentChatId() ?? ''), fields: rawImport.fields,
+                    boundBooks: allBooks.map(name => ({ name, label: name === '__embedded__' ? '卡内嵌世界书' : name })), allBooks: [...new Set([...allBooks, ...(host.listWorldBooks?.().all ?? [])])],
+                    existingDeck: contact?.profileDeck ?? null };
+            }
             const raw = host.getCardRawSources?.() ?? null;
             const books = host.listWorldBooks?.() ?? { bound: [], all: [] };
             const contact = resolveTarget(contactId, raw);
@@ -83,7 +112,7 @@ export function createDeckSources(deck) {
                 const allowPhoneCatalog = !!(contactId && contact?.personaSource === 'phone' && (books.bound?.length || books.all?.length || contact.profileDeck));
                 if (!allowPhoneCatalog) return null;
                 return {
-                    charName: contact.remark || contact.name || '纯手机好友',
+                    kind, charName: contact.name || '纯手机好友',
                     avatar: '',
                     isGroup: false,
                     chatId: String(currentChatId() ?? ''),
@@ -95,7 +124,7 @@ export function createDeckSources(deck) {
                 };
             }
             return {
-                charName: raw.charName, avatar: raw.avatar, isGroup: !!raw.isGroup, chatId: raw.chatId,
+                kind, lifeId: null, charName: raw.charName, avatar: raw.avatar, isGroup: !!raw.isGroup, chatId: raw.chatId,
                 fields: structuredClone(raw.fields ?? []),
                 storySources: getStorySources(contact, currentChatId(), raw),
                 boundBooks: structuredClone(books.bound ?? []),

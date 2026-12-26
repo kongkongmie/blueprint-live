@@ -120,6 +120,9 @@
 #bp-live-root .lv-meet-ui .lv-ways span{display:block;margin-top:4px;font-size:calc(13px*var(--lv-fs));line-height:1.65;color:var(--lv-ink-muted);text-wrap:balance}
 #bp-live-root .lv-meet-ui .lv-ways [aria-pressed=true]{border-color:var(--lv-accent);box-shadow:inset 0 0 0 1px var(--lv-accent)}
 #bp-live-root .lv-meet-ui .lv-ways [aria-pressed=true] b{color:var(--lv-accent-ink)}
+#bp-live-root .lv-meet-ui .lv-cardways{margin-top:4px}
+#bp-live-root .lv-meet-ui .lv-cardways b{font-size:calc(16px*var(--lv-fs));letter-spacing:.04em}
+#bp-live-root .lv-meet-ui .lv-cardways span{margin-top:1px;font-size:calc(12px*var(--lv-fs))}
 #bp-live-root .lv-meet-ui .lv-bring{display:flex;align-items:baseline;gap:12px;padding:9px 0;border-top:1px solid var(--lv-border);font-size:calc(15px*var(--lv-fs));line-height:1.6;width:100%;text-align:left}
 #bp-live-root .lv-meet-ui .lv-bring small{flex:none;font-size:calc(13px*var(--lv-fs));color:var(--lv-ink-muted)}
 #bp-live-root .lv-meet-ui .lv-bring span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -153,7 +153,7 @@ export function createStay(ctx) {
                 kernel.guard();
                 if (!subApi.status({ manual: false }).configured) throw new LiveError('unconfigured', '一起待着要先接好模型，去设置里接一下');
                 const lifeId = store.getLifeId(), contact = store.getPhoneState()?.contacts?.[contactId];
-                if (lifeId == null || !contact || contact.isBrain || contact.kind === 'group') throw new LiveError('rejected', '现在只能和人生里的联系人一起待着');
+                if (lifeId == null || !contact || contact.kind === 'group') throw new LiveError('rejected', '现在只能和人生里的联系人一起待着');
                 if (!Object.hasOwn(STAY_KINDS, what) || !STAY_MINUTES.includes(minutes)) throw new LiveError('rejected', '选一件事和一段时间');
                 if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '线下模式进行中，散场之后再说');
                 if (calling()) throw new LiveError('rejected', '电话还没挂');

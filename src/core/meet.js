@@ -1,6 +1,7 @@
 // 线下模式（同层）：预览（草稿）-> 用户确认 -> 带进正文 -> 散场回流纪事。对应 架构\02 §四 + P2 跨卡边界（限联系人的 homeChat）。
 // 不预设两个人碰面，写什么听用户的。原则：用户把闸（只带用户确认过的几行进 Live近况）；正文生成失败保留草稿与约定；散场只写一条手机纪事，
 // 正文内容一律不存副本（下一次手机聊天由 prompt-builder 现读最新楼层的 meow_FM）。
+import { shownName } from './names.js';
 import { LiveError } from './errors.js';
 import { createChronicle } from '../memory/agreements.js';
 import { floorAnchor } from '../memory/context-reader.js';
@@ -38,12 +39,12 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
     const requireHomeChat = contact => {
         if (contact?.isBrain) throw new LiveError('rejected', '主脑只在手机上聊天');
         const curChatId = host.getChatId?.();
-        if (contact?.personaSource === 'phone') throw Object.assign(new LiveError('rejected', `${contact.remark || contact.name}是纯手机好友，请在桌面手机的人生里和 TA 进线下模式`), { reason: 'coming_soon' });
+        if (contact?.personaSource === 'phone') throw Object.assign(new LiveError('rejected', `${shownName(contact)}是纯手机好友，请在桌面手机的人生里和 TA 进线下模式`), { reason: 'coming_soon' });
         if (curChatId == null) throw new LiveError('rejected', '当前没有打开的聊天，暂时不能进线下模式');
         if (!isContactHomeChat(contact, host.getHomeChatRef?.() ?? null)) {
             const label = contact.homeChat?.charName ? `「${contact.homeChat.charName}」的聊天` : '另一个聊天';
             throw Object.assign(
-                new LiveError('rejected', `${contact.remark || contact.name}来自${label}，请先切回那个聊天再点「线下模式」`),
+                new LiveError('rejected', `${shownName(contact)}来自${label}，请先切回那个聊天再点「线下模式」`),
                 { homeChat: contact.homeChat },
             );
         }
@@ -186,7 +187,7 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
                         state.contacts[contactId].meetingSession = structuredClone(s);
                         state.contacts[contactId].presence = 'meeting';
                     }
-                    return { anchor, timeAnchorLine, lines, intent, name: contact.remark || contact.name };
+                    return { anchor, timeAnchorLine, lines, intent, name: contact.name };
                 }, chatId);
                 bus.emit('meet:requesting', { contactId, ...info });
                 let turn = null;
@@ -254,7 +255,7 @@ export function createMeetFlow({ store, clock, bus, host, kernel, storyNow, getS
                 const s = state.meetings[contactId] ?? (contact.meetingSession?.active ? { ...createDefaultMeetingSession(), ...structuredClone(contact.meetingSession) } : null);
                 if (!s?.active) throw new LiveError('busy', '现在没有在线下模式里');
                 const lines = [...(s.injectedLines ?? [])];
-                const name = contact.remark || contact.name;
+                const name = contact.name;
                 const storyTime = state.worldMode === 'story_attached' ? story.time : '';
                 const text = [`和${name}有关的一段剧情告一段落，回到手机。`,
                     lines.length ? `带进正文的近况：${lines.join('；')}` : ''].filter(Boolean).join('\n');

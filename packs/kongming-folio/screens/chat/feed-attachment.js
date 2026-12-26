@@ -1,3 +1,4 @@
+import { shownName } from '../../../../src/apps/kit.js';
 import { btn, esc, icon } from '../../parts.js';
 
 // 夹在下一句话里的卡片：一条动态（/feed/p1），或从 TA 手机里截的一条（/peek/r3）。
@@ -31,7 +32,7 @@ export function createFeedAttachment({ el, data, ui, route, id }, clearedPosts) 
         attachment = el.querySelector('[data-region=feed-post]');
         if (post) {
             const summary = post.clip?.text || post.text || post.images?.[0]?.desc || post.original?.text || '转发微博';
-            attachment.innerHTML = `<div class="lv-feed-attachment">${icon(post.clip ? 'phone' : 'envelope', 19)}<div><b>${post.clip ? esc(post.clip.label) : `${post.app === 'weibo' ? '微博' : '朋友圈'} · ${esc(post.author.name)}`}</b><p>${esc(summary)}</p></div>${btn('clear-post', icon('close', 16), 'lv-iconbtn', '不带这张')}</div>`;
+            attachment.innerHTML = `<div class="lv-feed-attachment">${icon(post.clip ? 'phone' : 'envelope', 19)}<div><b>${post.clip ? esc(post.clip.label) : `${post.app === 'weibo' ? '微博' : '朋友圈'} · ${esc(post.author.kind === 'contact' ? shownName(data.getContact(id)) || post.author.name : post.author.name)}`}</b><p>${esc(summary)}</p></div>${btn('clear-post', icon('close', 16), 'lv-iconbtn', '不带这张')}</div>`;
             ui.onLeave(data.feed.onChange(e => { if (e.op === 'switch') clearPost(); }));
         }
     }

@@ -1,7 +1,8 @@
+import { pickWorldCardPeople } from './world-card-people.js';
 // 空明手札 · 设定卡组、选材清洗和世界书插页。所有选材状态只活在当前抽屉。
 import { appendMermaidRelation, renderMermaidSVG } from '../../../src/ui/mermaid-lite.js';
 import { buildCleanPlanFromSelection, buildProfileDeckView, CARD_KIND_META, DECK_SOFT_TOKENS, estimateTextTokens, fieldRole, filterWorldBookEntries, loreKey } from '../../../src/apps/profile-deck-view.js';
-import { CLEAN_SECTIONS, defaultBookNames, loreRole } from '../../../src/apps/kit.js';
+import { CLEAN_SECTIONS, defaultBookNames, loreRole, shownName } from '../../../src/apps/kit.js';
 import { btn, esc } from '../parts.js';
 import { chip, showError, sub, sw, wire } from './shared.js';
 
@@ -165,7 +166,7 @@ function createPicker(ctx, catalog, clean) {
         return visible.map((e, i) => {
             const heading = `<b>${esc(e.title || `条目 ${e.uid}`)}</b>${e.constant ? chip('常驻') : ''}${e.disabled ? chip('已停用') : ''}`;
             const info = line([e.keys?.join('、'), `${e.chars ?? e.content.length} 字`, `约 ${tokens(e)} token`].filter(Boolean).join(' · '));
-            if (clean) return `<section class="lv-clean-row">${heading}${info}${roleButtons(i, loreSelections.get(key(e)) ?? loreRole(defaults, book, e), 'lore')}</section>`;
+            if (clean) return `<section class="lv-clean-row">${heading}${info}${roleButtons(i, loreSelections.get(key(e)) ?? loreRole(defaults, book, e, !!catalog.kind), 'lore')}</section>`;
             return `<label class="lv-lore-entry"><input type="checkbox" name="entry" value="${i}" ${selected.has(key(e)) ? 'checked' : ''}><span>${heading}${info}</span></label>`;
         }).join('') || line(query ? '没有匹配条目，换个关键词试试。' : '这本世界书还没有条目。');
     };
@@ -288,7 +289,7 @@ export function openCardCleanSheet(ctx, contactId, { onDone, onCancel, firstRun 
     const picker = createPicker(ctx, catalog, true);
     const storySelections = new Map();
     const plan = () => buildCleanPlanFromSelection(catalog, { fieldsRoleMap, storySelections, ...picker });
-    const options = { apiRoute: data.getProfileDeck?.(contactId)?.cleanRetry?.apiRoute ?? 'main' };
+    const options = { aiPersona: 'no', apiRoute: data.getProfileDeck?.(contactId)?.cleanRetry?.apiRoute ?? 'main' };
     let scroll = 0;
     function footer() {
         const p = plan();
@@ -309,28 +310,31 @@ export function openCardCleanSheet(ctx, contactId, { onDone, onCancel, firstRun 
         const missing = deck?.cleanRetry?.missing ?? [];
         const notice = missing.length
             ? `<div class="lv-deck-intro lv-deck-pending" role="status"><b>没写完就断了</b>${line(`已保存写完的卡片。待补全：${missing.map(key => CLEAN_SECTIONS[key]).join('、')}。`)}<div class="lv-deck-actions">${primary('clean-complete', '补全剩下的')}</div></div>`
-            : deck?.cleanFailed ? line('上次没整理完，手机先用角色卡原文。') : '';
+            : deck?.cleanFailed ? line('上次没整理完，可以重试或换线路。') + paper('clean-persona-only', '先只带人设原文聊') : '';
         const rows = fields.map((f, i) => `<section class="lv-clean-row"><b>${esc(f.label || f.id)}</b>
             ${line(`${f.chars ?? f.content.length} 字 · 约 ${tokens(f)} token`)}
             <div class="lv-deck-copy">${esc(f.content.slice(0, 140) || '暂无内容')}</div>${roleButtons(i, fieldsRoleMap.get(f.id))}</section>`).join('');
         const storyRows = (catalog.storySources ?? []).map((source, i) => `<section class="lv-clean-row"><b>${esc(source.title)}</b>
             ${line(`${source.content.length} 字`)}<div class="lv-deck-copy">${esc(source.content.slice(0, 140))}</div>
             ${roleButtons(i, storySelections.get(source.type) ?? 'world', 'story')}</section>`).join('');
-        ui.sheet(`<div class="lv-clean-heading"><h2>${missing.length || deck?.cleanFailed ? '重新整理' : '挑选要整理的设定'}</h2>${paper('clean-back', firstRun ? '稍后' : '关闭')}</div>${line(catalog.charName || '当前角色卡')}
+        ui.sheet(`<div class="lv-clean-heading"><h2>${missing.length || deck?.cleanFailed ? '重新整理' : '挑选要整理的设定'}</h2>${paper('clean-back', firstRun ? '稍后' : '关闭')}</div>${line(shownName(data.getContact?.(contactId)) || catalog.charName || '当前角色卡')}
+            ${catalog.kind ? select('cardKind', '角色卡类型', [['person', '单人设定'], ['people', '多人设定'], ['world', '世界设定']]) : ''}
             ${notice}
             ${select('apiRoute', '用哪个模型整理', [['main', '写正文的模型'], ['subapi', '手机用的模型']])}
             ${line(cardCleanProtectionText(state))}<div data-route-hint class="lv-deck-meta">${esc(routeHint() || '')}</div>
-            ${line('选择「归入人设」会保留条目原文。没有选归入人设时，AI 会同时提炼人设。')}
+            ${select('aiPersona', '人设处理', [['no', '保留原文'], ['yes', 'AI 精简人设']])}
             ${sub('角色卡字段')}${rows || line('没有可用字段，可从世界书挑选。')}
             ${storyRows ? sub('正文素材') + storyRows : ''}
             ${sub('世界书条目')}${picker.html()}
             <footer class="lv-deck-footer">${message ? `<div class="lv-clean-error" role="alert">${esc(message)}</div>` : ''}<div data-total aria-live="polite">${footer()}</div></footer>`, {
             ariaLabel: '挑选要整理的设定', wire: (s, close) => {
                 s.scrollTop = scroll;
+                const kind = s.querySelector('[name=cardKind]'); if (kind) kind.value = catalog.kind;
                 const update = () => { s.querySelector('[data-total]').innerHTML = footer(); };
                 const controls = picker.bind(s, update);
                 const actions = { ...controls.actions, 'clean-back': onCancel || (() => { close(); ui.refresh(); }),
                     'clean-run': () => { scroll = s.scrollTop; return runClean(); },
+                    'clean-persona-only': async () => { try { await data.useRawCardPersona(contactId, catalog.chatId); if (catalog.kind === 'world') return pickWorldCardPeople(ctx, () => { ui.closeSheet(); ui.refresh(); }); close(); ui.refresh(); } catch (error) { showError(ctx, error); } },
                     'clean-complete': () => { scroll = 0; return runClean(true); } };
                 for (const type of ['field', 'lore', 'story']) for (const role of ['persona', 'world', 'ignore']) {
                     actions[`${type}-${role}`] = (i, button) => {
@@ -341,8 +345,10 @@ export function openCardCleanSheet(ctx, contactId, { onDone, onCancel, firstRun 
                         update();
                     };
                 }
-                wire(s, actions, { input: controls.input, change: e => {
-                    if (Object.hasOwn(options, e.target.name)) {
+                wire(s, actions, { input: controls.input, change: async e => {
+                    if (e.target.name === 'cardKind') {
+                        try { await data.setCardKind(catalog.chatId, e.target.value, catalog.lifeId); catalog.kind = e.target.value; } catch (error) { showError(ctx, error); }
+                    } else if (Object.hasOwn(options, e.target.name)) {
                         options[e.target.name] = e.target.value;
                         s.querySelector('[data-route-hint]').textContent = routeHint() || '';
                     } else return controls.change(e);
@@ -384,6 +390,7 @@ export function openCardCleanSheet(ctx, contactId, { onDone, onCancel, firstRun 
         } finally { observer?.disconnect(); }
         // 已成功写入，后续界面错误不能误导用户重复调用模型。
         if (result.deck.cleanRetry) { scroll = 0; paint(); return; }
+        if (result.worldCard) return pickWorldCardPeople(ctx, () => { ui.closeSheet(); ui.refresh(); });
         if (onDone) onDone(result.deck); else openProfileDeckSheet(ctx, contactId);
         const news = [result.people ? `认出 ${result.people} 位主要人物，在通讯录「还没加上」里` : '', ...(result.warnings ?? [])].filter(Boolean);
         if (news.length) ui.toast(news.join(' · '));

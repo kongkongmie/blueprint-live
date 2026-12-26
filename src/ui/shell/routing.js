@@ -41,7 +41,9 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
         state.previous = 'home';
         state.afterUnlock = 'home';
         closeSheet(false);
-        navigate(key === 'lives' ? 'lives' : 'home', { initial: true });
+        // 主脑上下文没有主屏。走 home 会被 navigate 当成离开主脑。
+        const path = key === 'life:brain' ? 'chat/brain' : key === 'lives' ? 'lives' : 'home';
+        navigate(path, { initial: true });
     }
     const lifeUi = () => ({
         needsStart: () => state.starting,
@@ -125,7 +127,9 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
             path = 'lock';
             next = parsePath(path);
         }
-        if (api.context?.get().lifeId === 'brain' && next.id !== 'lock' && next.contact !== 'brain') {
+        const brainPage = next.id === 'mail' || next.id === 'diary' && path.split('/')[1] === 'brain'
+            || ['moments', 'weibo', 'schedule'].includes(next.id) && path.split('/')[1] === 'brain';
+        if (api.context?.get().lifeId === 'brain' && next.id !== 'lock' && next.contact !== 'brain' && !brainPage) {
             const back = api.brain.close();
             if (path === 'list') { path = back; next = parsePath(path); }
         }

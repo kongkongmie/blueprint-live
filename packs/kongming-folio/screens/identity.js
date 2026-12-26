@@ -1,5 +1,6 @@
 // 空明手札 · 我的身份：名字、头像、人设，以及从酒馆人设 / 别的人生里挑一个现成的。
 // 人生里可以改全部；剧情里的手机名字跟随酒馆。开局页还没有人生，用 draft 模式先存着。
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon, portrait } from '../parts.js';
 import { showError, wire } from './shared.js';
 
@@ -24,19 +25,19 @@ export async function saveCallMe(data, value) {
     if (data.brain && name !== data.brain.get().callMe) await data.brain.update({ callMe: name });
 }
 
-export function openIdentity(ctx, { draft = null, onSaved } = {}) {
+export function openIdentity(ctx, { draft = null, target, onSaved } = {}) {
     const { data, ui } = ctx;
     const now = draft ?? data.getIdentity();
     const editable = !!draft || now.editable;
     const profile = draft ? null : data.getPersona();
     const contacts = draft ? [] : data.getContacts().filter(c => !c.isBrain && data.getPhoneState().threads[c.id]?.kind !== 'group');
-    const choices = editable ? data.listIdentities() : [];
+    const choices = editable && !target ? data.listIdentities() : [];
     const overrides = Object.create(null);
     let avatar = (draft ? now.avatar : now.customAvatar) || '';
     let working = false;
     const shown = () => avatar || now.defaultAvatar || '';
 
-    ui.sheet(`<header class="lv-journal-head"><div><small>${editable ? '这段人生里' : '剧情里的手机'}</small><h2>我的身份</h2></div></header>
+    ui.sheet(`<header class="lv-journal-head"><div><small>${target ? esc(target.label) : editable ? '这段人生里' : '剧情里的手机'}</small><h2>我的身份</h2></div></header>
         <div class="lv-me-id"><label class="lv-btn lv-me-face" title="更换头像"><span data-face>${face({ avatar: shown() })}</span><small>换头像</small><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="更换头像" hidden></label>
         ${editable ? `<label class="lv-field">名字<input name="name" maxlength="40" value="${esc(now.name)}" placeholder="TA 会这样叫你"></label>`
             : `<div class="lv-me-fixed"><b>${esc(now.name || '用户')}</b><small>名字跟随酒馆当前人设</small></div>`}</div>
@@ -44,7 +45,7 @@ export function openIdentity(ctx, { draft = null, onSaved } = {}) {
             btn('use:' + i, `${face(who)}<span><b>${esc(who.name)}</b><small>${esc([who.label, snippet(who.persona)].filter(Boolean).join(' · '))}</small></span>`, 'lv-me-choice')).join('')}</div></details>` : ''}
         ${!editable && profile.tavern ? `<div class="lv-journal-paper"><b>酒馆当前人设</b><p>${esc(profile.tavern)}</p></div>` : ''}
         <label class="lv-field">人设<textarea name="persona" class="lv-textarea" rows="6" placeholder="${editable ? '年龄、外貌、职业、和 TA 的关系' : '留空就用酒馆人设'}">${esc(now.persona ?? '')}</textarea></label>
-        ${contacts.length ? `<details class="lv-me-choices"><summary>对某个人换一种说法 ${icon('down', 14)}</summary><label class="lv-field">对谁<select name="contact">${contacts.map(c => `<option value="${esc(c.id)}">${esc(c.remark || c.name)}</option>`).join('')}</select></label>
+        ${contacts.length ? `<details class="lv-me-choices"><summary>对某个人换一种说法 ${icon('down', 14)}</summary><label class="lv-field">对谁<select name="contact">${contacts.map(c => `<option value="${esc(c.id)}">${esc(shownName(c))}</option>`).join('')}</select></label>
             <textarea name="override" aria-label="只对这个人用的人设" rows="4" class="lv-textarea" placeholder="留空就用上面那份"></textarea></details>` : ''}
         ${profile ? `<label class="lv-journal-check"><input type="checkbox" name="enabled" ${profile.enabled ? 'checked' : ''}>写进提示词</label>` : ''}
         <p class="lv-note">人设只给叙述者参考，<wbr>TA 不会一开始就知道这些。</p>
@@ -86,7 +87,8 @@ export function openIdentity(ctx, { draft = null, onSaved } = {}) {
                     }
                     working = true;
                     try {
-                        if (!draft) {
+                        if (target) await data.saveIdentity(target, next);
+                        else if (!draft) {
                             await data.setIdentity(next);
                             await data.setPersona({ enabled: field('enabled').checked, overrides });
                         }

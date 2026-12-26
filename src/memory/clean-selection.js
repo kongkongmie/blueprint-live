@@ -1,9 +1,14 @@
+import { defaultBookNames } from './card-import.js';
+import { looksLikePerson, peopleInEntry } from './lore-people.js';
 import { cleanLoreRole } from './card-cleaner.js';
 
 export const loreKey = (book, uid) => JSON.stringify([book, String(uid)]);
 export const fieldRole = () => 'world';
-export const defaultBookNames = catalog => new Set([...(catalog.boundBooks ?? []).map(b => b.name), catalog.embeddedBook?.name].filter(Boolean));
-export const loreRole = (defaultBooks, book, entry) => defaultBooks.has(book) ? cleanLoreRole(entry) : 'ignore';
+export { defaultBookNames };
+export const loreRole = (defaultBooks, book, entry, allEnabled = false) => {
+    if (!defaultBooks.has(book) || entry.disabled) return 'ignore';
+    return peopleInEntry(entry).some(looksLikePerson) ? 'persona' : (allEnabled ? 'world' : cleanLoreRole(entry));
+};
 
 // 字段以 id 索引，书目以 [书名, uid] 索引。按素材顺序而非勾选顺序输出，原文不 trim。
 export function buildCleanPlanFromSelection(catalog, { fieldsRoleMap = {}, loreSelections = {}, worldBookCache = {}, storySelections = {} } = {}) {
@@ -24,8 +29,9 @@ export function buildCleanPlanFromSelection(catalog, { fieldsRoleMap = {}, loreS
     }
     for (const [book, result] of worldBookCache instanceof Map ? worldBookCache : Object.entries(worldBookCache)) {
         for (const entry of Array.isArray(result) ? result : result.entries) {
+            if (entry.disabled) continue;
             const uid = String(entry.uid);
-            const role = lookup(loreSelections, loreKey(book, uid)) ?? loreRole(defaultBooks, book, entry);
+            const role = lookup(loreSelections, loreKey(book, uid)) ?? loreRole(defaultBooks, book, entry, !!catalog.kind);
             add(role, { type: 'lore', book, uid, title: entry.title, content: entry.content });
         }
     }

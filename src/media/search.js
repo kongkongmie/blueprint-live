@@ -87,7 +87,7 @@ export function relevanceOf(grams, text) {
 export function searchAllowed({ settings, contact }) {
     const s = settings.share ?? {};
     if (!s.realSearch || s.consent !== true) return false;
-    return contact?.allowWebShare !== false && contact?.id !== 'brain';
+    return contact?.allowWebShare !== false;
 }
 
 export function createSearchService({ host, kernel, store, getSettings, clock, offsetMinutes, random = Math.random }) {

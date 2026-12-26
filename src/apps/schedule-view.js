@@ -1,4 +1,5 @@
 // TA 的日程视图模型（纯逻辑，无 DOM）：展示三只钟日期、每日时间轴、当前高亮时段、长离线摘要与后台预算。
+import { shownName } from '../core/names.js';
 import { resolveContactWorld } from '../core/contact-world.js';
 
 export function buildScheduleView(data, contactId = null) {
@@ -46,7 +47,7 @@ export function buildScheduleView(data, contactId = null) {
         enabled: data.isEnabled(),
         contacts,
         selectedContact: selected,
-        selectedName: selected ? (selected.remark || selected.name) : '',
+        selectedName: selected ? shownName(selected) : '',
         worldMode: cWorld.worldMode,
         routineEnabled: cWorld.routineEnabled,
         phoneOnly: !!cWorld.phoneOnly,

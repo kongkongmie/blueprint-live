@@ -70,7 +70,7 @@ export function createMeetSession(context, paint) {
         paint(s.writing ? 'end' : '');
         try {
             if (action === 'enter') {
-                const entered = await api.enter({ lifeId, contactId: id, kind: s.way, place: s.place.trim(), intent: s.intent.trim().slice(0, 300), sky: s.sky, weather: skyInfo(s.sky)?.[1] || wx?.current?.text || "", length: s.length });
+                const entered = await api.enter({ lifeId, contactId: id, kind: s.way, cardChoice: s.way === 'novel' ? s.cardChoice : undefined, place: s.place.trim(), intent: s.intent.trim().slice(0, 300), sky: s.sky, weather: skyInfo(s.sky)?.[1] || wx?.current?.text || "", length: s.length });
                 Object.assign(s, { sessionId: entered.sessionId, chatKey: entered.chatKey });
             } else if (action === 'leave' || action === 'return') {
                 if (action === 'leave') {

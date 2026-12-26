@@ -1,3 +1,4 @@
+import { shownName } from '../../../../src/apps/kit.js';
 import { createChatFlow } from '../../../../src/apps/chat-flow.js';
 import { btn, esc, go, icon } from '../../parts.js';
 import { saveCallMe } from '../identity.js';
@@ -46,7 +47,7 @@ export function mountComposer(page, v0, attachment) {
     }
     if (life && v0.contact?.kind === 'group' && toolsEl) toolsEl.innerHTML = panel + btn('watch', icon('group', 23) + '看他们聊', 'lv-tool');
     if (life && data.mail && v0.contact && v0.contact.kind !== 'group' && toolsEl) toolsEl.innerHTML = panel + mailTools();
-    if (life && data.stay && v0.contact && !v0.contact.isBrain && v0.contact.kind !== 'group') {
+    if (life && data.stay && v0.contact && v0.contact.kind !== 'group') {
         toolsEl?.insertAdjacentHTML?.('beforeend', btn('stay', icon('stay', 23) + '一起待着', 'lv-tool'));
     }
     // 提示条停在输入区之上，不压住「整轮重生成」那行。
@@ -107,16 +108,11 @@ export function createComposerFlow({ ctx, ui, data, ctl, id, refreshBody }, { in
         changed: () => syncSendBtn(ctl.view()),
         error: error => showError(ctx, error),
         // 第一次发、设定又很长：问一句要不要先整理
-        askClean: ({ tokens, sendRaw, stillHere }) => ui.sheet(
-            '<h2>先整理一下设定？</h2>'
-            + '<p class="lv-note">TA 的设定有点长，这次大约要花 ' + esc(String(tokens)) + ' token。写好的话都还在。可以先把设定整理短一点，也可以就这样发。</p>'
-            + '<div class="lv-sheetactions">' + btn('close', '返回', 'lv-link') + btn('send-raw', '直接发送', 'lv-paperbtn') + btn('pick-clean', '先整理', 'lv-primary') + '</div>',
+        askClean: ({ tokens, kind, stillHere }) => ui.sheet(
+            '<h2>先整理设定</h2>'
+            + '<p class="lv-note">' + (kind === 'world' ? '这张卡以世界设定为主，整理后才能开始聊天。' : '这次预计需要 ' + esc(String(tokens)) + ' token，请先整理。') + '写好的话都还在。</p>'
+            + '<div class="lv-sheetactions">' + btn('close', '返回', 'lv-link') + btn('pick-clean', '先整理', 'lv-primary') + '</div>',
             { ariaLabel: '首次发送提示', wire: (sheet, close) => wire(sheet, {
-                'send-raw': async (_value, button) => {
-                    if (button.disabled) return;
-                    button.disabled = true;
-                    try { await sendRaw(close); } catch (error) { button.disabled = false; showError(ctx, error); }
-                },
                 'pick-clean': () => {
                     close();
                     if (!stillHere()) return;
@@ -156,10 +152,10 @@ export function composerHandlers(page, { toggle, toolsEl, input }, clearPost) {
             const c = ctl.view().contact;
             const send = async target => { if ((await run(ctx, ctl.act('queueSticker', { kind: 'poke', ...(target && { target }) })))?.ok !== false) await flow.sendQueued(); };
             if (c.kind !== 'group') return send('');
-            const names = c.participantIds.map(member => data.getContact(member)?.name).filter(Boolean);
-            ui.sheet('<h2>拍一拍谁？</h2><div class="lv-options">' + names.map((name, i) => btn('pat-member:' + i, esc(name), 'lv-paperbtn')).join('') + '</div>' + btn('close', '取消', 'lv-link'), {
+            const members = c.participantIds.map(member => data.getContact(member)).filter(Boolean);
+            ui.sheet('<h2>拍一拍谁？</h2><div class="lv-options">' + members.map((m, i) => btn('pat-member:' + i, esc(shownName(m)), 'lv-paperbtn')).join('') + '</div>' + btn('close', '取消', 'lv-link'), {
                 ariaLabel: '选择群成员',
-                wire: (sheet, close) => wire(sheet, { 'pat-member': i => { close(); return send(names[Number(i)]); } }),
+                wire: (sheet, close) => wire(sheet, { 'pat-member': i => { close(); return send(members[Number(i)].name); } }),
             });
         },
         stay: () => (toggle(false), inStay(data, id) ? ui.navigate(`chat/${id}/stay`) : openStayForm(ctx, id)),

@@ -57,12 +57,18 @@ export function home(el, ctx) {
     const resume = pending ? go('start/clean', `${pending.phase === 'running' ? '正在整理剧情…' : '继续整理剧情'}${icon('right', 13)}`, 'lv-story-resume') : '';
     if (pending) ctx.on?.('lifeStory:clean', state => { if (state.lifeId === lifeId) ui.refresh(); });
 
-    const prompt = !inLife && ctx.isEnabled() && data.shouldPromptCardClean?.();
-    const cleanBanner = prompt?.canClean ? `<div class="lv-note">${btn('clean-pick', prompt.cleanFailed || prompt.missing?.length ? '重新整理' : '整理设定卡', 'lv-link')}</div>` : '';
-    const notes = `${offNote(ctx)}${lineNote(ctx)}${askRoutine(ctx)}${data.capabilities?.storyInjection === false ? '' : storyImportNote(ctx)}${wizardBanner}${cleanBanner}${resume}`;
+    const prompt = ctx.isEnabled() && data.shouldPromptCardClean?.();
+    // 世界卡没整理前加不了好友，说清楚；这时也先不问主动联系。
+    const worldFirst = prompt?.canClean && prompt.kind === 'world' && prompt.requiresClean && !prompt.cleanFailed && !prompt.missing?.length;
+    const cleanBanner = worldFirst ? `<div class="lv-homeask"><span><b>先整理这张世界卡</b><small>整理完就能挑里面的人加好友。</small></span>${btn('clean-pick', '去整理', 'lv-smallprimary')}</div>`
+        : prompt?.canClean ? `<div class="lv-note">${btn('clean-pick', prompt.cleanFailed || prompt.missing?.length ? '重新整理' : '整理设定卡', 'lv-link')}</div>` : '';
+    const notes = `${offNote(ctx)}${lineNote(ctx)}${worldFirst ? '' : askRoutine(ctx)}${data.capabilities?.storyInjection === false ? '' : storyImportNote(ctx)}${wizardBanner}${cleanBanner}${resume}`;
 
     const shortcuts = {
-        peek: () => pickContact(ctx, '看谁的手机？', id => openPeek(ctx, id)),
+        peek: () => pickContact(ctx, '看谁的手机？', async id => {
+            if (id === 'brain' && data.context?.get()?.lifeId !== 'brain') await openBrain(ctx, 'home');
+            if (id !== 'brain' || data.context?.get()?.lifeId === 'brain') openPeek(ctx, id);
+        }, { brain: true }),
         meet: () => pickContact(ctx, '这段故事和谁有关？', id => ui.navigate(`chat/${id}/pages`)),
         brain: () => openBrain(ctx, 'home'),
         morning: () => ui.navigate('morning'),

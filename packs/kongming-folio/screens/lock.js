@@ -1,6 +1,6 @@
 // 空明手札 · 锁屏：银杏铺满整屏，左上是日期和大时间；TA 此刻、未读通知。有密码的锁屏（privacy-lock.js）共用抬头。
 import { STATUS_TEXT } from '../../../src/apps/chat-controller.js';
-import { describeMessagePlain } from '../../../src/apps/kit.js';
+import { describeMessagePlain, nameBook, shownMessage, shownName } from '../../../src/apps/kit.js';
 import { esc, go, icon } from '../parts.js';
 import { faceOf } from './groups.js';
 import { formatClockDisplay, wire } from './shared.js';
@@ -8,7 +8,7 @@ import { formatClockDisplay, wire } from './shared.js';
 export function lockNotices(data, contacts) {
     return contacts.filter(c => data.getUnread(c.id)).map((c, i) => {
         const last = [...data.getMessages(c.id)].reverse().find(m => m.from !== 'me');
-        return go(`chat/${c.id}`, `${faceOf(data, c)}<span><b>${esc(c.remark || c.name)}</b><small>${c.kind === 'group' && last?.speaker ? esc(last.speaker) + '：' : ''}${esc(describeMessagePlain(last))}</small></span><em>${data.getUnread(c.id)} 条未读 ${icon('right', 13)}</em>`, i ? 'lv-notice lv-subnotice' : 'lv-notice');
+        return go(`chat/${c.id}`, `${faceOf(data, c)}<span><b>${esc(shownName(c))}</b><small>${c.kind === 'group' && last?.speaker ? esc(shownMessage(last, nameBook(data.getContacts())).speaker) + '：' : ''}${esc(describeMessagePlain(shownMessage(last, nameBook(data.getContacts()))))}</small></span><em>${data.getUnread(c.id)} 条未读 ${icon('right', 13)}</em>`, i ? 'lv-notice lv-subnotice' : 'lv-notice');
     }).join('');
 }
 
@@ -33,7 +33,7 @@ export function lock(el, ctx) {
     const anniv = clockState?.upcomingAnniversaries?.[0];
     el.innerHTML = `<div class="lv-lock lv-scroll">${lockHero(t.clock || '00:00', dateLine + (anniv ? `　${anniv.title}（${anniv.label}）` : ''))}`
         + `<div class="lv-notices">${notices}</div>`
-        + (first ? `<div class="lv-nowline"><span class="lv-dot"></span><div><small>${esc(first.remark || first.name)} · ${esc(presenceLabel)}</small><p>${esc(first.doing || '还没有写下此刻在做什么')}</p></div></div>` : '')
+        + (first ? `<div class="lv-nowline"><span class="lv-dot"></span><div><small>${esc(shownName(first))} · ${esc(presenceLabel)}</small><p>${esc(first.doing || '还没有写下此刻在做什么')}</p></div></div>` : '')
         + `${go('home', `打开主屏 ${icon('arrow', 18)}`, 'lv-unlock')}</div>`;
     wire(el, {});
 }

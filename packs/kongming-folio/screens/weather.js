@@ -1,5 +1,5 @@
 // 空明手札 · 双城天气（转正 App）：双城对比 / 分城切换、分时预报、缓存过期提示与平行陪伴引导。
-import { weatherSourceLabel } from '../../../src/apps/kit.js';
+import { weatherSourceLabel, shownName } from '../../../src/apps/kit.js';
 import { buildWeatherView } from '../../../src/apps/weather-view.js';
 import { btn, empty, engraving, esc, go, heading, icon } from '../parts.js';
 import { intro, offNote, showError, wire } from './shared.js';
@@ -70,7 +70,7 @@ export function weather(el, ctx) {
         }
 
         const contactTabs = v.contacts.length > 1
-            ? `<div class="lv-options">${v.contacts.map(c => btn(`pick-contact:${c.id}`, esc(c.remark || c.name), `lv-choice ${c.id === v.selectedContact?.id ? 'lv-selected' : ''}`)).join('')}</div>`
+            ? `<div class="lv-options">${v.contacts.map(c => btn(`pick-contact:${c.id}`, esc(shownName(c)), `lv-choice ${c.id === v.selectedContact?.id ? 'lv-selected' : ''}`)).join('')}</div>`
             : '';
 
         if (!v.hasAnyCity) {

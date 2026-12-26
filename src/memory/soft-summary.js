@@ -102,7 +102,7 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
     const latest = selectVisibleContext(getState(), { kind: 'dm', contactId: threadId });
     const delta = getUnsummarizedMessages(latest.threads[threadId]);
     if (!delta.length) return { summarized: false, reason: 'not_due' };
-    const name = contact.remark || contact.name;
+    const name = contact.name;
     const posts = visiblePosts(view, feedAudience(view, threadId));
     const memories = feedMemories(posts, thread.softSummaries?.at(-1)?.createdAt).map(m => m.text);
     const messagesText = [...delta.map(m => messageLine(m, m.speaker || name, view.user?.displayName || undefined)), ...memories].join('\n');

@@ -1,6 +1,7 @@
 // 早晨一页：主脑的功能。日期、天气、约定、昨晚谁找过你、今天会到的信都从现有存档里算，打开不发请求；
 // 主脑那几句点了才写，一天一次，走副 API。内容跨所有人生，正文里的手机不算在内。
 // 存档在 settings.brain.morning：{ pages: [{ date, …那天页上的字, words }] 最近七页, amount }；「自动写」是主脑资料里的开关。
+import { nameBook } from './names.js';
 import { stripThinking } from '../memory/line-protocol.js';
 import { describeMessagePlain, messageLine } from '../memory/message-format.js';
 import { labeled, promptAmount } from '../memory/prompts.js';
@@ -57,7 +58,7 @@ export function createMorning(ctx) {
             const daysLeft = found ? diffDateStrDays(found.date, here.date) : -1;
             const contact = phone.contacts[item.withContactId];
             return !contact || daysLeft < 0 || daysLeft > SOON ? [] : [{ kind: 'agreement', ...own, contactId: item.withContactId,
-                who: contact.remark || contact.name, text: cut(item.text, 80), when: cut(found.rest, 20), where: cut(item.whereText, 24), daysLeft, day: dayWord(daysLeft, here.weekday) }];
+                who: contact.name, text: cut(item.text, 80), when: cut(found.rest, 20), where: cut(item.whereText, 24), daysLeft, day: dayWord(daysLeft, here.weekday) }];
         });
         const anniversaries = upcomingAnniversaries(phone.anniversaries, here.date, SOON_ANNIVERSARY).map(({ title, years, daysLeft }) =>
             ({ kind: 'anniversary', ...own, text: cut(title, 40), when: years > 0 ? `第 ${years} 年` : '', daysLeft, day: dayWord(daysLeft, here.weekday) }));
@@ -70,12 +71,12 @@ export function createMorning(ctx) {
             const said = (thread.hotMessages ?? []).filter(msg => msg.from !== 'me' && !QUIET.has(msg.kind) && !msg.displayHidden
                 && (!msg.origin || msg.origin === 'live') && msg.createdAt >= from && msg.createdAt < until);
             const last = said.at(-1);
-            return last ? [{ ...own, contactId, who: contact.remark || contact.name, text: cut(describeMessagePlain(last), 40), when: zone(last.createdAt).clock,
+            return last ? [{ ...own, contactId, who: contact.name, text: cut(describeMessagePlain(last), 40), when: zone(last.createdAt).clock,
                 count: said.length, unread: thread.unreadCount > 0, at: last.createdAt }] : [];
         });
     }
     function mails(phone, own, date) {
-        const now = clock.now(), nameOf = id => phone.contacts[id]?.remark || phone.contacts[id]?.name;
+        const now = clock.now(), nameOf = id => phone.contacts[id]?.name;
         const row = (type, contactId, when, at) => ({ type, ...own, contactId, who: nameOf(contactId), when, at });
         const due = at => at <= now || zone(at).dateStr === date;
         const landed = (phone.mail?.letters ?? []).filter(letter => letter.from !== 'me' && !letter.readAt && zone(letter.at).dateStr === date)
@@ -120,6 +121,18 @@ export function createMorning(ctx) {
         const weather = weatherToday(z.dateStr);
         if (weather) page.weather = weather;
         return page;
+    }
+
+    /** 页上的本名换成昵称。今天这页认得出是哪段人生；旧页只剩人生名（只有一段时是空的）。 */
+    function named(page) {
+        const settings = getSettings(), lives = Object.entries(settings.lives ?? {});
+        const bookOf = item => {
+            const own = lives.filter(([id, life]) => (item.lifeId ? id === item.lifeId : !item.life || life.name === item.life));
+            const phones = item.lifeId === BRAIN ? [] : own.map(([, life]) => life.phone);
+            return nameBook(phones.flatMap(phone => Object.values(phone?.contacts ?? {}).map((c, i) => ({ ...c, id: c.id + '#' + i }))));
+        };
+        const rename = item => (item.who ? { ...item, who: bookOf(item).of(item.who) } : item);
+        return { ...page, ...Object.fromEntries(PARTS.map(key => [key, (page[key] ?? []).map(rename)])) };
     }
 
     // —— 存页：翻开时留一份当天的字，往回翻看的就是它
@@ -200,7 +213,7 @@ export function createMorning(ctx) {
         /** 今天这页，现算；没到的信只有大概几时。 */
         today() {
             const page = compose(), { date } = page;
-            return { ...page, words: [...(find(date)?.words ?? [])], hidden: hidden(page), by: brain.api.get().name, amount: amount(),
+            return { ...named(page), words: [...(find(date)?.words ?? [])], hidden: hidden(page), by: brain.api.get().name, amount: amount(),
                 busy: running?.date === date, error: failed?.date === date ? { kind: failed.kind, message: failed.message } : null };
         },
         /** 能往回翻的几页，新的在前，不含今天。 */
@@ -209,7 +222,7 @@ export function createMorning(ctx) {
             const page = find(date);
             if (!page) return null;
             const list = value => (Array.isArray(value) ? value : []);
-            return structuredClone({ ...page, by: brain.api.get().name, notes: list(page.notes), words: list(page.words).map(String), ...Object.fromEntries(PARTS.map(key => [key, list(page[key]).filter(plain)])) });
+            return structuredClone(named({ ...page, by: brain.api.get().name, notes: list(page.notes), words: list(page.words).map(String), ...Object.fromEntries(PARTS.map(key => [key, list(page[key]).filter(plain)])) }));
         },
         /** 翻开今天这页：记下看过了。开着「自动写」又是当天头一回，就顺手请主脑写。 */
         async open() {

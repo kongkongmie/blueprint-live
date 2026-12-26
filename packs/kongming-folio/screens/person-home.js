@@ -1,14 +1,17 @@
+import { nameBook, shownName } from '../../../src/apps/kit.js';
 import { btn, esc, portrait } from '../parts.js';
 import { showError, wire } from './shared.js';
 import { experienceSection, openExperience } from './experiences.js';
+import { floorTarget, nickBlock, sameTarget } from './nickname.js';
 
 export function personFace(c, avatar, cls = '') {
-    return btn('person:' + c.id, portrait(c, '', avatar), cls, (c.remark || c.name) + '的个人主页');
+    return btn('person:' + c.id, portrait(c, '', avatar), cls, shownName(c) + '的个人主页');
 }
 
-export function personLabel(c, people) {
-    const name = c.remark ? c.remark + '（' + c.name + '）' : c.name;
-    const twins = people.filter(p => p.name === c.name && (p.remark || '') === (c.remark || ''));
+/** 认人、选人时用的叫法：昵称（本名）；bare 只要昵称。同名的补编号。 */
+export function personLabel(c, people, { bare = false } = {}) {
+    const name = bare || shownName(c) === c.name ? shownName(c) : shownName(c) + '（' + c.name + '）';
+    const twins = people.filter(p => p.name === c.name && shownName(p) === shownName(c));
     if (twins.length < 2) return name;
     let length = 6;
     while (length < c.id.length && twins.some(p => p.id !== c.id && p.id.slice(-length) === c.id.slice(-length))) length++;
@@ -22,24 +25,13 @@ export function groupSpeakers(data, participantIds) {
     return msg => {
         if (!faces.has(msg.from)) {
             const member = members.find(c => c.id === msg.from);
-            const label = member ? personLabel(member, members) : msg.speaker || '群成员';
+            const label = member ? personLabel(member, members, { bare: true }) : msg.speaker || '群成员';
             const face = member ? personFace(member, data.getContactAvatar?.(member.id))
                 : portrait({ id: msg.from, name: label });
             faces.set(msg.from, { label, face });
         }
         return faces.get(msg.from);
     };
-}
-
-export function floorTarget(floor) {
-    if (!floor?.gated) return undefined;
-    const { chatId, floorIndex, swipeId } = floor;
-    return { chatId, floorIndex, swipeId };
-}
-
-export function sameTarget(target, floor) {
-    return target && floor?.gated && !floor.historical && !floor.readOnly && !floor.generating
-        && target.chatId === floor.chatId && target.floorIndex === floor.floorIndex && target.swipeId === floor.swipeId;
 }
 
 function correctionHTML(item) {
@@ -73,23 +65,23 @@ export function openPersonHome(ctx, id) {
     const editable = sameTarget(expectedFloor, floor);
     const bound = editable ? (data.getPendingStoryImports?.({ includeBound: true }) ?? [])
         .filter(p => p.status === 'bound' && p.boundContactId === id && p.identityChoices) : [];
-    const title = esc(c.name);
-    const note = esc(c.remark || '');
+    const head = nickBlock(ctx, c, { tag: 'b', extra: [`签名 · ${c.signature || '还没有签名'}`] });
     const aliases = (c.aliases || []).filter(a => a && a !== c.remark && a !== c.name);
     const experiences = data.experiences?.list(id) ?? [];
-    const who = data.getStoryIdentity?.(id);
+    const found = data.getStoryIdentity?.(id), book = nameBook(data.getContacts?.());
+    // 「TA 是谁的小号」给用户看；name / merged 是拿去写身份的正文显示名，保持原样。
+    const who = found && { ...found, altOf: found.altOf && book.of(found.altOf) };
     ui.sheet(`<h2>个人主页</h2><div class="lv-appitem">${portrait(c, '', data.getContactAvatar?.(id))}
-        <div><b>${title}</b><small>签名 · ${esc(c.signature || '还没有签名')}</small></div></div>
+        ${head.html}</div>
         ${aliases.length ? '<p class="lv-note">别名 · ' + esc(aliases.join('、')) + '</p>' : ''}
-        ${editable ? `<form><label class="lv-field">备注（正文别名）<input name="remark" maxlength="24" value="${note}" placeholder="${title}"></label>
-        <label class="lv-field">个性签名<input name="signature" maxlength="80" value="${esc(c.signature)}" placeholder="还没有签名"></label>
-        <button type="submit" class="lv-btn lv-paperbtn">保存备注与签名</button></form>` : `<p>备注 · ${note || '未设置'}</p>`}
+        ${editable ? `<form><label class="lv-field">个性签名<input name="signature" maxlength="80" value="${esc(c.signature)}" placeholder="还没有签名"></label>
+        <button type="submit" class="lv-btn lv-paperbtn">保存签名</button></form>` : ''}
         ${identityHTML(who, editable)}
         ${who?.claimable ? '' : bound.map(correctionHTML).join('')}
         ${experienceSection(experiences)}
         <details><summary class="lv-invitations">朋友圈</summary><div data-person-posts></div></details>
         <div class="lv-sheetactions">${btn('close', '完成', 'lv-primary')}</div>`, {
-        ariaLabel: c.name + '的个人主页',
+        ariaLabel: shownName(c) + '的个人主页',
         wire: (sheet, close) => {
             const canSave = () => {
                 if (editable && sameTarget(expectedFloor, data.floor.status())) return true;
@@ -115,12 +107,13 @@ export function openPersonHome(ctx, id) {
                 } catch (error) { showError({ data, ui }, error); }
             };
             wire(sheet, {
+                ...head.handlers,
                 identity: (as, button) => {
                     if (as === 'self') return claim(who.name, { as }, '已改回单独的联系人');
                     const of = button.closest('section').querySelector('select').value;
                     const real = who.choices.find(o => o.id === of);
                     if (!real) return ui.toast('先选好 TA 是谁');
-                    return claim(who.name, { as, of }, as === 'nick' ? `已并到${real.remark || real.name}` : `记下了，是${real.remark || real.name}的小号`);
+                    return claim(who.name, { as, of }, as === 'nick' ? `已并到${shownName(real)}` : `记下了，是${shownName(real)}的小号`);
                 },
                 split: i => claim(who.merged[Number(i)], { as: 'self' }, '已拆开，从这一楼起分开聊'),
                 experience: key => openExperience(ctx, experiences[Number(key)], { back: () => openPersonHome(ctx, id), backLabel: '返回主页' }),
@@ -139,8 +132,8 @@ export function openPersonHome(ctx, id) {
             }, { submit: async e => {
                 if (!canSave()) return;
                 try {
-                    const { remark, signature } = e.target.elements;
-                    await data.updateContactNote(id, { remark: remark.value.trim(), signature: signature.value.trim(), expectedFloor });
+                    const { signature } = e.target.elements;
+                    await data.updateContactNote(id, { signature: signature.value.trim(), expectedFloor });
                     close();
                     ui.refresh();
                 } catch (error) { showError({ data, ui }, error); }

@@ -1,4 +1,5 @@
 // 微博主页与小号：谁的主页都长一样，认出来之前不给任何多余的提示。
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon } from '../parts.js';
 import { showError, wire } from './shared.js';
 
@@ -51,13 +52,12 @@ export function editMyAlt(ctx, done) {
 }
 
 const people = data => data.getContacts().filter(c => !c.isBrain && c.kind !== 'group');
-const nameOf = c => c.remark || c.name;
 
 export function tellMyAlt(ctx) {
     const { data, ui } = ctx, told = new Set(data.feed.alts.mine()?.told);
     const list = people(data);
     ui.sheet(`<div class="lv-feed-editor"><h2>告诉谁</h2><p class="lv-note">勾上的人知道这个号是你，会当成你来回应；其他人仍不知道。</p>
-        <fieldset>${list.map(c => `<label><input type="checkbox" value="${esc(c.id)}" ${told.has(c.id) ? 'checked' : ''}>${esc(nameOf(c))}</label>`).join('') || '通讯录里还没有人'}</fieldset>
+        <fieldset>${list.map(c => `<label><input type="checkbox" value="${esc(c.id)}" ${told.has(c.id) ? 'checked' : ''}>${esc(shownName(c))}</label>`).join('') || '通讯录里还没有人'}</fieldset>
         <div class="lv-sheetactions">${btn('close', '好了', 'lv-primary')}</div></div>`, {
         ariaLabel: '告诉谁',
         wire: sheet => wire(sheet, {}, { change: async ({ target }) => {
@@ -71,7 +71,7 @@ export function guessAlt(ctx, postId, { confront }) {
     const { data, ui } = ctx;
     const list = people(data);
     ui.sheet(`<div class="lv-feed-guess"><h2>你猜这是谁</h2><p class="lv-note" role="status">猜错没有影响，对方也不会知道。</p>
-        <div class="lv-feed-suspects">${list.map(c => btn('suspect:' + c.id, esc(nameOf(c)), 'lv-paperbtn')).join('') || '通讯录里还没有人'}</div></div>`, {
+        <div class="lv-feed-suspects">${list.map(c => btn('suspect:' + c.id, esc(shownName(c)), 'lv-paperbtn')).join('') || '通讯录里还没有人'}</div></div>`, {
         ariaLabel: '猜这个号是谁',
         wire: (sheet, close) => wire(sheet, {
             suspect: async (id, button) => {

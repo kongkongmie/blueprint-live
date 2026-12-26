@@ -1,3 +1,4 @@
+import { CARD_TOKEN_LIMIT } from '../../memory/card-kind.js';
 import { LiveError } from '../errors.js';
 import { splitFeed } from '../../social/feed-protocol.js';
 import { parseReply, stripThinking } from '../../memory/line-protocol.js';
@@ -99,23 +100,23 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                 // 重抽时按当前状态取本轮输入，撤回过的不再带原文。
                 const input = action === 'send' ? inputFrom(s, payloads, useDraftIds)
                     : session.read({ through: index, beforeReply, limit: 0 }).messages.filter(m => m.entryId === roundId);
+                if (action === 'send' && thread.id === s.mainThreadId) {
+                    const initial = ctx.api.shouldPromptCardClean?.();
+                    const preparing = ctx.api.prepareFirstCardMessage?.(initial?.contactId, { waitOnly: true });
+                    if (preparing) await preparing;
+                    controller.signal.throwIfAborted();
+                    if (host.getChatId?.() !== s.chatId) throw reject('当前正文已切换，草稿仍在');
+                }
                 const feeds = webFeeds(s, input, controller.signal);
                 let { prompt, social, firstSend, caught: found } = promptFor(s, input, beforeReply, [], feeds);
                 // 用户自己定的每次上限只管减旧内容，人设长得减不下来也照发。
                 if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || input.some(m => m.kind !== 'retracted' && !prompt.includedUserMsgIds.includes(m.id))) {
                     throw reject('当前输入超出手机提示词预算，请缩短后再发送');
                 }
-                if (firstSend && prompt.meta.tokens > 20_000
-                    && (args.confirmLargePrompt !== true || prompt.meta.tokens > (args.confirmedTokens ?? Infinity))) {
-                    const confirmation = args.draftIds?.length ? uuid() : null;
-                    if (confirmation) {
-                        state.largePromptConfirmation = {
-                            confirmation, chatId: s.chatId, index, row, mes: row.mes, swipeId: row.swipe_id,
-                            version: snapshot.version, threadId: args.threadId, draftIds: args.draftIds, tokens: prompt.meta.tokens,
-                        };
-                    }
-                    throw new LiveError('rejected', '首轮预计超过两万 token，请先整理设定卡组或确认直接发送', {
-                        detail: { type: 'card-clean', chatId: s.chatId, tokens: prompt.meta.tokens, ...(confirmation ? { confirmation } : {}) },
+                const hint = thread.id === s.mainThreadId ? ctx.api.shouldPromptCardClean?.() : null;
+                if (firstSend && hint?.requiresClean && (hint.kind === 'world' || Math.max(hint.estRawTokens, prompt.meta.tokens) > CARD_TOKEN_LIMIT)) {
+                    throw new LiveError('rejected', '首轮请先整理设定，写好的话会保留。', {
+                        detail: { type: 'card-clean', chatId: s.chatId, tokens: prompt.meta.tokens, kind: hint.kind },
                     });
                 }
                 if (action === 'send') {

@@ -83,6 +83,7 @@ export function normalizeCard(raw, now = 0) {
         copyMode: raw.copyMode === 'cleaned' ? 'cleaned' : (raw.copyMode === 'verbatim' ? 'verbatim' : (kind === 'persona' || kind === 'lore_entry' ? 'verbatim' : 'cleaned')),
         enabled: raw.enabled !== false,
         sources: normalizeSources(raw.sources),
+        ...(typeof raw.loreOriginal === 'string' && { loreOriginal: raw.loreOriginal.slice(0, MAX_CONTENT) }),
         loreRef,
         updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : now,
     };
@@ -117,6 +118,7 @@ export function normalizeProfileDeck(raw, fallbackPersona = '') {
     }
     const deck = { version: 1, cleanedAt: Math.max(0, Number(src.cleanedAt) || 0), cleanedSource: normalizeCleanedSource(src.cleanedSource), cards };
     if (src.cleanFailed === true) deck.cleanFailed = true;
+    if (src.rawPersonaOnly === true) deck.rawPersonaOnly = true;
     const retry = src.cleanRetry;
     const missing = Object.keys(CLEAN_SECTIONS).filter(key => Array.isArray(retry?.missing) && retry.missing.includes(key));
     if (missing.length && isPlain(retry)) {

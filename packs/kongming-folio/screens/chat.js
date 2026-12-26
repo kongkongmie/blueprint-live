@@ -29,7 +29,7 @@ function createChatScreen() {
             wire(el, {});
             return;
         }
-        const life = id !== 'brain' && data.context?.get?.().type === 'life' && data.lifeMeet;
+        const life = data.context?.get?.().type === 'life' && data.lifeMeet;
         const cards = new Map();
         const page = { el, ctx, route, data, ui, id, life, cards, lastRead, meeting: undefined, refreshBody: () => {}, experiences: [], noticeHTML: '' };
         if (life && id) {

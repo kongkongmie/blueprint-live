@@ -1,3 +1,4 @@
+import { isCardHolder } from '../memory/card-kind.js';
 import { labeled, promptLabel } from '../memory/prompts.js';
 // 实时引擎·日程编排：每日首开 / 长离线时按联系人批生成日程与预写消息（压缩模式），并按今日日程更新「在做什么 / 在线状态」。
 // 无副 API 或预算用尽时一次请求都不发（reserveBudget 把关）。
@@ -25,7 +26,7 @@ function schedulePersona(contact, settings) {
     return [p.persona, world && labeled(settings, 'world', world)].filter(Boolean).join('\n');
 }
 
-export function buildBatchRequest(contact, view, worldInfo, zone, settings, { compressed, offlineHours, story, wxSummary, now }) {
+export function buildBatchRequest(contact, view, worldInfo, zone, settings, { compressed, offlineHours, story, wxSummary, now, featurePersona }) {
     const vis = selectVisibleContext(view, { kind: 'dm', contactId: contact.id });
     const clockInfo = resolvePhoneClock({
         worldMode: worldInfo.worldMode,
@@ -34,7 +35,7 @@ export function buildBatchRequest(contact, view, worldInfo, zone, settings, { co
         now,
         offsetMinutes: zone.offsetMinutes,
     });
-    const name = contact.remark || contact.name;
+    const name = contact.name;
     const tplId = compressed ? 'schedule_compressed' : 'schedule_batch';
     const recentMsgs = (vis.threads[contact.id]?.hotMessages ?? []).filter(m => !['pending', 'failed'].includes(m.deliveryState)).slice(-6)
         .map(m => m.capsule?.text ? promptLabel(settings, 'earlierPlot') + m.capsule.text : messageLine(m, name, view.user?.displayName || undefined)).join('\n');
@@ -43,7 +44,7 @@ export function buildBatchRequest(contact, view, worldInfo, zone, settings, { co
     const relation = vis.threads[contact.id]?.relationNow?.text;
     const vars = {
         charName: name,
-        personaCard: schedulePersona(contact, settings),
+        personaCard: featurePersona || schedulePersona(contact, settings),
         worldLabel: promptLabel(settings, worldInfo.worldMode === 'parallel' ? 'parallel' : 'coWorld'),
         dateText: worldInfo.worldMode === 'parallel' ? `${zone.period} ${zone.clock}` : `${clockInfo.displayDate} ${zone.clock}`,
         weekday: zone.weekday,
@@ -67,7 +68,7 @@ export function buildBatchRequest(contact, view, worldInfo, zone, settings, { co
 export async function generateSchedules(d, run) {
     const { store, subApi, kernel, weather, getSettings, getState, logger } = d;
     const { now, settings, zone, view, curChatId, curStory, isLongOffline, offlineMs, summary } = run;
-    const contacts = Object.values(view.contacts ?? {});
+    const contacts = Object.values(view.contacts ?? {}).filter(c => !isCardHolder(c, view.appData));
     for (const c of contacts) {
         if (!run.current()) return;
         const phoneNow = store.getPhoneState();
@@ -87,6 +88,7 @@ export async function generateSchedules(d, run) {
         const requestedWm = watermarkOf(store.getPhoneState(), c.id);
         const { messages } = buildBatchRequest(c, getState(curChatId), wInfo, zone, settings, {
             now,
+            featurePersona: d.featurePersona?.(c, run.lifeId),
             compressed: isLongOffline,
             offlineHours: offlineMs / HOUR_MS,
             story: wInfo.inHome ? curStory : null,

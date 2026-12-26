@@ -24,7 +24,7 @@ export function recordableChronicles(state, { chatId, presentContactIds } = {}) 
 
 /** 旁白楼层正文：写明谁知道，第三人不知情。 */
 export function buildRecordText(chronicles, { contacts = {}, userName = '' } = {}) {
-    const who = [...new Set(chronicles.flatMap(c => c.knowerIds ?? []))].map(id => plain(contacts[id]?.remark || contacts[id]?.name)).filter(Boolean);
+    const who = [...new Set(chronicles.flatMap(c => c.knowerIds ?? []))].map(id => plain(contacts[id]?.name)).filter(Boolean);
     const me = plain(userName) || '我';
     const head = who.length ? `【手机纪事 · 只有${who.join('、')}和${me}知道，旁人不知情】` : `【手机纪事 · ${me}手机里记下的事】`;
     const lines = chronicles.map(c => `- ${c.storyTime ? `${plain(c.storyTime)}：` : ''}${plain(c.text)}`);

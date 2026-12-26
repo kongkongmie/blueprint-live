@@ -1,3 +1,4 @@
+import { shownName } from '../../../../src/apps/kit.js';
 import { buildPromptPreview } from '../../../../src/apps/prompt-preview.js';
 import { btn, esc, portrait } from '../../parts.js';
 import { notebookEntry, openNotebook } from '../notebook.js';
@@ -9,6 +10,7 @@ import { openLooks } from '../draw.js';
 import { openContactStickerPacksSheet } from './contact-stickers.js';
 import { showPromptPreviewSheet } from './prompt-preview-sheet.js';
 import { showPhoneContactExport } from './phone-contact.js';
+import { nickTarget } from '../nickname.js';
 
 export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {}) {
     const { data, ui } = ctx;
@@ -17,7 +19,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
 
     const phoneOnly = c0.personaSource === 'phone';
     const canDelete = !c0.isBrain && data.deleteContact && data.context?.get().lifeId != null && ctx.isEnabled();
-    const confirmDelete = () => ui.sheet(`<h2>删除${esc(c0.remark || c0.name)}？</h2>
+    const confirmDelete = () => ui.sheet(`<h2>删除${esc(shownName(c0))}？</h2>
         <p>你们的聊天、约定、日程和小本本会一起删掉，无法恢复。TA 发过的动态还在，酒馆里线下模式的聊天记录也还在。</p>
         <div class="lv-sheetactions">${btn('keep', '留着', 'lv-paperbtn')}${btn('delete', '删除', 'lv-primary lv-life-danger')}</div>`, {
         ariaLabel: '删除联系人',
@@ -86,7 +88,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
         });
 
         ui.sheet(
-            `<h2 class="lv-profile-title">${esc(c.remark || c.name)}<small>编辑档案</small></h2>`
+            `<h2 class="lv-profile-title">${esc(shownName(c))}<small>编辑档案</small></h2>`
             + savesSection(data, contactId)
             + (ctx.isEnabled() && data.getNotebook && data.getPhoneState().threads[contactId]?.kind !== 'group' ? notebookEntry() : '')
             + `<p class="lv-note lv-identity">${sourceTag} 保存后下一句就生效。</p>`
@@ -96,7 +98,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
             + avatarBlock
             + btn('npc-picker', '默认头像 · 换脸与画风', 'lv-paperbtn')
             + (data.draw?.available && ctx.isEnabled() && data.draw.settings().enabled && c.kind !== 'group' ? btn('looks', '画照片时的长相', 'lv-paperbtn') : '')
-            + `<label class="lv-field">备注名<input name="remark" maxlength="24" value="${esc(form.remark)}" placeholder="${esc(c.name)}"></label>`
+            + `<label class="lv-field">昵称<input name="remark" maxlength="24" value="${esc(form.remark)}" placeholder="${esc(c.name)}"${nickTarget(ctx) || c.kind === 'group' ? '' : ' disabled'}></label>`
             + `<label class="lv-field">${phoneOnly ? '手机人设（不限字数）' : '人设补充 / 手机印象（不限字数）'}<textarea name="persona" rows="4" class="lv-textarea" placeholder="写给手机里的 TA 的人物设定…">${esc(form.persona)}</textarea></label>`
             + `<label class="lv-field">网聊口吻（不限字数）<textarea name="chatVoice" rows="2" class="lv-textarea" placeholder="例如：回消息慢半拍、常用句末「唔」、从不发感叹号">${esc(form.chatVoice)}</textarea></label>`
             + worldFields
@@ -165,7 +167,8 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
                         const rawAllow = String(elMap.allowWebShare?.value ?? form.allowWebShare ?? 'default');
                         const mappedAllow = rawAllow === 'on' ? true : (rawAllow === 'off' ? false : null);
                         try {
-                            await data.updateContactNote(contactId, { remark, ...(elMap.avatar !== undefined || avatar !== (c0.avatar ?? '') ? { avatar } : {}) });
+                            // 昵称只在能改的时候带上（同层回看历史楼、生成中不带）。
+                            await data.updateContactNote(contactId, { ...(nickTarget(ctx) && { remark, ...nickTarget(ctx) }), ...(elMap.avatar !== undefined || avatar !== (c0.avatar ?? '') ? { avatar } : {}) });
                             await data.updateContactPersona(contactId, { persona, chatVoice });
                             await data.setContactCity(contactId, { city });
                             if (typeof data.setContactWebShare === 'function') await data.setContactWebShare(contactId, mappedAllow);

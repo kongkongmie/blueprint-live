@@ -1,6 +1,6 @@
 // 整份存档和分块之间来回拆装，以及两台设备各改各的时怎么合。
 
-const WHOLE = ['phone', 'brain', 'brainKnowledge', 'localCards'];
+const WHOLE = ['phone', 'brain', 'brainKnowledge', 'localCards', 'spareIdentities'];
 
 /** 整份存档 → { 分块名: JSON }。人生按原来的先后排。 */
 export function splitSave(value) {

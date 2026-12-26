@@ -1,5 +1,5 @@
 // 设定卡组视图。估算值只供展示，不写回原卡。
-export const DECK_SOFT_TOKENS = 3000;
+export const DECK_SOFT_TOKENS = 5000;
 export const CARD_KIND_META = Object.freeze({
     persona: '人设·原味照搬', world: '轻量世界观', history: '历史故事', relations: '人物关系图',
     lore_entry: '世界书条目', custom: '自定义卡片',

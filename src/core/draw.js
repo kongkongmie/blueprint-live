@@ -1,3 +1,4 @@
+import { brainFeaturePersona } from './brain-feature.js';
 // 生图：TA 发来的照片、动态配图、明信片，开了就排队画出来，一张一张来，中间歇两三秒。
 // 真图按「照片描述」记在这段人生的图册里（phone.drawings），聊天记录、动态本身一个字不改；界面拿描述来查有没有画好。
 // 失败不自动重来：可能已经扣了点。只有「正忙」（429，没画也没扣）歇一会儿再试两次。总开关或生图关着时，没有请求也没有定时器。
@@ -200,7 +201,7 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
     async function writePrompt({ lifeId, contactId, desc, place }, signal) {
         const scope = store.scoped(lifeId), contact = scope.getPhoneState()?.contacts?.[contactId], who = me(lifeId);
         const { messages } = buildDrawRequest(getSettings(), {
-            desc, place, name: contactId === 'me' ? who.name : contact?.name, looks: contact?.looks, persona: String(contact?.personaCard ?? '').slice(0, 3000),
+            desc, place, name: contactId === 'me' ? who.name : contact?.name, looks: contact?.looks, persona: String(brainFeaturePersona(ctx, contact, lifeId) || contact?.personaCard || '').slice(0, 3000),
             me: String(who.persona || who.tavernPersona || '').slice(0, 1500), userName: who.name,
         });
         const { text } = await subApi.request({ messages, purpose: 'live-draw', priority: 'background', manual: false, signal });

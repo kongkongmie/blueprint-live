@@ -1,4 +1,5 @@
 // 动态的阅读视图。不修改快照，不把整个联系人档案带进帖子。
+import { nameBook } from '../core/names.js';
 import { authorKey, followed, isSelf } from '../social/feed-follow.js';
 export { authorKey, isSelf } from '../social/feed-follow.js';
 
@@ -10,12 +11,32 @@ export function audience(mode, selected, contacts) {
     return ids;
 }
 
-export function feedNotice({ op, notifications, result }) {
+/** 联系人发的帖子、评论、点赞换成昵称。认出来没认出来的小号、路人、我，一概原样。 */
+export function namedPost(post, book) {
+    const author = a => {
+        if (a.kind !== 'contact') return a;
+        const name = book.of(a.name, a.contactId);
+        return name === a.name ? a : { ...a, name, ...(a.handle?.replace(/^@/, '') === a.name && { handle: name }) };
+    };
+    return { ...post, author: author(post.author),
+        ...(post.original && { original: { ...post.original, author: author(post.original.author) } }),
+        ...(post.comments && { comments: post.comments.map(c => ({ ...c, author: author(c.author) })) }),
+        ...(post.likes && { likes: post.likes.map(name => (name === post.mine?.likeName ? name : book.of(name))) }) };
+}
+
+export function feedNotice({ op, notifications, result }, contacts) {
     if (op !== 'chat-round' && op !== 'manual') return '';
     const first = notifications?.[0];
-    if (first) return `${first.name} 评论了你：${first.text.slice(0, 40)}`;
+    if (first) return `${nameBook(contacts).of(first.name)} 评论了你：${first.text.slice(0, 40)}`;
     if (result?.posts) return `有 ${result.posts} 条新动态`;
     return result?.comments || result?.likes ? '动态有新互动' : '';
+}
+
+/** 刷完微博要不要提一句「可以打开联网看真热点」。只提一次。 */
+export function realTipDue(data, app) {
+    const { feed, share = {} } = data.getSettings();
+    return app === 'weibo' && feed.realNews !== 'never' && !share.feedTipSeen
+        && !(share.realSearch && share.consent === true) && data.getSearchStatus?.().available === true;
 }
 
 export function feedUnread(feed, app) {
@@ -24,10 +45,12 @@ export function feedUnread(feed, app) {
 
 const score = p => (p.likeCount || 0) + p.comments.length + (p.reposts || 0);
 export const isVerified = a => a.verified ?? (a.kind === 'npc' && /官方|博主|发布$|日报$|新闻$/.test(a.name));
-export function buildFeedView(posts, { app, hot = false, author, topic, isFollowed = a => followed(null, a) } = {}) {
+export function buildFeedView(posts, { app, hot = false, author, topic, isFollowed = a => followed(null, a), contacts } = {}) {
+    const book = nameBook(contacts);
     const trends = new Map();
     const rows = [];
-    for (const p of posts) {
+    for (const raw of posts) {
+        const p = namedPost(raw, book);
         if (p.app !== app || (author && authorKey(p.author) !== author)) continue;
         const a = p.author;
         if (app === 'weibo') {

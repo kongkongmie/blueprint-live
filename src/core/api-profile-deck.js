@@ -17,11 +17,11 @@ export function createProfileDeckApi(ctx) {
     const sources = createDeckSources(deck);
     const cards = createDeckCards(deck, sources);
     const { getCardCleanProtection, prepareFirstCardMessage, shouldPromptCardClean, dismissCardCleanPrompt,
-        runCardClean, completeCardClean, estimateProfileDeckTokens } = createDeckClean(deck, sources, cards);
+        runCardClean, completeCardClean, estimateProfileDeckTokens, useRawCardPersona } = createDeckClean(deck, sources, cards);
 
     Object.assign(api, {
         getCardCleanProtection, prepareFirstCardMessage, shouldPromptCardClean, dismissCardCleanPrompt,
-        ...sources.api, ...cards.api, runCardClean, completeCardClean, estimateProfileDeckTokens,
+        ...sources.api, ...cards.api, runCardClean, completeCardClean, estimateProfileDeckTokens, useRawCardPersona,
     });
     return api;
 }

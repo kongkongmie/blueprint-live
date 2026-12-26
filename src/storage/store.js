@@ -143,7 +143,7 @@ export function createStore({ host, onEvent = () => {}, logger = console, guardS
             getPhoneState: () => phoneAt(id),
             getChatId: () => id ?? host.getChatId?.(),
             getChatKey: () => id ?? chatKey(),
-            getChatState: () => settings.get().lives?.[id]?.chat,
+            getChatState: () => id === 'brain' ? phoneAt(id)?.chat : settings.get().lives?.[id]?.chat,
             mutatePhone(fn) {
                 const identity = chatKey();
                 return settings.mutate(s => {
@@ -159,7 +159,8 @@ export function createStore({ host, onEvent = () => {}, logger = console, guardS
             mutateChat(fn) {
                 return settings.mutate(s => {
                     const life = s.lives?.[id];
-                    return life ? fn(life.chat) : undefined;
+                    const chat = id === 'brain' ? s.brain?.chat : life?.chat;
+                    return chat ? fn(chat) : undefined;
                 });
             },
         };

@@ -63,10 +63,10 @@ export function createLifeGroups(ctx) {
         if (members.length > MAX_MEMBERS) throw new LiveError('rejected', `一个群最多 ${MAX_MEMBERS} 位好友`);
         return members;
     }
-    const nameList = (phone, ids) => ids.map(id => phone.contacts[id]?.remark || phone.contacts[id]?.name).filter(Boolean).join('、');
-    const note = text => {
+    const nameList = (phone, ids) => ids.map(id => phone.contacts[id]?.name).filter(Boolean).join('、');
+    const note = (text, people) => {
         const now = clock.now();
-        return { id: makeId('msg', now), from: 'me', kind: 'system_note', text, createdAt: now, displayTime: clockText(now, offsetMinutes),
+        return { id: makeId('msg', now), from: 'me', kind: 'system_note', text, people: [...people], createdAt: now, displayTime: clockText(now, offsetMinutes),
             deliveryState: 'sent', visibility: 'group', markedForStory: false, origin: 'live' };
     };
     const changed = id => bus.emit('contact:changed', { contactId: id, group: true });
@@ -98,8 +98,8 @@ export function createLifeGroups(ctx) {
                 if (memberIds) {
                     const next = cleanMembers(p, memberIds);
                     const joined = next.filter(key => !group.participantIds.includes(key)), left = group.participantIds.filter(key => !next.includes(key));
-                    if (joined.length) thread.hotMessages.push(note(`你邀请${nameList(p, joined)}进了群`));
-                    if (left.length) thread.hotMessages.push(note(`你把${nameList(p, left)}移出了群`));
+                    if (joined.length) thread.hotMessages.push(note(`你邀请${nameList(p, joined)}进了群`, joined));
+                    if (left.length) thread.hotMessages.push(note(`你把${nameList(p, left)}移出了群`, left));
                     group.participantIds = next;
                     thread.participantIds = [...next];
                 }

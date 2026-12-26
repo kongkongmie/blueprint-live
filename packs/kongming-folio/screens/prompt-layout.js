@@ -1,4 +1,4 @@
-import { SCENES, describeBlock, makeId, memoryFor } from '../../../src/apps/kit.js';
+import { SCENES, describeBlock, makeId, memoryFor, shownName } from '../../../src/apps/kit.js';
 import { buildLayoutPreview } from '../../../src/apps/prompt-preview.js';
 import { btn, esc, heading, icon } from '../parts.js';
 import { showError, wire } from './shared.js';
@@ -163,7 +163,7 @@ export function promptLayout(el, ctx) {
         const memories = memoryFor(kind, preview.blocks);
         const contacts = data.getContacts().filter(c => c.kind !== 'group');
         const who = preview.contact.id === 'example' || !contacts.length ? '' : `<select aria-label="预览联系人" data-contact>${contacts.map(c =>
-            `<option value="${esc(c.id)}" ${contactId === c.id ? 'selected' : ''}>${esc(c.remark || c.name)}</option>`).join('')}</select>`;
+            `<option value="${esc(c.id)}" ${contactId === c.id ? 'selected' : ''}>${esc(shownName(c))}</option>`).join('')}</select>`;
         const segments = blocks.map((b, i) => b.tokens
             ? `<button type="button" style="flex:${b.tokens}" data-tone="${groups[b.group]}" data-segment="${i}" aria-label="${esc(tokenLabel(b))}"></button>` : '').join('');
         const tabs = [['blocks', '词条'], ['memory', '记忆']].map(([id, name]) => `<button type="button" data-act="view:${id}" aria-pressed="${view === id}">${name}</button>`).join('');

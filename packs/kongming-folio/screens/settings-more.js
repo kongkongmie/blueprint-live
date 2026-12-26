@@ -1,7 +1,7 @@
 // 空明手札 · 设置 / 高级里的其余几页：我和这部手机、时间与地点、聊天与记忆。
 import { accountRow, openAccount } from './chat-tools.js';
 import { featRow } from './feats.js';
-import { identityRow, openIdentity } from './identity.js';
+import { identityRow } from './identity.js';
 import { openRetrieval } from './notebook.js';
 import { privacyActions, privacyCard } from './privacy-lock.js';
 import { openWorkshop } from './prompt-workshop.js';
@@ -46,7 +46,7 @@ export function moreSettings(env) {
         },
         handlers: {
             ...privacyActions(ctx),
-            identity: () => openIdentity(ctx, { onSaved: () => ui.refresh() }),
+            identity: () => ui.navigate('my-info'),
             account: () => openAccount(ctx, () => refreshInPlace()),
             'notebook-settings': () => openRetrieval(ctx, undefined, undefined, el),
             'prompt-list': () => ui.navigate('prompt-layout'),

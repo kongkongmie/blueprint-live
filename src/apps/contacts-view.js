@@ -1,3 +1,4 @@
+import { nameMatches, shownInitial, shownName } from '../core/names.js';
 // 通讯录视图模型（纯逻辑，无 DOM）：按首字母分组，列出待加朋友与纯手机 / 跨卡来源标记。
 
 const PRESENCE_TEXT = { busy: '忙线', asleep: '可能睡了', meeting: '线下模式中' };
@@ -7,10 +8,10 @@ export const contactSubtitle = c => String(c.doing || '').trim() || PRESENCE_TEX
 export function buildContactsView(data, filter = '') {
     const needle = String(filter).trim().toLowerCase();
     const groups = new Map();
-    const sorted = [...data.getContacts()].sort((a, b) => (a.initial ?? '#').localeCompare(b.initial ?? '#') || a.name.localeCompare(b.name));
+    const sorted = [...data.getContacts()].sort((a, b) => shownInitial(a).localeCompare(shownInitial(b)) || shownName(a).localeCompare(shownName(b)));
     for (const c of sorted) {
-        if (needle && !`${c.name}${c.remark}${c.initial}`.toLowerCase().includes(needle)) continue;
-        const key = c.kind === 'group' ? '群聊' : c.initial || '#';
+        if (needle && !nameMatches(c, needle) && !shownInitial(c).toLowerCase().includes(needle)) continue;
+        const key = c.kind === 'group' ? '群聊' : shownInitial(c);
         if (!groups.has(key)) groups.set(key, []);
         const phoneOnly = c.personaSource === 'phone' && c.kind !== 'group';
         groups.get(key).push({

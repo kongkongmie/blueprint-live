@@ -1,3 +1,4 @@
+import { shownName } from '../../../../src/apps/kit.js';
 import { buildStickerCatalog } from '../../../../src/apps/stickers-view.js';
 import { btn, esc } from '../../parts.js';
 import { showError, wire } from '../shared.js';
@@ -21,7 +22,7 @@ export function openContactStickerPacksSheet(ctx, contactId, { onBack, onUpdated
         }).join('');
 
         ui.sheet(
-            `<h2>${esc(c.remark || c.name)} · 表情包</h2>`
+            `<h2>${esc(shownName(c))} · 表情包</h2>`
             + `<p class="lv-note">${cat.contactCustom ? '当前使用此人专属顺序；同名表情按从上到下第一个匹配。' : '当前跟随全局表情包顺序；点任意停用或排序将转为专属配置。'}</p>`
             + `${cat.contactCustom ? `<div class="lv-options">${btn('reset-global', '恢复跟随全局', 'lv-paperbtn')}</div>` : ''}`
             + `<div class="lv-packlist">${rows}</div>`

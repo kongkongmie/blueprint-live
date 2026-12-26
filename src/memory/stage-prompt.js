@@ -31,7 +31,7 @@ const clip = (text, max) => text.length > max ? '…' + text.slice(-max) : text;
  * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，人设保留。
  */
 export function buildStageMessages({ settings, chatState, contactId, rounds = [], digest = '', input, generatedInput = false, clockInfo, now, offsetMinutes,
-    userLabel, tavernPersona, storyOpening, place, intent, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null, story = null, whenText = '' }) {
+    userLabel, tavernPersona, featurePersona, storyOpening, place, intent, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null, story = null, whenText = '' }) {
     const budget = given > 0 ? given : settings.rules?.sendBudget ?? 0;
     const visible = selectVisibleContext(chatState, { kind: 'dm', contactId });
     const contact = visible.contacts[contactId];
@@ -59,7 +59,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
     const wrap = (id, content) => tpl => content && tpl(id, { content });
     const render = {
         identity: tpl => tpl(describeBlock({ id: 'identity' }, mode).template),
-        persona: () => labeled(settings, 'persona', deck.persona.trim()),
+        persona: () => labeled(settings, 'persona', featurePersona || deck.persona.trim()),
         world: () => limits.world && deck.world && labeled(settings, 'world', deck.world),
         history: () => limits.world && deck.history && labeled(settings, 'history', deck.history),
         relations: () => limits.world && deck.relations && labeled(settings, 'relations', deck.relations, '\n'),

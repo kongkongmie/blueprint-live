@@ -1,4 +1,5 @@
 // 写手机内容要带的资料：人设、正文、你们的私聊、约定和 TA 发过的动态。心声、没拆的信、没还的日记都不带。
+import { brainFeaturePersona } from '../core/brain-feature.js';
 import { labeled } from '../memory/prompts.js';
 import { readStoryForContact, isPhoneOnly } from '../core/contact-world.js';
 import { effectiveState } from '../core/story-guard.js';
@@ -32,7 +33,7 @@ export async function readPeekSources(ctx, { contact, key, chatId, user, assertS
         clock: story?.time || `${now.dateStr} ${now.clock}`,
         archive: [
             `联系人：${contact.name}\n用户：${user}`,
-            block('persona', [profile.persona]), block('world', [profile.world]),
+            block('persona', [brainFeaturePersona(ctx, contact) || profile.persona]), block('world', [profile.world]),
             block('history', [profile.history]), block('relations', [profile.relations, contact.relationships?.toUser]),
             block('transcript', recent), block('agreements', agreements),
             block('storyRecent', [story?.time, story?.plot || story?.scene, story?.megaTail,

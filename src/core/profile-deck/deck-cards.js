@@ -28,7 +28,7 @@ export function createDeckCards(deck, { readBook }) {
         return out;
     }
 
-    async function saveRawPersona(contactId, raw) {
+    async function saveRawPersona(contactId, raw, { failedOnly = false } = {}) {
         const sources = (raw.fields ?? []).filter(f => f.content?.trim()).map(f => ({
             title: f.label, content: f.content, source: { type: f.id, title: f.label },
         }));
@@ -39,8 +39,9 @@ export function createDeckCards(deck, { readBook }) {
             if (!contact) return;
             const deck = normalizeProfileDeck(contact.profileDeck);
             deck.cleanFailed = true;
-            if (content) {
-                const index = deck.cards.findIndex(c => c.kind === 'persona');
+            if (!failedOnly) deck.rawPersonaOnly = true;
+            if (content && !failedOnly) {
+                const index = deck.cards.findIndex(c => c.id === 'card-persona');
                 const card = normalizeCard({
                     id: deck.cards[index]?.id ?? 'card-persona', kind: 'persona', content, copyMode: 'verbatim',
                     sources: sources.map(s => s.source),

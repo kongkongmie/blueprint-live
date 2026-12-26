@@ -1,3 +1,4 @@
+import { meetLife } from '../../storage/life-chats.js';
 import { selectVisibleContext } from '../visibility.js';
 import { composeState } from '../state-view.js';
 import { resolveContactProfile } from '../../memory/card-cleaner.js';
@@ -13,14 +14,14 @@ import { PROMPT, automaticOpening, sameChat, startsMeet, trimmed } from './meet-
 export function createTavernGeneration({ me, host, st, store, kernel, clock, state }, { rows, current, emit, clear }, { mark }) {
     function openingContext() {
         if (!state.session || !state.job || rows().some(row => row.is_user && row.extra?.blueprintLiveStoryOpening)) return '';
-        const text = store.getSettings().lives[state.session.lifeId]?.phone.contacts[state.session.contactId]?.storyOpening?.text ?? '';
+        const text = meetLife(store.getSettings(), state.session.lifeId)?.phone.contacts[state.session.contactId]?.storyOpening?.text ?? '';
         if (text) state.job.storyOpening = true;
-        return fillNames(text, { charName: store.getSettings().lives[state.session.lifeId].phone.contacts[state.session.contactId].name, userName: me(state.session.lifeId).name });
+        return fillNames(text, { charName: meetLife(store.getSettings(), state.session.lifeId).phone.contacts[state.session.contactId].name, userName: me(state.session.lifeId).name });
     }
 
     /** 长文由酒馆写：组提示词那一会儿换上这段人生的我，返回换回去的函数。 */
     async function wearIdentity() {
-        const { user, contacts } = store.getSettings().lives[state.session.lifeId].phone;
+        const { user, contacts } = meetLife(store.getSettings(), state.session.lifeId).phone;
         const { own, name, tavernPersona } = me(state.session.lifeId);
         const persona = user?.personaEnabled === false ? (own ? '' : tavernPersona) : personaOf(user, contacts[state.session.contactId], tavernPersona);
         return await st.wear?.({ name, persona }) ?? (() => {});
@@ -30,7 +31,7 @@ export function createTavernGeneration({ me, host, st, store, kernel, clock, sta
         const settings = store.getSettings();
         const user = rows()[index - 1];
         const opening = startsMeet(rows(), state.session.start, index - 1);
-        const life = settings.lives[state.session.lifeId];
+        const life = meetLife(settings, state.session.lifeId);
         const thread = life.phone.threads[state.session.contactId];
         const contact = life.phone.contacts[state.session.contactId];
         const view = composeState({ phone: life.phone, chat: life.chat });
@@ -44,6 +45,7 @@ export function createTavernGeneration({ me, host, st, store, kernel, clock, sta
             { now: clock.now(), options: settings.notebook });
         const block = (id, value) => value && renderTemplate(resolvePrompt(id, settings).text, { content: value, charName: contact.name });
         const content = [
+            block('life_meet_world_contact', contact.cardOriginName && contact.cardOriginName !== contact.name && state.session.chatKey?.avatar === contact.cardAvatar),
             opening && labeled(settings, 'place', state.session.place),
             opening && !automaticOpening(user) && labeled(settings, 'intent', state.session.intent),
             // 专属聊天的第一楼已经是角色卡开场白，不再重复给。

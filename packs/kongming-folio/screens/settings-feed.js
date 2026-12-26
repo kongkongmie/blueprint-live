@@ -27,7 +27,8 @@ export function feedSettings(env) {
                 <div>${limit('every', '刷新频率', 1, 3)}${limit('maxPosts', '新帖上限', 0, 3)}${limit('maxComments', '评论上限', 0, 5)}</div>
                 ${sw('toggle-alts', '角色会有微博小号', '角色会用小号发真心话，昵称看不出是谁，可以猜', feed.alts)}
                 <h4>路人多不多</h4><p>朋友圈里也会出现熟人和路人发的内容。</p>${segment('路人多不多', 'feed-npc', [['few', '少'], ['normal', '适中'], ['many', '多']], feed.npcLevel ?? 'normal')}</section>`
-                + (local ? '' : sub('真实网页') + sw('toggle-read-links', '读我发的链接', '你把链接发给 TA 时，酒馆会打开那个网页，做成卡片，也让 TA 看到内容。关掉后 TA 只看得到网址', data.getSettings().share?.readLinks !== false)
+                + (local ? '' : sub('真实网页') + `<h4>微博里放真热点</h4><p>手动刷新微博时混进几条真实热榜，要先打开下面的「TA 会转真实网页」。「看情况」是和故事世界对不上就不放。</p>${segment('微博里放真热点', 'feed-real', [['auto', '看情况'], ['always', '总是放'], ['never', '不放']], feed.realNews ?? 'auto')}`
+                    + sw('toggle-read-links', '读我发的链接', '你把链接发给 TA 时，酒馆会打开那个网页，做成卡片，也让 TA 看到内容。关掉后 TA 只看得到网址', data.getSettings().share?.readLinks !== false)
                     + sw('toggle-search-consent', 'TA 会转真实网页', searchOn ? '已开启。好友会偶尔转知乎、豆瓣、贴吧等网站的真实内容给你，可在好友资料里单独关' : '打开后，酒馆会定时读取公开榜单，好友从中挑内容转给你。不开也能收到 AI 编的分享', searchOn)
                     + `<label class="lv-field">每天最多读几次 <output data-search-budget>${sr.limit} 次（今日已用 ${sr.used} 次 · 剩余 ${sr.remaining} 次）</output><input type="range" min="0" max="50" value="${sr.limit}" name="searchLimit" data-setting></label>`
                     + (!sr.available ? '<p class="lv-note">当前环境不能访问网页，只会收到 AI 编的分享。</p>' : '')) },
@@ -41,6 +42,7 @@ export function feedSettings(env) {
             'toggle-read-links': () => saveSection({ share: { readLinks: data.getSettings().share?.readLinks === false } }),
             'toggle-alts': () => saveSection({ feed: { alts: !feed.alts } }),
             'feed-npc': npcLevel => saveSection({ feed: { npcLevel } }),
+            'feed-real': realNews => saveSection({ feed: { realNews } }),
             'toggle-search-consent': async () => {
                 try {
                     if (searchOn) {

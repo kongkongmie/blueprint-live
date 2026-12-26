@@ -1,9 +1,9 @@
 // 空明手札 · 群聊：成员拼成的头像、发起群聊、群资料（改名、加人减人、解散）。人生里用；正文同层的建群也借这里的样子。
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon, portrait } from '../parts.js';
 import { personLabel } from './person-home.js';
 import { showError, wire } from './shared.js';
 
-const nameOf = c => c.remark || c.name;
 
 /** 头像：群是成员拼起来的一枚圆，别的联系人照旧。 */
 export function faceOf(data, c) {
@@ -57,7 +57,7 @@ export function openGroupInfo(ctx, id, { openMember, onChange = () => {} }) {
     const again = () => { onChange(); openGroupInfo(ctx, id, { openMember, onChange }); };
     const members = group.participantIds.map(key => data.getContact(key)).filter(Boolean);
     ui.sheet(`<div class="lv-groupinfo"><h2>${esc(group.name)}</h2><p class="lv-note">群里的话，成员私下聊天时也记得；你们私聊的内容不会带进群。</p>
-        <div class="lv-groupmembers">${members.map(m => btn('member:' + m.id, `${portrait(m, '', data.getContactAvatar?.(m.id) ?? '')}<span>${esc(nameOf(m))}</span>`, '', `${nameOf(m)}的资料`)).join('')}${btn('members', `<i>${icon('add', 20)}</i><span>加减人</span>`, '', '加人或移出群')}</div>
+        <div class="lv-groupmembers">${members.map(m => btn('member:' + m.id, `${portrait(m, '', data.getContactAvatar?.(m.id) ?? '')}<span>${esc(shownName(m))}</span>`, '', `${shownName(m)}的资料`)).join('')}${btn('members', `<i>${icon('add', 20)}</i><span>加减人</span>`, '', '加人或移出群')}</div>
         <div class="lv-morelist">${btn('rename', '改群名', 'lv-paperbtn')}${btn('dissolve', '解散群聊', 'lv-paperbtn')}</div>${btn('close', '完成', 'lv-primary')}</div>`, {
         ariaLabel: '群资料', wire: sheet => wire(sheet, {
             member: key => openMember(key),

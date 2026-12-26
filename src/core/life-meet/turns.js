@@ -1,3 +1,4 @@
+import { meetLife } from '../../storage/life-chats.js';
 import { fillNames } from '../../memory/macros.js';
 import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { readStage } from '../../memory/stage-format.js';
@@ -49,7 +50,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
                     const saved = await collect(true);
                     await controls.verifyOwner(true);
                     await store.mutateSettings(settings => {
-                        const record = settings.lives[state.session.lifeId]?.meets?.[state.session.sessionId];
+                        const record = meetLife(settings, state.session.lifeId)?.meets?.[state.session.sessionId];
                         if (!record) return;
                         record.segments = saved;
                         if (!state.session.chatKey) Object.assign(record, { rows: clone(rows()), committedTurn: p.id });
@@ -97,7 +98,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
         }
         const { intent, lifeId, contactId } = state.session;
         const settings = store.getSettings();
-        const charName = settings.lives[lifeId].phone.contacts[contactId].name;
+        const charName = meetLife(settings, lifeId).phone.contacts[contactId].name;
         const userName = me(lifeId).name;
         const template = resolvePrompt(intent ? 'offline_open_intent' : 'offline_open_continue', settings).text;
         return renderTemplate(fillNames(template, { charName, userName }), { charName, intent });
@@ -250,7 +251,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
             const send_date = new Date(clock.now()).toISOString();
             const user = { name: mine?.name ?? '你', is_user: true, is_system: false, send_date, mes: mine?.mes ?? input,
                 extra: { ...mine?.extra, blueprintLiveMeetText: p.text } };
-            const ai = { name: state.session.chatKey ? current().charName : store.getSettings().lives[state.session.lifeId].phone.contacts[state.session.contactId].name, is_user: false, is_system: false, send_date, mes: made.mes,
+            const ai = { name: state.session.chatKey ? current().charName : meetLife(store.getSettings(), state.session.lifeId).phone.contacts[state.session.contactId].name, is_user: false, is_system: false, send_date, mes: made.mes,
                 swipes: [made.mes], swipe_id: 0, extra: made.extra };
             mark(user, p, 'user');
             mark(ai, p, 'reply');

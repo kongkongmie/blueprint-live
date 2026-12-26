@@ -1,3 +1,4 @@
+import { cardMaterial } from './card-import.js';
 // 私聊与群聊的请求：把看得见的资料逐条交给 request.js，顺序和开关由词条表决定。
 // 默认不设 token 上限，设定卡与近聊窗口完整保留；4000 只是轻快参考线，超出时给温和引导。
 // 只有调用方传入正数 budget，或用户在设置里定了 sendBudget 时才按优先级裁剪。数据都先经 selectVisibleContext 裁过可见范围。
@@ -113,7 +114,7 @@ const BURST_GAP = 20 * 60_000;
 const plainLine = s => String(s ?? '').replace(/[\r\n]+/g, ' ').replace(/\[/g, '【').replace(/\]/g, '】').trim();
 
 /** 「逛」：本轮刷到的真实内容（内核已挑好 0–3 条），模型最多转发 1 条。 */
-function feedBlock(items, settings) {
+export function feedBlock(items, settings) {
     const rows = items.map(it => `${it.ref}｜${plainLine(it.sourceLabel)}｜${plainLine(it.title)}${it.summary ? `｜${plainLine(it.summary)}` : ''}`);
     return renderTemplate(resolvePrompt('chat_real_feed', settings).text, { items: rows.join('\n') });
 }
@@ -182,9 +183,16 @@ export function buildChatMessages(opts) {
     const limits = { storyHistory: storyHist.length, history: opts.maxHistory ?? normalizePhoneHistoryLimit(settings.rules.phoneHistoryLimit), chronicles: 5, story: historySettings.summaryFloors, summaries: 2 };
     const minHistory = opts.minHistory ?? 6;
     // 设定卡组（旧联系人没有卡组时 = 旧 personaCard，零回归）
-    const profile2 = resolveContactProfile(contact);
-    const extras = [...profile2.loreEntries, ...profile2.customCards,
-        ...matchLocalCardBook(settings, contact.cardAvatar, [...all.slice(-6), ...batch.slice(-6)].map(m => m.kind !== "retracted" && m.text || ""))];
+    const onlyPersona = contact.profileDeck?.rawPersonaOnly === true;
+    const profile2 = resolveContactProfile(onlyPersona ? {
+        ...contact, profileDeck: { cards: contact.profileDeck.cards.filter(card => card.kind === 'persona') },
+    } : contact);
+    const imported = opts.cardImport ?? cardMaterial(chatState.appData?.cardImport);
+    const rawCard = !isGroup && !contact.profileDeck?.cleanedAt && !onlyPersona
+        && (opts.cardImport || (imported?.avatar && (contact.cardAvatar || contact.homeChat?.avatar) === imported.avatar && contact.name === imported.name)) ? imported : null;
+    const rawExtras = rawCard ? [...rawCard.fields.map(field => ({ title: field.label, content: field.content })), ...rawCard.entries].filter(entry => !profile2.persona.includes(entry.content.trim())) : [];
+    const extras = [...profile2.loreEntries, ...profile2.customCards, ...rawExtras,
+        ...(!rawCard && !onlyPersona ? matchLocalCardBook(settings, contact.cardAvatar, [...all.slice(-6), ...batch.slice(-6)].map(m => m.kind !== "retracted" && m.text || "")) : [])];
     limits.extras = extras.length;
     limits.world = true;
     limits.relations = true;
@@ -341,7 +349,7 @@ export function buildChatMessages(opts) {
             else if (limits.story > 1) limits.story--;
             else if (limits.storyHistory > 0) limits.storyHistory--;
             else if (limits.history > 2) limits.history -= 2;
-            else if (limits.extras > 0) limits.extras--;
+            else if (!rawCard && limits.extras > 0) limits.extras--;
             else if (limits.world && (profile2.world || profile2.history)) limits.world = false;
             else if (limits.relations && profile2.relations) limits.relations = false;
             else break;

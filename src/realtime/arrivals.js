@@ -9,7 +9,7 @@ const KEEP = 400;
 export function createArrivals({ store, kernel, clock, bus, logger = console, paused = () => false }) {
     const handlers = new Map();
     let timer = null, running = null;
-    const inLife = id => id != null && id !== 'brain';
+    const inLife = id => id != null;
     const items = lifeId => (inLife(lifeId) && store.scoped(lifeId).getPhoneState()?.arrivals) || [];
 
     function stop() { kernel.timers.clearTimeout(timer); timer = null; }

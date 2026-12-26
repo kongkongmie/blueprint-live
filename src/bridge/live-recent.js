@@ -16,7 +16,7 @@ export function buildLiveRecent(chatState, { maxAgreements = 6, maxChronicles = 
         const injected = (c.meetingSession.injectedLines ?? []).filter(Boolean);
         const anchor = chatState.worldMode === 'co_world' ? c.meetingSession.timeAnchorLine : '';
         if (!injected.length && !anchor) continue;
-        lines.push(`- 这一段剧情与${c.remark || c.name}有关${injected.length ? '，手机上带来的近况' : ''}：`, ...injected.map(l => `  · ${l}`));
+        lines.push(`- 这一段剧情与${c.name}有关${injected.length ? '，手机上带来的近况' : ''}：`, ...injected.map(l => `  · ${l}`));
         if (anchor) lines.push(`  · 时间锚：${anchor}`);
     }
     // 同层约定已写在楼层 phone 摘要里，这里不再重复注入。

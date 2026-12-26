@@ -13,3 +13,4 @@ export { TIERS } from '../core/feat-list.js';
 export { makeId } from '../storage/basics.js';
 export { weatherSourceLabel } from '../realtime/story-weather.js';
 export { BACKUP_WARNING } from '../core/image-cleanup/backup-size.js';
+export { nameBook, nameMatches, realNameLine, shownInitial, shownMessage, shownName } from '../core/names.js';

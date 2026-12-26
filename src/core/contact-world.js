@@ -44,7 +44,7 @@ export function resolveContactWorld(contact, curView, curChatId, phone) {
 }
 
 /** 这段人生里能改时间与作息的人（主脑只过现实时间）。 */
-export const lifePeople = phone => Object.values(phone?.contacts ?? {}).filter(c => isPhoneOnly(c) && !c.isBrain && c.kind !== 'group');
+export const lifePeople = phone => Object.values(phone?.contacts ?? {}).filter(c => isPhoneOnly(c) && c.kind !== 'group');
 
 export function setLifePeople(phone, { worldMode, routineEnabled }) {
     for (const c of lifePeople(phone)) {

@@ -12,21 +12,7 @@ export function createChatFlow({ data, ctl, contactId, input, ui }) {
         const hint = error?.detail;
         if (hint?.type === 'card-clean') {
             const stillHere = () => data.shouldPromptCardClean(contactId).chatId === hint.chatId;
-            ui.askClean({
-                tokens: hint.tokens,
-                stillHere,
-                async sendRaw(close) {
-                    if (hint.confirmation) {
-                        close();
-                        const result = await ctl.act('confirmFloorSend', hint.confirmation);
-                        if (!result.ok) failed(text, result.error, true);
-                        return;
-                    }
-                    await data.dismissCardCleanPrompt(hint.chatId);
-                    close();
-                    if (stillHere() && input.alive() && (!text || input.text === text)) await send(text);
-                },
-            });
+            ui.askClean({ tokens: hint.tokens, kind: hint.kind, stillHere });
         } else ui.error(error);
         ui.changed();
     }

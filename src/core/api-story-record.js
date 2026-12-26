@@ -1,6 +1,7 @@
 // api 子模块：「记入剧情」与纪事进喵喵大总结的对账（规则见 memory/story-record.js 顶部注释）。
 // 写正文只经 host.appendStoryNote（当前聊天、失败保旧）；写纪事只经 store.mutatePhone（串行写队列）。
 // 总开关关：模块不激活、不监听、不写；api 调用直接拒绝。
+import { shownName } from './names.js';
 import { canQuote, messageLine, describeMessagePlain } from '../memory/message-format.js';
 import { buildRecordMessage, buildRecordText, messageRecorded, recordableChronicles, reconcileRecords, RECORD_MAX, scanRecordedFloors } from '../memory/story-record.js';
 import { createChronicle } from '../memory/agreements.js';
@@ -33,7 +34,7 @@ export function createStoryRecordModule(ctx) {
         const contact = view.contacts?.[contactId];
         if (!contact || contact.isBrain || contact.kind === 'group') throw new LiveError('rejected', '找不到这个联系人');
         if (contact.personaSource === 'phone') throw new LiveError('rejected', '纯手机好友不在正文世界里，不能记入剧情');
-        if (contact.homeChat && !sameStoryChat(contact.homeChat, host.getHomeChatRef?.())) throw new LiveError('rejected', `请先切回${contact.name}所在的聊天`);
+        if (contact.homeChat && !sameStoryChat(contact.homeChat, host.getHomeChatRef?.())) throw new LiveError('rejected', `请先切回${shownName(contact)}所在的聊天`);
         return { chatId, view, contact };
     }
     // 撤回的消息不写进正文，免得把没看见的原话漏出去。
@@ -44,7 +45,7 @@ export function createStoryRecordModule(ctx) {
         return msgs;
     }
     const markText = (contact, msgs) => ('手机里说过：' + msgs.map(m =>
-        messageLine(m, contact.remark || contact.name, host.getUserName?.() || '用户').trim()).join(' / ')).slice(0, MARK_MAX);
+        messageLine(m, contact.name, host.getUserName?.() || '用户').trim()).join(' / ')).slice(0, MARK_MAX);
 
     /** 对账当前聊天：被大总结隐藏的 → 已收录；楼层没了的 → 可重新记入。返回变更条数。 */
     async function sync() {
@@ -126,14 +127,14 @@ export function createStoryRecordModule(ctx) {
         /** 写进正文之前给用户看的那句话；recorded = 正文里已经有这一条。 */
         previewStoryMark(contactId, msgId) {
             const { chatId, contact, view } = markTarget(contactId);
-            return { text: markText(contact, pickMessages(view, contactId, [msgId])), name: contact.remark || contact.name,
+            return { text: markText(contact, pickMessages(view, contactId, [msgId])), name: shownName(contact),
                 recorded: messageRecorded(host.getChat?.(), msgId), chatId };
         },
         /** 从 TA 手机里截的一条，写进正文之前先看的那句话。 */
         previewStoryClip(contactId, ref) {
             const { chatId, contact } = markTarget(contactId), card = ctx.peek.api.card(contactId, ref);
             if (!card) throw new LiveError('rejected', '这一条已经不在 TA 的手机里了');
-            return { text: `在${contact.remark || contact.name}的手机里看到（${card.app}）：${card.text}`.slice(0, MARK_MAX), name: contact.remark || contact.name, recorded: false, chatId };
+            return { text: `在${contact.name}的手机里看到（${card.app}）：${card.text}`.slice(0, MARK_MAX), name: shownName(contact), recorded: false, chatId };
         },
         /** 把手机消息写成正文末尾的一条旁白。先写正文，写成了才记纪事，失败不留半条。不传 msgIds 就只写 text 这句。 */
         async markMessagesForStory(contactId, msgIds = [], { text, chatId: expected } = {}) {

@@ -88,3 +88,4 @@
 #bp-live-root .lv-mailenvelope .lv-mailflap {height:52%;}
 #bp-live-root .lv-mailpostcard {border-radius:var(--lv-r-s);border-left:3px solid var(--lv-gold);}
 @media (max-height:640px) {#bp-live-root .lv-mailwrite footer {gap:7px;padding-top:8px;} #bp-live-root .lv-mailsealed {gap:18px;} #bp-live-root .lv-bigenvelope {width:min(100%,280px);}}
+#bp-live-root .lv-top [data-act="go:mail/write"] {min-height:40px;}

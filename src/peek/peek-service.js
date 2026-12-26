@@ -36,7 +36,7 @@ export function createPeekService(ctx, random = Math.random) {
         kernel.guard();
         const phone = store.getPhoneState();
         const contact = Object.hasOwn(phone.contacts, contactId) ? phone.contacts[contactId] : null;
-        if (!contact || contact.isBrain || phone.threads[contactId]?.kind === 'group') reject('找不到可查手机的私聊联系人');
+        if (!contact || phone.threads[contactId]?.kind === 'group') reject('找不到可查手机的私聊联系人');
         const layer = floorFor(contactId);
         return { contactId, contact, storyKey: storyChatKey(host.getHomeChatRef?.()), key: chatKey(contact), layer, lifeId: store.getLifeId(), place: layer?.signature() ?? '' };
     }
@@ -88,7 +88,7 @@ export function createPeekService(ctx, random = Math.random) {
         const sources = await readPeekSources(ctx, { ...t, chatId, user, assertSame });
         assertSame();
         const { messages } = build({ ...sources, user, charName: t.contact.name });
-        const result = await subApi.request({ messages, purpose: 'peek', priority: 'interactive', manual: true });
+        const result = await subApi.request({ messages, purpose: 'peek', priority: 'interactive', manual: t.lifeId !== 'brain', forceSubApi: t.lifeId === 'brain' });
         assertSame();
         const parsed = parse(result.text, { truncated: /^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '') });
         if (!parsed.ok) reject('这次没写成，再点一下重试');

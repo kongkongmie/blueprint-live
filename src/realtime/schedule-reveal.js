@@ -58,7 +58,7 @@ export async function revealDueMessages(d, run) {
         }
         if (!run.current()) { await run.refund(); later(); continue; }
         const vis = selectVisibleContext(getState(curChatId), { kind: 'dm', contactId: cid });
-        const name = c.remark || c.name;
+        const name = c.name;
         const requestedWm = watermarkOf(store.getPhoneState(), cid);
         const recentChat = (vis.threads[cid]?.hotMessages ?? []).filter(m => !['pending', 'failed'].includes(m.deliveryState)).slice(-6)
             .map(m => messageLine(m, name, view.user?.displayName || undefined)).join('\n');
@@ -67,7 +67,7 @@ export async function revealDueMessages(d, run) {
         const vars = {
             charName: name,
             nowText: `${zone.dateStr} ${zone.clock}`,
-            recentChat: recentChat || '（无）',
+            recentChat: [d.featurePersona?.(c, run.lifeId), recentChat].filter(Boolean).join('\n') || '（无）',
             agreements: agList ? labeled(settings, 'agreements', agList, '\n') + '\n' : '',
             pendingList,
         };

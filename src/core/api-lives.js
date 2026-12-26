@@ -1,5 +1,7 @@
+import { cardImportData, readCardImport } from '../memory/card-import.js';
+import { syncLorePersonas } from './lore-people.js';
 import { sameVisionTarget } from './api-vision.js';
-import { detachLifeChats } from '../storage/life-chats.js';
+import { detachLifeChats, embedDedicatedRows } from '../storage/life-chats.js';
 import { createContact, createThread, makeId, normalizeChatState, normalizePhoneState, shardFileName } from '../storage/schema.js';
 import { shardScopeKey, validateShardFileRef } from '../storage/archive.js';
 import { normalizeCard } from './web-card.js';
@@ -9,7 +11,6 @@ import { moveFeats } from './feats.js';
 import { validKnowledge } from './brain-knowledge.js';
 import { LIFE_BACKUP_MIB, backupNearLimit, measureImages } from './image-cleanup/backup-size.js';
 import { embedBackupImages, portableImage } from './image-cleanup/backup-images.js';
-
 const VERSION = 1;
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const privateKey = /^(api[_-]?key|authorization|password|credential|recovery(code)?|secret|accessToken|refreshToken)$/i;
@@ -41,13 +42,11 @@ function parseBackup(json, { size = LIFE_BACKUP_MIB, nodes = 1_000_000 } = {}) {
     }
     return doc;
 }
-
 const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const validPhone = value => record(value) && record(value.contacts) && record(value.threads);
 const isDataImage = value => typeof value === 'string' && /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(value);
 const omitImages = value => JSON.parse(JSON.stringify(value), (_, item) =>
     typeof item === 'string' && (isDataImage(item) || portableImage.test(item)) ? '' : item);
-
 const countMessages = phone => Object.values(phone?.threads ?? {}).reduce((n, thread) => n + (thread?.hotMessages?.length ?? 0) + (thread?.archiveShards ?? []).reduce((sum, shard) => sum + (shard?.count ?? 0), 0), 0);
 
 function decode(json) {
@@ -86,7 +85,6 @@ function reidentify(life) {
     collect(life.meets);
     return { ...life, ...Object.fromEntries(["dedicatedChats", "dedicatedChatRowsByContact", "importedChats"].filter(key => life[key]).map(key => [key, replace(life[key], key)])), phone: replace(life.phone), ...(life.meets && { meets: replace(life.meets) }), chat: replace(life.chat), ...(life.storyClean && { storyClean: replace(life.storyClean) }) };
 }
-
 export function createLives({ store, host, clock, bus, focusFloor, storyStart }) {
     function lookup(id) {
         const life = Object.hasOwn(store.getSettings().lives ?? {}, id) && store.getSettings().lives[id];
@@ -172,7 +170,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
     }
 
     // 设置里不跟着备份走的：另外单独装的那几块、只对这台机器有意义的、和密钥密码。
-    const STAY = ['enabled', 'phone', 'lives', 'activeLifeId', 'brain', 'brainKnowledge', 'localCards', 'feats', 'usage', 'account', 'privacyLock', 'visionCache', 'imageVerdicts', 'schemaVersion', 'drawImageFiles'];
+    const STAY = ['enabled', 'phone', 'lives', 'activeLifeId', 'brain', 'brainKnowledge', 'localCards', 'spareIdentities', 'feats', 'usage', 'account', 'privacyLock', 'visionCache', 'imageVerdicts', 'schemaVersion', 'drawImageFiles'];
     function settingsOf(all) {
         const kept = copy(Object.fromEntries(Object.entries(all).filter(([key]) => !STAY.includes(key))));
         if (kept.api?.vision) delete kept.api.vision.key;
@@ -195,6 +193,10 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
             throw fail('LIFE_INVALID', '整机备份格式无效');
         }
         if (check !== checksum(payload)) throw fail('LIFE_CHECKSUM', '备份校验不符');
+        if (payload.spareIdentities !== undefined && (!record(payload.spareIdentities)
+            || Object.values(payload.spareIdentities).some(item => !record(item) || typeof item.name !== 'string' || !cleanIdentity(item).name))) {
+            throw fail('LIFE_INVALID', '备用身份格式无效');
+        }
         const cards = {};
         if (payload.cards !== undefined) {
             if (!record(payload.cards) || Object.keys(payload.cards).length > 1500) throw fail('LIFE_INVALID', '卡库格式无效');
@@ -206,12 +208,10 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
         return { payload, lives: payload.backups.map(decode), cards };
     }
 
+    const embedMeetChats = life => embedDedicatedRows(life, host.readForeignChat?.bind(host), () => fail('LIFE_CHAT', '宿主无法只读获取专属聊天'));
     async function exportLife(life, images, measure) {
         life = copy(life);
-        for (const [contactId, ref] of Object.entries(life.dedicatedChats ?? {})) {
-            if (!host.readForeignChat) throw fail("LIFE_CHAT", "宿主无法只读获取专属聊天");
-            (life.dedicatedChatRowsByContact ??= {})[contactId] = copy(await host.readForeignChat(ref));
-        }
+        await embedMeetChats(life);
         await Promise.all([embedArchives(life.phone), embedArchives(life.chat)]);
         if (images) await embedBackupImages(life, host.readBackupImage?.bind(host), measure);
         const payload = { version: VERSION, life: images ? life : omitImages(life) };
@@ -221,6 +221,11 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
     async function exportDevice(images, measure) {
         const settings = store.getSettings();
         const brain = settings.brain ? copy(settings.brain) : undefined;
+        if (brain?.offline) {
+            await embedMeetChats(brain.offline);
+            detachLifeChats(brain.offline);
+            brain.offline.dedicatedChats = {};
+        }
         const brainKnowledge = settings.brainKnowledge ? copy(settings.brainKnowledge) : undefined;
         const [backups, phone] = await Promise.all([
             Promise.all(Object.values(settings.lives ?? {}).map(life => exportLife(life, images, measure))),
@@ -229,9 +234,10 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
         ]);
         await embedArchives(phone);
         const own = settingsOf(settings);
-        const missing = images ? await embedBackupImages({ phone, brain, own }, host.readBackupImage?.bind(host), measure) : 0;
+        const spareIdentities = copy(settings.spareIdentities ?? {});
+        const missing = images ? await embedBackupImages({ phone, brain, own, spareIdentities }, host.readBackupImage?.bind(host), measure) : 0;
         const cards = settings.localCards && copy(settings.localCards);
-        const payload = { kind: 'blueprint-live-device', version: VERSION, backups, activeIndex: Object.keys(settings.lives ?? {}).indexOf(settings.activeLifeId),
+        const payload = { kind: 'blueprint-live-device', version: VERSION, backups, spareIdentities: images ? spareIdentities : omitImages(spareIdentities), activeIndex: Object.keys(settings.lives ?? {}).indexOf(settings.activeLifeId),
             ...(missing && { missingImages: missing }), settings: images ? own : omitImages(own), phone: images ? phone : omitImages(phone),
             ...(brain && { brain: images ? brain : omitImages(brain) }), ...(cards && { cards: images ? cards : omitImages(cards) }), ...(brainKnowledge && { brainKnowledge }),
             ...(settings.feats && { feats: copy(settings.feats) }) };
@@ -268,13 +274,16 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
             if (source.type === 'card' || story) {
                 const card = story?.card ?? source.card ?? (source.avatar && host.readCard ? await host.readCard(source.avatar) : host.getCardRawSources?.());
                 const charName = card?.charName ?? card?.name;
-                if (!charName) throw fail('LIFE_SOURCE', '缺少角色卡');
+                if (!charName || card.isBrain) throw fail('LIFE_SOURCE', '缺少可导入的角色卡');
                 const id = makeId('contact', clock.now());
+                const imported = await readCardImport(host, card);
                 const personaCard = story?.material.persona ?? card.fields?.find(field => field.id === 'char_desc')?.content ?? card.description ?? '';
-                const cardPersona = [personaCard, card.personality && '性格：' + card.personality,
-                    card.scenario && '场景：' + card.scenario, card.mes_example && '示例对白：\n' + card.mes_example].filter(Boolean).join('\n\n');
-                phone.contacts[id] = createContact({ id, name: charName, personaCard: cardPersona, personaSource: 'phone', cardAvatar: card.avatar ?? '', homeChat: null });
+                const related = imported.profiles.filter(person => person.name === charName || person.aliases.includes(charName));
+                const cardPersona = !story && imported.kind === 'world' ? '' : [personaCard, ...imported.fields.filter(field => !['char_desc', 'description'].includes(field.id)).map(field => field.content)].filter(Boolean).join('\n\n');
+                phone.contacts[id] = createContact({ id, name: charName, personaCard: cardPersona, personaSource: 'phone', cardAvatar: card.avatar ?? '', cardOriginName: host.lifeMeet && card.avatar ? charName : '', worldImportHolder: !story && imported.kind === 'world', homeChat: null });
+                syncLorePersonas(phone.contacts[id], related, clock.now());
                 phone.threads[id] = createThread(id);
+                chat.appData = { ...chat.appData, ...cardImportData(imported) };
                 origin = story ? { type: 'story', reference: story.reference } : { type: 'card', avatar: card.avatar ?? '', name: charName };
                 if (!story && card.first_mes) phone.contacts[id].storyOpening = { text: [PROMPT_LABELS.cardOpening, card.first_mes].join('\n') };
                 if (story) {
@@ -283,7 +292,6 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
                 }
             } else if (source.type === 'empty') origin = { type: 'empty' };
             else throw fail('LIFE_SOURCE', '未知开局来源');
-            // 身份在开局那一刻定下来：之后酒馆里换马甲，这段人生里的我还是我。
             const now = tavernIdentity(host);
             const who = me ? cleanIdentity(me) : story?.userName && story.userName !== now.name
                 ? cleanIdentity((host.listPersonas?.() ?? []).find(item => item.name === story.userName) ?? { name: story.userName }) : now;
@@ -327,7 +335,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
             if (!['replace', 'copy'].includes(mode)) throw fail('LIFE_INVALID', '未知导入方式');
             const { payload, lives, cards } = readDevice(json);
             const moved = []; // 联系人的新旧编号，成就里的来往条数照着搬
-            for (const part of [payload.phone, payload.brain, payload.settings, ...lives]) if (part) await settle(part);
+            for (const part of [payload.phone, payload.brain, payload.settings, payload.spareIdentities, ...lives]) if (part) await settle(part);
             const imported = lives.map(value => {
                 const life = detachLifeChats(reidentify(value)), next = Object.keys(life.phone.contacts);
                 Object.keys(value.phone.contacts).forEach((id, i) => moved.push([id, next[i]]));
@@ -342,6 +350,10 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
                     if (!payload.brainKnowledge) delete settings.brainKnowledge;
                 }
                 if (mode === 'replace') { if (payload.feats) settings.feats = moveFeats(payload.feats, moved); else delete settings.feats; }
+                if (mode === 'replace') settings.spareIdentities = {};
+                for (const item of Object.values(payload.spareIdentities ?? {})) {
+                    (settings.spareIdentities ??= {})[makeId('identity')] = cleanIdentity(item);
+                }
                 if (mode === 'replace') settings.localCards = cards;
                 else if (Object.keys(cards).length) Object.assign(settings.localCards ??= {}, cards);
                 if (mode === 'replace') settings.phone = normalizePhoneState(copy(payload.phone));

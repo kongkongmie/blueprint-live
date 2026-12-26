@@ -1,4 +1,3 @@
-import { safeHttpUrl } from '../../../../src/apps/kit.js';
 import { onLongPress } from '../../../../src/ui/long-press.js';
 import { btn, esc, icon } from '../../parts.js';
 import { branchFrom } from '../chat-tools.js';
@@ -10,7 +9,7 @@ import { openExperience } from '../experiences.js';
 import { openStayForm, openStayRecord } from '../stay.js';
 import { openCallRecord } from '../call.js';
 import { openShareReaderSheet } from '../share-reader.js';
-import { run, showError, wire } from '../shared.js';
+import { confirmVisit, run, showError, wire } from '../shared.js';
 import { openStoryRecord } from './story-record.js';
 
 export function createRetractionObserver({ el, ui, ctl }) {
@@ -124,9 +123,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
         },
         visit: msgId => {
             const target = ctl.view().items.find(it => it.msg?.id === msgId)?.msg;
-            const url = safeHttpUrl(target?.linkCard?.url ?? target?.url);
-            if (!url) return;
-            ui.sheet(`<h2>打开外部链接？</h2><p class="lv-caption">${esc(url)}</p><div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}<a class="lv-btn lv-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">确认打开</a></div>`, { ariaLabel: '打开外部链接' });
+            confirmVisit(ui, target?.linkCard?.url ?? target?.url);
         },
         retry: msgId => run(ctx, ctl.act('retry', msgId)),
         'retry-vision': async (msgId, button) => {

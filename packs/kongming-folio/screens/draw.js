@@ -1,4 +1,5 @@
 // 空明手札 · 生图：设置页、画师串、单张照片的大图与重画、联系人的长相。
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, heading, icon } from '../parts.js';
 import { showError, sub, sw, wire, withBusy } from './shared.js';
 
@@ -69,7 +70,7 @@ function editPrompt(ctx, photo, { prompt }) {
 /** 联系人的长相和专用画风。 */
 export function openLooks(ctx, contactId, { onBack }) {
     const { data, ui } = ctx, contact = data.getContact(contactId), { styles } = data.draw.settings();
-    ui.sheet(`<h2>${esc(contact.remark || contact.name)}的长相</h2><form class="lv-formstack">
+    ui.sheet(`<h2>${esc(shownName(contact))}的长相</h2><form class="lv-formstack">
         <p class="lv-note">画到 TA 时照着这里画。空着的话，第一次画到 TA 会从人设里整理一份。</p>
         <label class="lv-field">长相<textarea name="looks" rows="4" placeholder="adult man, short black hair, grey eyes">${esc(contact.looks ?? '')}</textarea></label>
         <label class="lv-field">画 TA 用哪套画风<select name="style">${option('', '跟着生图设置', contact.drawStyle ?? '')}${styles.map(style => option(style.id, style.name, contact.drawStyle)).join('')}</select></label>

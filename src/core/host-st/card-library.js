@@ -19,6 +19,46 @@ function normalizeBookEntries(rawEntries, bookName) {
     return out.map(({ _order, ...rest }) => rest);
 }
 
+function cardSources(c, ch, isGroup, current) {
+    const spec = [
+        ['char_desc', '角色描述', ch.description ?? ch.data?.description],
+        ['char_personality', '性格', ch.personality ?? ch.data?.personality],
+        ['char_scenario', '场景', ch.scenario ?? ch.data?.scenario],
+        ['char_first_mes', '开场白', ch.first_mes ?? ch.data?.first_mes],
+        ['char_mes_example', '对话示例', ch.mes_example ?? ch.data?.mes_example],
+    ];
+    const fields = spec.filter(([, , v]) => String(v ?? '').trim()).map(([id, label, v]) => {
+        const content = String(v);
+        return { id, label, content, chars: content.length, estTokens: estTok(content), defaultRole: 'world' };
+    });
+    const bound = [];
+    const seen = new Set();
+    const add = (name, label, scope) => {
+        const n = String(name ?? '').trim();
+        if (!n || seen.has(n)) return;
+        seen.add(n);
+        bound.push({ name: n, label, scope });
+    };
+    const rawBookEntries = ch.data?.character_book?.entries;
+    const embeddedEntries = normalizeBookEntries(rawBookEntries, EMBEDDED_BOOK);
+    const embeddedBook = embeddedEntries.length ? { name: EMBEDDED_BOOK, entries: embeddedEntries } : null;
+    if (embeddedBook) { seen.add(EMBEDDED_BOOK); bound.push({ name: EMBEDDED_BOOK, label: '卡内嵌世界书', scope: 'embedded' }); }
+    add(ch.data?.extensions?.world, '角色主世界书', 'char_primary');
+    const charLore = c.worldInfo?.charLore ?? c.world_info?.charLore ?? [];
+    const avatarKey = String(ch.avatar ?? '');
+    for (const item of Array.isArray(charLore) ? charLore : []) {
+        if (item && (item.name === avatarKey || item.name === avatarKey.replace(/.[^.]+$/, ''))) {
+            for (const b of asList(item.extraBooks)) add(b, '角色附加世界书', 'char_extra');
+        }
+    }
+    for (const b of asList(current ? c.chatMetadata?.world_info : null)) add(b, '当前聊天世界书', 'chat');
+    for (const b of asList(c.worldInfo?.globalSelect ?? c.world_info?.globalSelect)) add(b, '启用的全局世界书', 'global');
+    return {
+        charName: String(ch.name), avatar: String(ch.avatar ?? ''), isGroup,
+        chatId: String(current ? (c.getCurrentChatId?.() ?? c.chatId ?? '') : ''), fields, boundBooks: bound, embeddedBook,
+    };
+}
+
 export function createCardSource(getContext) {
     return {
         async listCards() {
@@ -33,7 +73,7 @@ export function createCardSource(getContext) {
             if (c.characters[index].shallow) await c.unshallowCharacter?.(index);
             const card = getContext().characters.find(item => item?.avatar === avatar);
             if (!card || card.shallow) throw Object.assign(new Error('角色卡详情未载入'), { code: 'LIFE_SOURCE' });
-            return { name: String(card.name), avatar: String(card.avatar), description: String(card.description ?? card.data?.description ?? '') };
+            return { ...cardSources(getContext(), card, false, false), name: String(card.name), description: String(card.description ?? card.data?.description ?? '') };
         },
     };
 }
@@ -64,43 +104,7 @@ export function createCardLibrary({ ctx }) {
                 for (const avatar of group?.members ?? []) { ch = chars.find(x => x.avatar === avatar); if (ch?.name) break; }
             } else if (c.characterId != null && c.characterId !== '') ch = chars[c.characterId];
             if (!ch?.name) return null;
-            const spec = [
-                ['char_desc', '角色描述', ch.description ?? ch.data?.description],
-                ['char_personality', '性格', ch.personality ?? ch.data?.personality],
-                ['char_scenario', '场景', ch.scenario ?? ch.data?.scenario],
-                ['char_first_mes', '开场白', ch.first_mes ?? ch.data?.first_mes],
-                ['char_mes_example', '对话示例', ch.mes_example ?? ch.data?.mes_example],
-            ];
-            const fields = spec.filter(([, , v]) => String(v ?? '').trim()).map(([id, label, v]) => {
-                const content = String(v);
-                return { id, label, content, chars: content.length, estTokens: estTok(content), defaultRole: 'world' };
-            });
-            const bound = [];
-            const seen = new Set();
-            const add = (name, label, scope) => {
-                const n = String(name ?? '').trim();
-                if (!n || seen.has(n)) return;
-                seen.add(n);
-                bound.push({ name: n, label, scope });
-            };
-            const rawBookEntries = ch.data?.character_book?.entries;
-            const embeddedEntries = normalizeBookEntries(rawBookEntries, EMBEDDED_BOOK);
-            const embeddedBook = embeddedEntries.length ? { name: EMBEDDED_BOOK, entries: embeddedEntries } : null;
-            if (embeddedBook) { seen.add(EMBEDDED_BOOK); bound.push({ name: EMBEDDED_BOOK, label: '卡内嵌世界书', scope: 'embedded' }); }
-            add(ch.data?.extensions?.world, '角色主世界书', 'char_primary');
-            const charLore = c.worldInfo?.charLore ?? c.world_info?.charLore ?? [];
-            const avatarKey = String(ch.avatar ?? '');
-            for (const item of Array.isArray(charLore) ? charLore : []) {
-                if (item && (item.name === avatarKey || item.name === avatarKey.replace(/.[^.]+$/, ''))) {
-                    for (const b of asList(item.extraBooks)) add(b, '角色附加世界书', 'char_extra');
-                }
-            }
-            for (const b of asList(c.chatMetadata?.world_info)) add(b, '当前聊天世界书', 'chat');
-            for (const b of asList(c.worldInfo?.globalSelect ?? c.world_info?.globalSelect)) add(b, '启用的全局世界书', 'global');
-            return {
-                charName: String(ch.name), avatar: String(ch.avatar ?? ''), isGroup,
-                chatId: String(c.getCurrentChatId?.() ?? c.chatId ?? ''), fields, boundBooks: bound, embeddedBook,
-            };
+            return cardSources(c, ch, isGroup, true);
         },
         /** 世界书目录：当前角色相关（bound）与酒馆全部（all）。 */
         listWorldBooks() {

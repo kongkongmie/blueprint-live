@@ -15,6 +15,8 @@ const decode = s => String(s ?? '').replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));
     (hex ? point(parseInt(hex, 16)) : dec ? point(Number(dec)) : ENTITIES[name.toLowerCase()] ?? all));
 // 网页文字不可信：括号换成全角，免得冒充指令、标签或宏
 const tame = s => s.replace(/[[\]<>]/g, ch => ({ '[': '【', ']': '】', '<': '〈', '>': '〉' })[ch]).replace(/\{\{/g, '｛｛').replace(/\}\}/g, '｝｝');
+/** 外来的一行文字：解实体、换掉能冒充指令的括号、限长。 */
+export const cleanLine = (raw, max) => line(raw, max);
 const line = (raw, max) => {
     const text = tame(decode(raw)).replace(/\s+/g, ' ').trim();
     const chars = Array.from(text);

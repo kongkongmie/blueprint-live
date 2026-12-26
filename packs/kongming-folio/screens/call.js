@@ -1,4 +1,5 @@
 // 空明手札 · 打电话：头像在星环中间，字幕一句句浮上来；挂断后聊天里留一条能翻看的记录。
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon, portrait } from '../parts.js';
 import { createOrbit, orbitTokens } from '../orbit.js';
 import { createSpeaker } from '../speak.js';
@@ -34,7 +35,7 @@ export function callPage(el, ctx, id) {
     const { data, ui, theme } = ctx, win = el.ownerDocument.defaultView;
     const contact = data.getContact(id), back = () => ui.navigate('chat/' + id);
     if (!contact || !data.call) return back();
-    const name = contact.remark || contact.name, speaker = createSpeaker(win);
+    const name = shownName(contact), speaker = createSpeaker(win);
     let gone = false, playing = false, skip = null, seen = 0;
 
     el.innerHTML = `<div class="lv-callpage"><header>${btn('leave', icon('down', 20), 'lv-iconbtn', '先回聊天，电话不挂')}<span></span>${speaker.supported ? btn('voice', '', 'lv-callvoice') : ''}</header>
@@ -156,7 +157,7 @@ export function watchIncoming({ data, ui, isEnabled }) {
         const id = data.call.incoming()?.contactId, contact = id && data.getContact(id);
         if (!contact) { close?.(); close = null; return; }
         if (close || !isEnabled() || ui.canShowSheet?.() === false) return;
-        ui.sheet(`<div class="lv-ring">${portrait(contact, 'lv-callportrait', data.getContactAvatar?.(id) ?? '')}<h2>${esc(contact.remark || contact.name)}</h2><p>打来电话</p>
+        ui.sheet(`<div class="lv-ring">${portrait(contact, 'lv-callportrait', data.getContactAvatar?.(id) ?? '')}<h2>${esc(shownName(contact))}</h2><p>打来电话</p>
             <div>${btn('no', `<i>${icon('handset', 24)}</i>不接`, 'lv-callact lv-callend')}${btn('yes', `<i>${icon('handset', 24)}</i>接听`, 'lv-callact lv-calltake')}</div></div>`, {
             ariaLabel: '来电', wire: (sheet, shut) => {
                 close = shut;

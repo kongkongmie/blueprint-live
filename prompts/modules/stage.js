@@ -2,6 +2,10 @@
 export default {
     module: 'stage', title: '线下模式',
     templates: {
+        life_meet_world_contact: {
+            name: '线下模式 · 世界卡联系人', stage: '线下模式', purpose: '在以世界为主的原卡中指明本次联系人。',
+            variables: ['charName'], text: '这段剧情的联系人是「{{charName}}」。需要描写这位联系人时，按原卡中属于这位人物的设定写。',
+        },
         life_meet_supplement: {
             name: '带给正文的手机近况', stage: '线下模式 · 长文（在酒馆里写）', purpose: '把手机里的近况和前情交给酒馆正文。', variables: ['content', 'charName'],
             text: '【手机近况与前情】接着已有剧情写。起笔时可按指定的方向和地点展开。人物是否同场以剧情为准。方向和起笔地点供作者参考。\n{{content}}',
