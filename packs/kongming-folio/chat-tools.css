@@ -3,8 +3,8 @@
 #bp-live-root .lv-morelist {display:grid;gap:8px;margin:12px 0 10px;}
 #bp-live-root .lv-bp .lv-bp-card + .lv-bp-danger {margin-top:12px;}
 
-#bp-live-root .lv-wall {display:flex;align-items:center;gap:10px;padding:0 12px 9px;background:var(--lv-surface);}
-#bp-live-root .lv-wall .lv-wallkey {flex:none;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 13px;border:1px solid var(--lv-border);border-radius:var(--lv-r-pill);background:var(--lv-clear);color:var(--lv-ink-2);font-size:calc(13px*var(--lv-fs));white-space:nowrap;}
+#bp-live-root .lv-wall {display:flex;align-items:center;gap:8px;padding:0 8px 4px;background:var(--lv-surface);}
+#bp-live-root .lv-wall .lv-wallkey {flex:none;display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;border:1px solid var(--lv-border);border-radius:var(--lv-r-pill);background:var(--lv-clear);color:var(--lv-ink-2);font-size:calc(12px*var(--lv-fs));white-space:nowrap;}
 #bp-live-root .lv-wall .lv-wallkey[aria-pressed=true] {border-color:var(--lv-accent);background:var(--lv-accent);color:var(--lv-on-accent);font-weight:700;}
 #bp-live-root .lv-wall .lv-wallkey:disabled {opacity:.5;}
 #bp-live-root .lv-wall small {flex:1;min-width:0;overflow:hidden;color:var(--lv-ink-muted);font-size:calc(12px*var(--lv-fs));line-height:1.5;text-overflow:ellipsis;white-space:nowrap;}
@@ -52,13 +52,6 @@
 #bp-live-root .lv-sheet:has(.lv-morelist) .lv-note {text-wrap:pretty;}
 #bp-live-root .lv-brain.lv-bp :is(h2,h3,label,.lv-bp-text b,.lv-bp-label,nav [aria-selected=true]) {font-family:var(--lv-font-serif);font-weight:400;}
 #bp-live-root .lv-brain.lv-bp h2 {font-size:calc(21px*var(--lv-fs));line-height:44px;letter-spacing:.04em;}
-#bp-live-root .lv-bp .lv-brain-phone {margin-top:12px;background:var(--lv-accent-soft);}
-#bp-live-root .lv-bp .lv-brain-phone summary {min-height:48px;gap:8px;font:400 calc(16px*var(--lv-fs))/1.5 var(--lv-font-title);}
-#bp-live-root .lv-brain-phone summary svg:last-child {margin-left:auto;}
-#bp-live-root .lv-brain-phone[open] summary svg:last-child {transform:rotate(180deg);}
-#bp-live-root .lv-brain-phone > div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-bottom:12px;}
-#bp-live-root .lv-brain-phone .lv-paperbtn {padding:4px;text-wrap:balance;color:var(--lv-accent-ink);}
-#bp-live-root .lv-brain-phone [data-act=peek-brain] {grid-column:1/-1;}
 #bp-live-root .lv-page .lv-brain-entry {border-radius:var(--lv-r-m);border:1px solid var(--lv-border-soft);margin-bottom:14px;}
 #bp-live-root .lv-brain-entry > span:last-child time {color:var(--lv-accent-ink);}
 #bp-live-root .lv-page .lv-brain-entry b {font-weight:400;}

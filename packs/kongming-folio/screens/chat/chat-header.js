@@ -27,7 +27,6 @@ function chatNotes(data, v) {
     return [originNote, searchPrompt, costNote, tokenTip].filter(Boolean);
 }
 
-const MEET = '<span class="lv-meetword"><span>线下</span><span>模式</span></span>'; // 窄屏叠成两行，给名字让地方
 const fold = html => html.replace('class="', 'class="lv-fold ');
 
 // 资料和透视一直留在顶栏。窄到放不下名字时，CSS 藏掉 .lv-fold（电话），「⋯」里补一个带字的。
@@ -44,11 +43,12 @@ function foldedKeys(button) {
 export function topActions(page, v, c) {
     const { data, life, locked, select } = page;
     const m = v.meeting;
-    const meetBtn = life ? btn('openmeet', icon('meet', 16) + MEET, 'lv-topact', '线下模式') : m.channel === 'offline'
-        ? btn('offlinemeet', `${icon('meet', 16)}${MEET}`, 'lv-topact lv-topact-muted', '了解线下模式')
+    // 顶栏这一排都是素键：「线下」只有两个字，状态靠颜色分。
+    const meetBtn = life ? btn('openmeet', '线下', 'lv-meetkey', '线下模式') : m.channel === 'offline'
+        ? btn('offlinemeet', '线下', 'lv-meetkey lv-topact-muted', '了解线下模式')
         : (m.active && !m.pending
-            ? btn('part', `${icon('meet', 16)}散场`, 'lv-topact')
-            : btn('openmeet', `${icon('meet', 16)}${m.pending ? '写入中…' : MEET}`, 'lv-topact', '线下模式'));
+            ? btn('part', '散场', 'lv-meetkey lv-meetkey-on')
+            : btn('openmeet', m.pending ? '写入中…' : '线下', m.pending ? 'lv-meetkey lv-meetkey-on' : 'lv-meetkey', '线下模式'));
     const notes = c.kind === 'group' ? [] : chatNotes(data, v);
     page.noticeHTML = notes.join('');
     // 私聊和主脑有窄屏时收进「⋯」的键（.lv-fold），所以「⋯」一直要在。

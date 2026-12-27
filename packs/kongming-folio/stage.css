@@ -1,83 +1,126 @@
-/* 对戏整页：窗景铺满，字和气泡直接落在景上。
-   深浅看景也看外观：夜间外观，或画面本身偏暗，都用浅字。模糊只在窗景上做一层，气泡自己不做，滚动才不卡。 */
-#bp-live-root{
- --lv-sg-ink:#1b2532;--lv-sg-mix:34%;--lv-sg-soft:#273241;--lv-sg-tint:#f3f7fc;--lv-sg-edge:#ffffffc4;--lv-sg-line:#2b3a4e73;
- --lv-sg-glass:color-mix(in srgb,var(--lv-sg-tint) 22%,var(--lv-clear));
- --lv-sg-veil:color-mix(in srgb,var(--lv-sg-tint) 46%,var(--lv-clear));--lv-sg-foot:color-mix(in srgb,var(--lv-sg-tint) 88%,var(--lv-clear));
- --lv-sg-mine:#27466eb8;--lv-sg-mine-edge:#dfeaf8a6;--lv-sg-mine-ink:#fff;--lv-sg-shadow:0 0 10px #f3f7fce6;
- --lv-sg-chip:#1d2632a8;--lv-sg-chip-ink:#f4f7fb;--lv-sg-on:#9cc1f0;--lv-sg-on-ink:#15202e;
+/* 对戏是手札中的一页剧本。窗景只在页眉，所有文字都落在实色纸面上。 */
+#bp-live-root .lv-meet-ui .lv-stage{
+ --lv-stage-aside:color-mix(in srgb,var(--lv-ink) 77%,var(--lv-surface));
+ --lv-stage-gold:color-mix(in srgb,var(--lv-gold) 56%,var(--lv-ink));
+ --lv-stage-gutter:clamp(18px,6.6cqw,32px);
+ --lv-stage-type:calc(18px*var(--lv-fs)*var(--lv-reading));
 }
-#bp-live-root[data-mode=night],#bp-live-root:has(.lv-stage>.lv-scene[data-shade=night]){
- --lv-sg-ink:#f0f3f8;--lv-sg-soft:#d5dde8;--lv-sg-tint:#0d131c;--lv-sg-edge:#dce8f84d;--lv-sg-line:#d5e2f35c;
- --lv-sg-glass:color-mix(in srgb,var(--lv-sg-tint) 18%,var(--lv-clear));
- --lv-sg-veil:color-mix(in srgb,var(--lv-sg-tint) 52%,var(--lv-clear));--lv-sg-foot:color-mix(in srgb,var(--lv-sg-tint) 86%,var(--lv-clear));
- --lv-sg-mine:#34557c80;--lv-sg-mine-edge:#a9cbf28c;--lv-sg-shadow:0 0 10px #0d131ce6}
-#bp-live-root .lv-meet-ui .lv-stage{color:var(--lv-sg-ink)}
-#bp-live-root:not([data-mode=night]):has(.lv-stage>.lv-scene[data-shade=night]){--lv-sg-mix:16%}
-/* 状态栏和底边跟着窗景走，不留白条 */
-#bp-live-root:has(.lv-mpage.lv-stage) .lv-screen,#bp-live-root:has(.lv-mpage.lv-stage) .lv-chin{background:color-mix(in srgb,var(--lv-sg-tint) 88%,var(--lv-sg-on))}
-#bp-live-root:has(.lv-mpage.lv-stage) .lv-status,#bp-live-root:has(.lv-mpage.lv-stage) .lv-status :is(span,button,a,b){color:var(--lv-sg-ink)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar{
+ order:-1;position:relative;flex:none;padding:4px 10px;gap:2px;background:var(--lv-surface);
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar button{
+ color:var(--lv-ink-2);background:none;border-radius:var(--lv-r-s);height:40px;
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar [data-m=eye]{position:relative;color:var(--lv-accent-ink)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar [data-m=eye][aria-pressed=false]{color:var(--lv-ink-muted)}
+#bp-live-root .lv-meet-ui .lv-stage [data-m=eye][aria-pressed=false]::after{
+ content:"";position:absolute;width:24px;height:1.5px;background:currentColor;transform:rotate(45deg);
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style{
+ position:static;transform:none;padding:0;margin-inline:auto;gap:4px;background:none;
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style button{
+ position:relative;padding-inline:8px;font:400 calc(16px*var(--lv-fs))/1.5 var(--lv-font-title);letter-spacing:.06em;
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style [aria-pressed=true]{background:none;color:var(--lv-accent-ink);font-weight:600}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style [aria-pressed=true]::after{
+ content:"";position:absolute;bottom:1px;width:1.7em;height:2px;background:var(--lv-gold);
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-part{margin:0;padding:0 6px;color:var(--lv-accent-ink)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar:not(:has(.lv-part))::after{content:"";width:40px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-scene{
+ position:relative;flex:0 0 clamp(76px,calc(42cqh - 182px),210px);min-height:0;
+ mask:linear-gradient(var(--lv-ink) 33%,var(--lv-clear));
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-scene :is(img,video){object-position:50% 40%}
+#bp-live-root .lv-meet-ui .lv-stage .lv-scene:has(~.lv-play .lv-acttitle){flex-basis:42cqh}
+@container (height < 500px){
+ #bp-live-root .lv-meet-ui .lv-stage .lv-scene{display:none}
+}
+@container (width < 340px){
+ #bp-live-root .lv-meet-ui .lv-stage .lv-meetbar{padding-inline:3px;gap:0}
+ #bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style button{padding-inline:3px}
+}
 
-#bp-live-root .lv-meet-ui .lv-stage .lv-scene::after{content:"";position:absolute;inset:0;
- -webkit-backdrop-filter:blur(6px) contrast(.72);backdrop-filter:blur(6px) contrast(.72);
- background:linear-gradient(var(--lv-sg-veil),var(--lv-sg-veil) 72%,var(--lv-sg-foot));
- -webkit-mask:linear-gradient(var(--lv-clear) 30px,var(--lv-ink) 112px);mask:linear-gradient(var(--lv-clear) 30px,var(--lv-ink) 112px)}
+/* 扉页与场记 */
+#bp-live-root .lv-meet-ui .lv-play{
+ position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+ padding:10px var(--lv-stage-gutter) 8px;scrollbar-width:thin;scrollbar-color:var(--lv-border) var(--lv-clear);
+ background:var(--lv-surface);color:var(--lv-ink);
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-acttitle{text-align:center}
+#bp-live-root .lv-meet-ui .lv-stage .lv-acttitle svg{margin:0 auto 10px;color:var(--lv-gold);width:30px;height:30px;stroke-width:1}
+#bp-live-root .lv-meet-ui .lv-stage .lv-acttitle h1{
+ font:400 calc(25px*var(--lv-fs))/1.45 var(--lv-font-title);color:var(--lv-accent-ink);letter-spacing:.12em;text-wrap:balance;
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-slate{
+ display:flex;align-items:center;justify-content:center;gap:2px 1em;flex-wrap:wrap;
+ margin:14px auto 8px;padding:0;max-width:100%;font:400 calc(14px*var(--lv-fs)*var(--lv-reading))/1.65 var(--lv-font-serif);
+ color:var(--lv-stage-gold);letter-spacing:.05em;text-wrap:balance;
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-slate span{margin:0}
+#bp-live-root .lv-meet-ui .lv-stage .lv-slate span+span::before{content:"";display:inline-block;width:4px;height:4px;margin:0 1em .2em 0;transform:rotate(45deg);background:var(--lv-gold)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-env{
+ margin:6px auto clamp(12px,calc(6cqh - 28px),23px);padding:0;max-width:100%;text-align:center;line-height:1.8;text-wrap:balance;
+ color:var(--lv-stage-aside);background:none;
+}
 
-/* 顶栏 */
-#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar{gap:8px;padding-inline:12px}
-#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar button{background:var(--lv-sg-chip);color:var(--lv-sg-chip-ink)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar [data-m=eye][aria-pressed=false]{color:color-mix(in srgb,var(--lv-sg-chip-ink) 55%,var(--lv-clear))}
-#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style{position:static;transform:none;margin:auto;background:var(--lv-sg-chip)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style button{padding-inline:12px;background:none}
-#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style [aria-pressed=true]{background:var(--lv-sg-on);color:var(--lv-sg-on-ink)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-part{margin:0;padding:0 14px}
+/* 角色名是页边的小标题，自己的段落从右边起。 */
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn{
+ width:auto;max-width:none;margin:0 0 clamp(12px,calc(6cqh - 28px),23px);padding:0;border:0;border-radius:0;background:none;box-shadow:none;
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn h2{
+ display:flex;align-items:center;gap:9px;padding:0;margin:0 0 4px;letter-spacing:.09em;
+ font:600 calc(15px*var(--lv-fs)*var(--lv-reading))/1.55 var(--lv-font-title);
+ background:none;color:color-mix(in srgb,var(--lv-who) 66%,var(--lv-ink));
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn h2::after{content:"";width:26px;flex:none;height:1px;background:var(--lv-who)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn p{
+ font:400 var(--lv-stage-type)/1.8 var(--lv-font-serif);text-wrap:pretty;letter-spacing:.025em;
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn .lv-act{
+ display:block;color:var(--lv-stage-aside);font:400 .82em/1.75 var(--lv-font-sans);margin-left:-.5em;text-wrap:pretty;
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn .lv-think{
+ display:block;position:relative;margin:5px 0 0 .45em;padding-left:1.65em;color:var(--lv-stage-gold);
+ font:400 .81em/1.75 var(--lv-font-serif);text-wrap:pretty;
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn .lv-think svg{
+ display:block;position:absolute;left:0;top:.22em;width:1.2em;height:1.2em;color:var(--lv-gold);
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn.lv-me{--lv-who:var(--lv-accent);margin-left:auto;width:fit-content;max-width:92%;
+ border-right:2px solid color-mix(in srgb,var(--lv-accent) 60%,var(--lv-surface));padding-right:12px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-me h2{color:var(--lv-accent-ink);margin-left:auto}
+#bp-live-root .lv-meet-ui .lv-stage .lv-me .lv-say{color:var(--lv-accent-ink);text-align:start}
+#bp-live-root .lv-meet-ui .lv-stage .lv-prose{padding:0;margin-bottom:16px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-stream{font:400 var(--lv-stage-type)/1.75 var(--lv-font-serif);text-align:start}
+#bp-live-root .lv-meet-ui .lv-stage .lv-stream::after{content:"";display:inline-block;height:1em;width:2px;vertical-align:text-bottom;background:var(--lv-gold)}
+#bp-live-root .lv-meet-ui .lv-stage :is(.lv-mcap,.lv-excerpt){max-width:100%;margin:16px 0;color:var(--lv-stage-gold)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-versions{padding:2px 0 0;border-top:1px solid var(--lv-border-soft);font-family:var(--lv-font-num);color:var(--lv-stage-aside)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-versions .lv-again{padding-inline:12px 0;font:400 calc(14px*var(--lv-fs))/1.5 var(--lv-font-sans)}
 
-/* 场景 */
-#bp-live-root .lv-meet-ui .lv-play{position:relative;z-index:1;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:96px 18px 18px;
- -webkit-mask:linear-gradient(var(--lv-clear) 58px,var(--lv-ink) 92px,var(--lv-ink) calc(100% - 16px),var(--lv-clear));mask:linear-gradient(var(--lv-clear) 58px,var(--lv-ink) 92px,var(--lv-ink) calc(100% - 16px),var(--lv-clear))}
-#bp-live-root .lv-meet-ui .lv-stage .lv-slate{width:auto;margin:14px 0 18px;padding:0;border-radius:0;background:none;color:var(--lv-sg-ink);text-shadow:var(--lv-sg-shadow);font-size:calc(14px*var(--lv-fs)*var(--lv-reading));line-height:1.8}
-#bp-live-root .lv-meet-ui .lv-stage .lv-slate span{display:block;margin:0}
-#bp-live-root .lv-meet-ui .lv-stage .lv-slate .lv-when{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--lv-sg-ink);font-size:1.12em;letter-spacing:.05em}
-#bp-live-root .lv-meet-ui .lv-stage .lv-when::before,#bp-live-root .lv-meet-ui .lv-stage .lv-when::after{content:"";width:48px;height:1px;flex:none;background:linear-gradient(90deg,var(--lv-clear),var(--lv-sg-line))}
-#bp-live-root .lv-meet-ui .lv-stage .lv-when::after{transform:scaleX(-1)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-env{position:relative;width:auto;max-width:none;margin:4px 14px 20px;padding:2px 0 14px 18px;border-radius:0;text-align:left;text-wrap:pretty;font-style:italic;font-synthesis:style;color:var(--lv-sg-ink);text-shadow:var(--lv-sg-shadow);
- background:linear-gradient(90deg,var(--lv-clear),var(--lv-sg-line) 30%,var(--lv-sg-line) 70%,var(--lv-clear)) 0 100%/100% 1px no-repeat}
-#bp-live-root .lv-meet-ui .lv-stage .lv-env::before{content:"";position:absolute;left:4px;top:7px;bottom:19px;width:1px;background:var(--lv-sg-soft);transform:skewX(-9deg)}
+/* 起句动作紧跟署名，长动作独占一行；句中动作保留原来的先后。 */
+#bp-live-root .lv-meet-ui .lv-stage .lv-leadact{display:flex;align-items:baseline;gap:0 16px;flex-wrap:wrap}
+#bp-live-root .lv-meet-ui .lv-stage .lv-leadact h2::after{display:none}
+#bp-live-root .lv-meet-ui .lv-stage .lv-leadact p{flex-basis:100%}
+#bp-live-root .lv-meet-ui .lv-stage .lv-leadact>.lv-act{font-size:calc(var(--lv-stage-type)*.8)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-me h2::after{display:none}
 
-/* 气泡 */
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn{--lv-bub:var(--lv-sg-glass);--lv-rim:var(--lv-sg-edge);position:relative;width:fit-content;max-width:90%;margin:0 0 16px 4px;padding:9px 15px 12px;border:0;border-radius:12px 12px 12px 0;background:var(--lv-bub);box-shadow:none}
-/* 边线画在 ::before，尖角那一截断开，两边连成一条 */
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn::before{content:"";position:absolute;inset:0;border:1px solid var(--lv-rim);border-radius:inherit;pointer-events:none;
- -webkit-mask:linear-gradient(var(--lv-ink) 0 0) 0 0/100% calc(100% - 8px) no-repeat,linear-gradient(var(--lv-ink) 0 0) 100% 100%/calc(100% - 1px) 8px no-repeat;mask:linear-gradient(var(--lv-ink) 0 0) 0 0/100% calc(100% - 8px) no-repeat,linear-gradient(var(--lv-ink) 0 0) 100% 100%/calc(100% - 1px) 8px no-repeat}
-#bp-live-root .lv-meet-ui .lv-stage .lv-me::before{border-radius:12px 12px 12px 0;transform:scaleX(-1)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn::after{content:"";position:absolute;left:-7px;bottom:0;width:7px;height:8px;box-sizing:border-box;border-bottom:1px solid var(--lv-rim);background:linear-gradient(to bottom right,var(--lv-clear) 46%,var(--lv-rim) 46% 56%,var(--lv-bub) 56%)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-me::after{left:auto;right:-7px;transform:scaleX(-1)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn h2{margin:0 0 5px;padding:0 10px 2px 0;border-radius:0;color:color-mix(in srgb,var(--lv-who) var(--lv-sg-mix),var(--lv-sg-ink));background:linear-gradient(90deg,color-mix(in srgb,var(--lv-who) 60%,var(--lv-sg-ink)),var(--lv-clear)) 0 100%/100% 1px no-repeat;font-size:calc(13px*var(--lv-fs)*var(--lv-reading))}
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn p{line-height:1.75}
-#bp-live-root .lv-meet-ui .lv-stage .lv-say{color:var(--lv-sg-ink)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-act{color:var(--lv-sg-soft)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-think{color:color-mix(in srgb,var(--lv-gold-ink) var(--lv-sg-mix),var(--lv-sg-ink))}
-#bp-live-root .lv-meet-ui .lv-stage .lv-musing::before{border-style:dashed}
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn.lv-me{--lv-bub:var(--lv-sg-mine);--lv-rim:var(--lv-sg-mine-edge);--lv-who:var(--lv-sg-on);max-width:86%;margin:0 4px 16px auto;padding:9px 15px 12px;border-radius:12px 12px 0 12px;background:var(--lv-bub)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-me :is(.lv-say,h2){color:var(--lv-sg-mine-ink)}
-
-/* 其它落在景上的东西 */
-#bp-live-root .lv-meet-ui .lv-stage :is(.lv-prose,.lv-excerpt,.lv-mbrief,.lv-mcap){margin:12px 0;border:1px solid var(--lv-sg-edge);border-radius:12px;background:var(--lv-sg-glass);color:var(--lv-sg-ink);max-width:none}
-#bp-live-root .lv-meet-ui .lv-stage :is(.lv-prose,.lv-excerpt,.lv-mbrief){padding:10px 16px}
-#bp-live-root .lv-meet-ui .lv-stage .lv-stream{width:fit-content;max-width:90%}
-#bp-live-root .lv-meet-ui .lv-stage :is(.lv-mcap,.lv-mbrief,.lv-excerpt) :is(p,small,summary){color:var(--lv-sg-ink)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-versions{padding:0;color:var(--lv-sg-ink);text-shadow:var(--lv-sg-shadow)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-versions .lv-again{color:inherit}
-
-/* 输入 */
-#bp-live-root .lv-meet-ui .lv-stage .lv-pen{border:0;background:none;color:var(--lv-sg-ink);padding-inline:14px}
-#bp-live-root .lv-meet-ui .lv-stage .lv-pen :is(.lv-mnote,.lv-mtools,.lv-mtools button){color:inherit}
-#bp-live-root .lv-meet-ui .lv-stage .lv-penrow{gap:10px}
-#bp-live-root .lv-meet-ui .lv-stage .lv-pen textarea{height:44px;padding:9px 18px;border:1px solid var(--lv-sg-edge);border-radius:23px;background:var(--lv-sg-glass);color:var(--lv-sg-ink)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-pen textarea::placeholder{color:var(--lv-sg-soft)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-msend{border:1px solid var(--lv-sg-edge);background:var(--lv-sg-glass)!important;color:var(--lv-sg-ink)!important}
-#bp-live-root .lv-meet-ui .lv-stage .lv-msend svg{fill:currentColor;stroke-width:.8;width:21px;transform:translate(-1px,1px)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-broken{border-block:1px solid var(--lv-sg-line);padding:4px 0;margin:0}
-#bp-live-root .lv-meet-ui .lv-stage .lv-broken span{font-style:italic;font-synthesis:style}
-#bp-live-root .lv-meet-ui .lv-stage .lv-broken button+button{position:relative}
-#bp-live-root .lv-meet-ui .lv-stage .lv-broken button+button::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:1px;background:var(--lv-sg-line)}
+/* 输入、写作与恢复 */
+#bp-live-root .lv-meet-ui .lv-stage .lv-pen{padding:8px 16px 10px;border-color:var(--lv-border-soft)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-penrow{align-items:flex-end;gap:12px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-pen textarea{
+ padding:9px 6px;line-height:max(24px,1.35em);height:max(44px,1.35em + 20px);
+ font-family:var(--lv-font-serif);color:var(--lv-ink);border-bottom:1px solid var(--lv-border);
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-pen textarea:focus{border-color:var(--lv-accent)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-msend svg{width:20px;transform:translateX(-1px)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-pen [data-m=start]{
+ display:block;width:fit-content;margin:0 auto 9px;padding:0 22px;border-radius:var(--lv-r-pill);font-family:var(--lv-font-title);
+}
+#bp-live-root .lv-meet-ui .lv-stage .lv-pen [data-m=start][hidden]{display:none}
+#bp-live-root .lv-meet-ui .lv-stage .lv-mtools{margin:0 6px;min-height:44px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-mtools button{min-width:40px;height:auto;min-height:40px;padding-inline:10px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-broken{flex-wrap:wrap}
+#bp-live-root .lv-meet-ui .lv-stage .lv-broken span{flex-basis:100%;text-align:center;line-height:1.6}
+#bp-live-root .lv-meet-ui .lv-stage .lv-broken [data-m=rollback]{background:var(--lv-accent);color:var(--lv-on-accent)}

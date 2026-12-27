@@ -106,8 +106,13 @@
 #bp-live-root .lv-peek-choices button {display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;}
 #bp-live-root .lv-peek-big {margin:0 0 12px;}
 #bp-live-root .lv-peek-big > :is(.lv-fakephoto,img) {display:block;width:100%;max-width:none;max-height:46vh;margin:0;border:0;border-radius:var(--lv-r-s);object-fit:contain;}
-#bp-live-root .lv-peek-status {position:relative;z-index:1;display:flex;align-items:center;gap:6px;flex:none;padding:max(12px,env(safe-area-inset-top)) 24px 6px;font-size:calc(13px*var(--lv-fs));}
-#bp-live-root .lv-peek-status span {flex:1;overflow:hidden;text-align:center;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.08em;}
+#bp-live-root .lv-peek-status {position:relative;z-index:1;display:flex;align-items:center;gap:6px;flex:none;padding:max(12px,env(safe-area-inset-top)) 20px 6px;font-size:calc(13px*var(--lv-fs));}
+/* 查手机的小签：钉在最上头那一行，翻到哪一屏都在。底色垫实，亮暗壁纸上都认得出。 */
+#bp-live-root .lv-peek-tag {display:flex;flex:0 1 auto;align-items:center;justify-content:center;gap:3px;min-width:0;margin:0 auto;padding:3px 11px 3px 9px;border:1px solid color-mix(in srgb,var(--lv-gold) 55%,var(--lv-clear));border-left:3px solid var(--lv-gold);border-radius:3px 10px 10px 3px;background:linear-gradient(var(--lv-gold-soft),var(--lv-gold-soft)),var(--lv-surface);color:var(--lv-gold-ink);font:500 calc(12px*var(--lv-fs))/1.5 var(--lv-font-title);white-space:nowrap;box-shadow:var(--lv-shadow-1);}
+#bp-live-root .lv-peek .lv-peek-status :is(b,p,span,em) {white-space:nowrap;}
+#bp-live-root .lv-peek-tag svg {flex:none;margin-right:2px;}
+#bp-live-root .lv-peek-tag span {flex:none;}
+#bp-live-root .lv-peek-tag em {min-width:0;overflow:hidden;font-style:normal;text-overflow:ellipsis;}
 #bp-live-root .lv-peek:is([data-peek=lock],[data-peek=home]) .lv-peek-status {color:var(--lv-folio-leaf);}
 #bp-live-root .lv-peek-wall {filter:hue-rotate(var(--lv-peek-hue));}
 #bp-live-root .lv-peek-desk {padding-top:38px;}

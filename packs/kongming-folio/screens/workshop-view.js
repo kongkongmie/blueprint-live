@@ -73,10 +73,16 @@ export function compareLines(before, after) {
     return '<div class="lv-diff">' + lines.join('') + '</div>';
 }
 
+/** 在窗口里展开、能滚动的单选列表。原生下拉在小窗里会伸到窗外，看不全。 */
+export function picker(key, label, rows, current) {
+    const now = rows.find(([id]) => id === current)?.[1] ?? '请选择';
+    return `<details class="lv-w-pick" data-pick="${key}"><summary>${esc(label)}<b>${esc(now)}</b></summary><div role="group" aria-label="${esc(label)}">${rows.map(([id, name]) =>
+        button(`${key}:${id}`, name, chosen(id === current))).join('')}</div></details>`;
+}
+
 export function requestView({ messages, highlights, sample }, contacts, contactId) {
     const count = messages.reduce((sum, m) => sum + Array.from(m.content).length, 0);
-    return `<label>联系人 <select data-contact>${contacts.map(c =>
-        `<option value="${esc(c.id)}" ${contactId === c.id ? 'selected' : ''}>${esc(shownName(c))}</option>`).join('') || '<option>示例联系人</option>'}</select></label>
+    return `${picker('contact', '联系人', contacts.length ? contacts.map(c => [c.id, shownName(c)]) : [['', '示例联系人']], contactId ?? '')}
         <h3>整份请求 · ${count} 字</h3>
         <p>${sample ? '使用示例资料' : '用联系人资料和示例情境拼接'}，部分任务使用示例内容。高亮处是这一条，尚未发送。</p>`
         + messages.map(({ role, content }, i) => {

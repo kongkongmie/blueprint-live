@@ -15,11 +15,59 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
     }) });
     const scope = async options => JSON.stringify(await owner(options));
     async function request(endpoint, body) {
-        const response = await win.fetch('/api/chats/' + endpoint, {
+        const response = await win.fetch('/api/' + endpoint, {
             method: 'POST', headers: context().getRequestHeaders(), body: JSON.stringify(body),
         });
         if (!response.ok) throw lifeMeetError('SAVE_FAILED', '酒馆未确认聊天文件操作');
         return response.json();
+    }
+
+    const chatNames = key => ({ avatar_url: key.avatar, file_name: key.fileName ?? key.chatId });
+
+    async function readCharacterChat(key) {
+        const names = chatNames(key);
+        const rows = await request('chats/get', names);
+        if (Array.isArray(rows) && rows.length) return rows;
+        const emptyObject = rows && typeof rows === 'object' && Object.keys(rows).length === 0;
+        if (!Array.isArray(rows) && !emptyObject) {
+            throw lifeMeetError('SAVE_FAILED', '酒馆返回了无效的聊天内容');
+        }
+        // 酒馆的读取接口也会把读盘失败返回为空。只列文件名，空文件或坏文件仍会列出。
+        const files = await request('characters/chats', { avatar_url: key.avatar, simple: true });
+        const fileName = (names.file_name + '.jsonl').toLowerCase();
+        if (!Array.isArray(files) || files.some(file => typeof file?.file_name !== 'string')
+            || files.some(file => file.file_name.toLowerCase() === fileName)) {
+            throw lifeMeetError('SAVE_FAILED', '无法确认聊天文件的磁盘状态');
+        }
+        throw lifeMeetError('CHAT_MISSING', '聊天文件不存在');
+    }
+
+    async function returnChatExists(key) {
+        if (key.isGroup) {
+            const groups = await request('groups/all', {});
+            if (!Array.isArray(groups)) throw lifeMeetError('SAVE_FAILED', '无法确认原群聊');
+            const group = groups.find(group => String(group.id) === key.groupId);
+            const id = key.fileName ?? key.chatId;
+            if (!group || !group.chats?.includes(id)) return false;
+            const rows = await request('chats/group/get', { id });
+            if (!Array.isArray(rows)) throw lifeMeetError('SAVE_FAILED', '无法读取原群聊');
+            if (rows.length) return true;
+            const files = await request('chats/search', { group_id: group.id });
+            if (!Array.isArray(files) || files.some(file => typeof file?.file_name !== 'string')) {
+                throw lifeMeetError('SAVE_FAILED', '无法确认原群聊文件');
+            }
+            if (files.some(file => file.file_name === id)) throw lifeMeetError('SAVE_FAILED', '无法读取原群聊文件');
+            return false;
+        }
+        const response = await post('get', { avatar_url: key.avatar });
+        if (response.status === 404) return false;
+        if (!response.ok) throw lifeMeetError('SAVE_FAILED', '无法确认原角色卡');
+        try { await readCharacterChat(key); }
+        catch (error) {
+            if (error.code === 'CHAT_MISSING') return false;
+            throw error;
+        }
+        return true;
     }
 
     async function waitForNativeSave(check) {
@@ -78,37 +126,63 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
         delaySave: ms => new Promise(resolve => win.setTimeout(resolve, ms)),
         async readSaved(key, check) {
             await waitForNativeSave(check);
-            const saved = await request('get', { avatar_url: key.avatar, file_name: key.fileName ?? key.chatId });
+            const saved = await readCharacterChat(key);
             check();
-            if (!Array.isArray(saved) || !saved[0]?.chat_metadata) throw lifeMeetError('CHAT_MISSING', '无法确认专属聊天的磁盘状态');
+            if (!saved[0]?.chat_metadata) throw lifeMeetError('SAVE_FAILED', '无法确认专属聊天的磁盘状态');
             return saved.slice(1);
         },
         async idle() { return !(await script()).isGenerating(); },
-        async open(key) {
+        async open(key, checkOwner) {
             const s = await script();
             if (s.isGenerating()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
+            const fileName = key.fileName ?? key.chatId;
+            const initial = context();
+            const index = initial.characters.findIndex(card => card.avatar === key.avatar);
+            if (index < 0) throw lifeMeetError('CARD_MISSING', '找不到对应角色卡');
+            await s.unshallowCharacter(index);
+            await readCharacterChat(key);
+            await checkOwner?.();
+            if (s.isGenerating() || s.isChatSaving) throw lifeMeetError('HOST_BUSY', '酒馆正在生成或保存聊天');
+            if (chatLoading(context())) throw lifeMeetError('CHAT_CHANGED', '酒馆正在载入聊天');
             const c = context();
             const id = c.characters.findIndex(card => card.avatar === key.avatar);
             if (id < 0) throw lifeMeetError('CARD_MISSING', '找不到对应角色卡');
-            if (c.groupId || c.characters[c.characterId]?.avatar !== key.avatar) await c.selectCharacterById(id);
+            if (c.groupId || c.characters[c.characterId]?.avatar !== key.avatar) {
+                // 选卡会先载入并保存卡上记录的上次聊天，必须让酒馆直接打开已核对的文件。
+                const card = c.characters[id];
+                if (card.shallow) throw lifeMeetError('SAVE_FAILED', '角色卡尚未加载完整');
+                const lastChat = card.chat;
+                card.chat = fileName;
+                try { await c.selectCharacterById(id); }
+                finally {
+                    const selected = context();
+                    if ((selected.groupId || selected.characters[selected.characterId]?.avatar !== key.avatar)
+                        && card.chat === fileName) card.chat = lastChat;
+                }
+            } else if (!sameChat(getKey(), key)) await c.openCharacterChat(fileName);
             const current = context();
             if (s.isGenerating() || current.groupId || current.characters[current.characterId]?.avatar !== key.avatar) {
                 throw lifeMeetError('CHAT_CHANGED', '角色切换未完成');
             }
-            if (!sameChat(getKey(), key)) await current.openCharacterChat(key.fileName ?? key.chatId);
             if (!sameChat(getKey(), key)) throw lifeMeetError('CHAT_CHANGED', '目标聊天未打开');
         },
-        async restore(key) {
+        async restore(key, checkOwner) {
             const s = await script();
-            if (s.isGenerating()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
-            if (key == null) {
+            const ready = () => {
+                if (s.isGenerating()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
                 // 正在载入时 getKey() 也是 null，不能当成已经在空白页。
                 if (chatLoading(context())) throw lifeMeetError('CHAT_CHANGED', '酒馆正在载入聊天');
-                if (getKey() != null && !await s.closeCurrentChat()) throw lifeMeetError('CHAT_CHANGED', '未能回到酒馆空白页');
+            };
+            ready();
+            const exists = key != null && await returnChatExists(key);
+            await checkOwner?.();
+            ready();
+            if (!exists) {
+                if ((key != null || getKey() != null) && !await s.closeCurrentChat()) throw lifeMeetError('CHAT_CHANGED', '未能回到酒馆空白页');
                 if (getKey() != null) throw lifeMeetError('CHAT_CHANGED', '酒馆仍有聊天打开');
                 return;
             }
-            if (!key.isGroup) return this.open(key);
+            if (!key.isGroup) return this.open(key, checkOwner);
             const { openGroupById, openGroupChat } = await import('/scripts/group-chats.js');
             if (String(context().groupId) !== key.groupId) await openGroupById(key.groupId);
             if (s.isGenerating() || String(context().groupId) !== key.groupId) throw lifeMeetError('CHAT_CHANGED', '未能切回原群聊');
@@ -117,17 +191,20 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
             if (restored?.groupId !== key.groupId || restored.chatId !== key.chatId) throw lifeMeetError('CHAT_CHANGED', '原群聊已变化');
         },
         hasCard: avatar => context().characters.some(card => card.avatar === avatar),
-        async create(key, rows) {
-            const names = { avatar_url: key.avatar, file_name: key.chatId };
-            const old = await request('get', names);
-            if (Array.isArray(old) ? old.length > 0 : Object.keys(old).length > 0) throw lifeMeetError('CHAT_EXISTS', '专属聊天文件名已存在');
+        async create(key, rows, checkOwner) {
+            try {
+                await readCharacterChat(key);
+                throw lifeMeetError('CHAT_EXISTS', '专属聊天文件名已存在');
+            } catch (error) {
+                if (error.code !== 'CHAT_MISSING') throw error;
+            }
+            await checkOwner?.();
             const header = { user_name: 'unused', character_name: 'unused', chat_metadata: { integrity: newId(win.crypto) } };
-            const result = await request('save', { ...names, chat: [header, ...rows], ch_name: 'Live' });
+            const result = await request('chats/save', { ...chatNames(key), chat: [header, ...rows], ch_name: 'Live' });
             if (result.ok !== true) throw lifeMeetError('SAVE_FAILED', '专属聊天创建失败');
         },
         async verify(key) {
-            const rows = await request('get', { avatar_url: key.avatar, file_name: key.fileName ?? key.chatId });
-            if (!Array.isArray(rows) || !rows.length) throw lifeMeetError('CHAT_MISSING', '专属聊天文件不存在');
+            await readCharacterChat(key);
         },
         draft(value) {
             const input = win.document.querySelector('#send_textarea');

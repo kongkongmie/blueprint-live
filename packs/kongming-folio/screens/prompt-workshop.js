@@ -1,11 +1,10 @@
 // 提示词后台：左边分册，中间条目，右边编辑。电脑上铺开三栏，手机上一页一页来。
 import { esc } from '../parts.js';
-import { names, button as btn, chosen, values, library, shelves, setsView, compareLines, requestView, importPlan } from './workshop-view.js';
+import { names, button as btn, chosen, values, library, shelves, picker, setsView, compareLines, requestView, importPlan } from './workshop-view.js';
 
 const primary = 'class="lv-w-primary"';
 const bar = html => `<div class="lv-w-bar">${html}</div>`;
 const title = t => t.name.replace('（最常改）', '');
-const option = (id, name, current) => `<option value="${esc(id)}" ${id === current ? 'selected' : ''}>${esc(name)}</option>`;
 
 const TOOLS = [['sets', '方案'], ['labels', '小标题表'], ['layout', '词条顺序'], ['files', '导入导出']];
 
@@ -64,7 +63,7 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
             const amount = ['less','normal','more'][i];
             return btn('amount:' + amount, s, chosen(api.getAmount() === amount));
         }).join('')}</div></div>
-        <label>主脑人格<select data-persona>${all.filter(t => t.persona).map(t => option(t.id, t.persona, persona)).join('')}</select></label>` : ''}
+        ${picker('persona', '主脑人格', all.filter(t => t.persona).map(t => [t.id, t.persona]), persona)}` : ''}
         <div data-list>${library(modules, query, item?.id, shelf)}</div>
         <div class="lv-w-tools">${tools()}</div>`;
         left.scrollTop = listScroll;
@@ -202,6 +201,7 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
             for (const [k,v] of Object.entries(api.labels())) draft[k] = v.default;
             return paint();
         }
+        if (key === 'contact') { contactId = action.slice(8); return paint(); }
         if (key === 'diff' || key === 'preview') { page = key; return paint(); }
         if (key === 'trial') {
             if (!win.confirm('发给模型试一次？结果只在这里显示，不会写进聊天。')) return;
@@ -298,8 +298,7 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
             await fn();
             if (status.textContent === '处理中…') note();
         } catch (e) {
-            if (page === 'preview' && !find('[data-contact]')) { page = 'edit'; paint(); }
-            if (find('[data-persona]')) find('[data-persona]').value = api.persona();
+            if (page === 'preview' && !find('[data-pick=contact]')) { page = 'edit'; paint(); }
             note(/[一-鿿]/.test(e.message) ? e.message : '没做成，请检查文件或接好的模型，再试一次。');
         } finally {
             win.clearTimeout(pending);
@@ -319,8 +318,6 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
         }
     };
     box.onchange = ({ target: t }) => {
-        if (t.hasAttribute('data-persona')) run(() => act('persona:' + t.value));
-        if (t.hasAttribute('data-contact')) { contactId = t.value; run(paint); }
         if (t.files?.length) run(async () => {
             plan = null;
             const file = t.files[0];

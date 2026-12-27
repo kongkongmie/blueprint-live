@@ -1,8 +1,14 @@
 import { acquireMeetLease } from './lease.js';
 import { meetAvatar, meetLife } from '../../storage/life-chats.js';
-import { PROMPT, JOURNAL, VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
+import { PROMPT, JOURNAL, VIEW, lifeMeetError, sameChat, chatExists, forgetMissingChat, clone, clean } from './meet-shared.js';
 
 const cleanIntent = value => Array.from(clean(value)).slice(0, 300).join('').trim();
+
+function newChatKey(avatar, name, uuid) {
+    const safeName = String(name ?? '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim();
+    const label = Array.from(safeName).slice(0, 24).join('') || '联系人';
+    return { avatar, chatId: `Live-${label}-线下模式-${uuid().replace(/-/g, '').slice(-16)}` };
+}
 
 export function createMeetSession({ host, st, win, kernel, store, bus, clock, scheduler, stopPhone, uuid, state }) {
     // 独立版没有酒馆聊天，场次用自己的楼层，沿用轮次解析与候选逻辑。
@@ -120,13 +126,19 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
         state.assertLease?.();
         if (!state.session || state.session.chatKey && !sameChat(current(), state.session.chatKey)) throw lifeMeetError('CHAT_CHANGED', '专属聊天已切换');
     }
-    function check(id) {
+    function checkSession(id) {
         kernel.guard();
         requireHost();
         if (!state.session || state.session.sessionId !== id) throw lifeMeetError('STALE_SESSION', '线下模式的场次已变化');
         if (state.job || state.opening) throw lifeMeetError('HOST_BUSY', '当前操作尚未完成');
+    }
+    function checkReadySession() {
         if (state.session.pending || state.session.leaving) throw lifeMeetError('RECOVERY_REQUIRED', '请先恢复上次中断的轮次');
         bound();
+    }
+    function check(id) {
+        checkSession(id);
+        checkReadySession();
     }
     function finish() {
         state.assertLease?.();
@@ -178,15 +190,18 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             const existing = usable(bindings.dedicatedChats?.[contactId]) ?? (alternate?.lifeId === lifeId ? usable(alternate.ref) : null);
             const imported = bindings.importedChats?.[contactId];
             const carry = !!imported && (imported.avatar === avatar || !st.hasCard?.(imported.avatar));
-            const chatKey = dedicated ? existing ?? { avatar, chatId: 'Live-' + (Array.from(String(contact.name ?? '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim()).slice(0, 24).join('') || '联系人') + '-线下模式-' + uuid().replace(/-/g, '').slice(-16) } : null;
-            if (chatKey && Object.entries(bindings.dedicatedChats ?? {}).some(([id, ref]) => id !== contactId && sameChat(ref, chatKey))) {
+            if (dedicated && existing && Object.entries(bindings.dedicatedChats ?? {}).some(([id, ref]) => id !== contactId && sameChat(ref, existing))) {
                 throw lifeMeetError('CHAT_CHANGED', '专属聊天已绑定到别的联系人');
             }
+            await verifyOwner(true);
+            const missing = dedicated && existing && !await chatExists(st, existing) ? existing : null;
+            const chatKey = dedicated ? (!missing && existing) || newChatKey(avatar, contact.name, uuid) : null;
             const setup = { ...(visit && { visit }), kind, place: clean(place), intent: cleanIntent(intent), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
             if (chatKey && chatKey.avatar !== avatar) throw lifeMeetError('CHAT_CHANGED', '角色卡与专属聊天绑定不符');
-            await verifyOwner();
-            if (chatKey && existing) await st.verify(chatKey);
-            else if (chatKey) await st.create(chatKey, carry && Array.isArray(imported.rows) ? imported.rows : []);
+            await verifyOwner(true);
+            if (chatKey && (!existing || missing)) {
+                await st.create(chatKey, carry && Array.isArray(imported.rows) ? imported.rows : [], () => verifyOwner(true));
+            }
             kernel.guard();
             await verifyOwner();
             if (visit && validateVisit && !validateVisit()) throw lifeMeetError('HOST_BUSY', '来访已取消');
@@ -198,19 +213,24 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             kernel.guard();
             state.localRows = [];
             await verifyOwner();
-            if (chatKey && !sameChat(current(), chatKey)) await st.open(chatKey);
+            if (chatKey && !sameChat(current(), chatKey)) await st.open(chatKey, () => verifyOwner(true));
             kernel.guard();
-            await verifyOwner();
+            await verifyOwner(true);
             bound();
             state.session.start = rows().length;
             persist();
             if (chatKey) st.draft('');
             await store.mutateSettings(settings => {
                 const target = meetLife(settings, lifeId);
+                const old = target.dedicatedChats?.[contactId];
+                const previous = bindings.dedicatedChats?.[contactId];
+                if (chatKey && (old || previous) && !sameChat(old, previous)) {
+                    throw lifeMeetError('CHAT_CHANGED', '专属聊天绑定已变化');
+                }
                 target.meets ??= {};
                 target.meets[state.session.sessionId] = { id: state.session.sessionId, contactId, ...setup, segments: [] };
                 if (!chatKey) return;
-                const old = target.dedicatedChats?.[contactId];
+                if (missing) forgetMissingChat(target, lifeId, contactId, missing);
                 if (old && old.avatar !== avatar) {
                     const byContact = (target.alternateMeetChats ??= {});
                     (byContact[contactId] ??= {})[old.avatar] = { lifeId, ref: old };
@@ -233,7 +253,8 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     async function restore() {
         await verifyOwner(true);
         if (!state.session.chatKey) return;
-        if (!sameChat(current(), state.session.returnKey)) await st.restore(state.session.returnKey);
+        await st.restore(state.session.returnKey, () => verifyOwner(true));
+        await verifyOwner(true);
         st.draft(state.session.draft);
     }
 
@@ -269,5 +290,5 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
         }
         return readMeet({ lifeId, sessionId });
     }
-    return { readFresh, verifyOwner, observe, observed, notify, canNovel, rows, refresh, current, read, persist, clear, emit, pause, paused, frozen, requireHost, lock, bound, check, finish, restore, route, enter, readMeet, updateMeet };
+    return { readFresh, verifyOwner, observe, observed, notify, canNovel, rows, refresh, current, read, persist, clear, emit, pause, paused, frozen, requireHost, lock, bound, checkSession, checkReadySession, check, finish, restore, route, enter, readMeet, updateMeet };
 }

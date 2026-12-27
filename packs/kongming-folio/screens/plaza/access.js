@@ -10,7 +10,8 @@ export function plazaSettings({ ctx: { data: { plaza }, ui }, el }) {
     } } }, handlers: { 'save-plaza': () => {
         try {
             plaza.configure(el.querySelector('[name=plazaUrl]').value, el.querySelector('[name=connect]').value);
-            ui.toast('地址已保存'); ui.navigate('plaza');
+            ui.toast('地址已保存');
+            if (ui.previous === 'plaza') ui.navigate('plaza'); // 从广场过来改的才送回广场
         } catch (e) { ui.toast(e.message); }
     } } };
 }

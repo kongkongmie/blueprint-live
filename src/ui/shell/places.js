@@ -1,0 +1,30 @@
+// 设置里看到哪、从哪一页点出去的：改完一项或去别的页转一圈，回来还在原处。
+const KEEP = new Set(['settings', 'diy', 'draw']);
+const idOf = path => String(path ?? '').split('/')[0];
+const scroller = page => page.querySelector?.('.lv-folio, .lv-diy');
+
+export function createPlaces() {
+    const tops = new Map();
+    let shown = '', origin = '';
+    return {
+        /** 换页前。到了主屏就算离开设置，下次从头看。 */
+        leave(from, to) {
+            if (idOf(to) === 'home') { origin = ''; tops.clear(); }
+            else if (idOf(from) === 'settings' && idOf(to) !== 'settings') origin = from;
+        },
+        /** 重画前记下旧页的位置。收起时量不到，不记。 */
+        save(page, hidden) {
+            if (hidden || !KEEP.has(idOf(shown))) return;
+            const box = scroller(page);
+            if (box) tops.set(shown, box.scrollTop);
+        },
+        /** 重画后放回去。页面自己跳过位置的（接口页的某一段）不动。 */
+        restore(page, path) {
+            shown = path;
+            const top = KEEP.has(idOf(path)) && tops.get(path), box = top && scroller(page);
+            if (box && !box.scrollTop) box.scrollTop = top;
+        },
+        /** 返回键去哪：从设置的某一页点进来的，就回那一页。 */
+        backTo: fallback => origin || fallback,
+    };
+}

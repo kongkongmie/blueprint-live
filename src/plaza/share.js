@@ -15,34 +15,40 @@ function textOf(m) {
     }
 }
 
+// 与聊天气泡和动态共用原始画面描述，只读已经画好的图。
+function photoOf(api,src,desc) {
+    return safeImageSrc(src) || (desc ? safeImageSrc(api.draw?.of?.(desc)?.src) : '');
+}
+
 // 仅在本地草稿持有图址和姓名词典。
 export function shareSource(api,type,id,storyName,realName) {
     const contacts = api.getContacts();
     const profile = api.getUserProfile?.();
     const self = [storyName,profile?.name,api.tavernIdentity?.().name,realName];
     const others = contacts.flatMap(c => [c.name,c.remark,...(c.aliases ?? [])]);
-    const person = (mine,key,name) => {
-        const c = contacts.find(c => key && c.id === key);
+    const person = (mine,key,name,c = contacts.find(c => key && c.id === key)) => {
         (mine ? self : others).push(name);
         return { mine, name: mine ? name || storyName || profile?.name || SELF : c?.name || name || OTHER,
-            avatar: safeImageSrc(mine ? profile?.avatar : c && api.getContactAvatar?.(key)) };
+            avatar: safeImageSrc(mine ? profile?.avatar : c && (api.getContactAvatar?.(key) || c.avatar)) };
     };
     if (type === 'chat') {
         const c = api.getContact(id);
-        if (!c || c.isBrain) throw Error('请选择好友聊天');
+        if (!c) throw Error('找不到这段聊天');
+        if (c.isBrain) others.push(c.name,c.remark,...(c.aliases ?? []));
         const speakers = new Map();
         const entries = api.getMessages(id).flatMap(m => {
             const text = textOf(m), mine = m.from === 'me';
             if (!text) return [];
             if (mine && m.speaker) self.push(m.speaker);
-            const who = person(mine,m.from,mine ? storyName : clean(m.speaker) || (c.kind !== 'group' ? c.name : ''));
+            const who = person(mine,m.from,mine ? storyName : clean(m.speaker) || (c.kind !== 'group' ? c.name : ''),
+                !mine && c.isBrain ? c : undefined);
             if (!mine && c.kind === 'group') {
                 const key = m.from || who.name;
                 if (!speakers.has(key)) speakers.set(key,speakers.size + 1);
                 const n = speakers.get(key);
                 who.label = n === 1 ? OTHER : OTHER + ' ' + n;
             }
-            return [{ id:m.id, who, text, photo:m.kind === 'image' ? safeImageSrc(m.image?.src || m.src)
+            return [{ id:m.id, who, text, photo:m.kind === 'image' ? photoOf(api,m.image?.src || m.src,m.desc)
                 : m.kind === 'sticker' ? safeImageSrc(m.resolvedSticker?.src || m.sticker?.src) : '' }];
         });
         if (!entries.length) throw Error('没有可分享的消息');
@@ -53,7 +59,7 @@ export function shareSource(api,type,id,storyName,realName) {
     const author = a => person(a.kind === 'me' || !!a.mine,a.contactId,a.name);
     return { type:type === 'moments' ? 'moment' : 'weibo', self,others,realName,who:author(p.author),
         text:[p.text,p.topic].map(clean).filter(Boolean).join(' '),
-        photos:(p.images ?? []).map(i => ({ src:safeImageSrc(i.src), desc:clean(i.desc) || '无画面描述' })),
+        photos:(p.images ?? []).map(i => ({ src:photoOf(api,i.src,i.desc), desc:clean(i.desc) || '无画面描述' })),
         comments:(p.comments ?? []).filter(c => c.author).map(c => ({
             who:author(c.author),reply:clean(c.replyName),text:clean(c.text),
         })) };

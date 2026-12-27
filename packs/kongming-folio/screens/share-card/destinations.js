@@ -18,25 +18,36 @@ function openPlaza({page,ctx,draft,opts,show,close}) {
     void v.run(() => gate(v,() => publish(v,draft,opts,back,close)));
 }
 
-function display(ui,blob) {
+export async function toPng(canvas) {
+    const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
+    if (!blob) throw Error('图片太大，没能存下来');
+    return blob;
+}
+
+export function saveImage(ui,blob,{filename = '蓝图Live.png',download = true} = {}) {
     const url = URL.createObjectURL(blob);
     const canCopy = navigator.clipboard?.write && window.ClipboardItem && (ClipboardItem.supports?.('image/png') ?? true);
-    ui.sheet('<div class="lv-sc-save"><small>长按或右键图片保存</small>' +
-        (canCopy ? btn('copy','复制图片','lv-primary') : '') + '<img alt="分享图片"></div>',{
+    const sheet = ui.sheet('<div class="lv-sc-save"><small>长按或右键图片保存</small>' +
+        (canCopy ? btn('copy','复制图片','lv-primary') : '') +
+        (!download ? btn('download','下载图片','lv-paperbtn') : '') + '<img alt="分享图片"></div>',{
         ariaLabel:'保存图片',onClose:() => URL.revokeObjectURL(url),
         wire(sheet) {
             sheet.querySelector('img').src = url;
-            wire(sheet,{copy:async () => {
+            const save = () => {
+                const link = sheet.ownerDocument.createElement('a');
+                link.href = url;
+                link.download = filename;
+                sheet.append(link);
+                try { link.click(); } finally { link.remove(); }
+            };
+            wire(sheet,{download:save,copy:async () => {
                 try { await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); ui.toast('已复制图片'); }
                 catch { ui.toast('请长按或右键图片保存'); }
             }});
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = '蓝图Live.png';
-            sheet.append(link);
-            try { link.click(); } finally { link.remove(); }
+            if (download) save();
         },
     });
+    if (!sheet) URL.revokeObjectURL(url);
 }
 export function destinations(state) {
     const {ctx:{ui},page,draft,opts,assets,canvas} = state;
@@ -44,7 +55,9 @@ export function destinations(state) {
     const {card} = result.post;
     const text = card.messages?.map(m => m.speaker+'：'+m.text).join('\n')
         ?? (card.author+'：'+card.text+(card.imageDescription?'\n［图片］'+card.imageDescription:''));
-    const tip = result.local.comments?.length ? '<small>评论只保留在图片里，不会发到广场。</small>' : '';
+    const hasPhoto = result.local.rows?.some(m => m.photo) ?? result.local.photos.some(p => p.src);
+    const tip = (hasPhoto ? '<small>广场暂时只显示图片描述，存成图片可带原图。</small>' : '')
+        + (result.local.comments?.length ? '<small>评论只保留在图片里，不会发到广场。</small>' : '');
     ui.sheet('<div class="lv-sc-dest">'+btn('plaza','蓝图live广场','lv-primary')+tip+
         btn('save','存成图片','lv-paperbtn')+btn('copy','复制文字','lv-paperbtn')+'</div>',{
         ariaLabel:'分享去处',wire:(sheet,close) => wire(sheet,{
@@ -56,9 +69,8 @@ export function destinations(state) {
                     await collect(result.local,assets,page,true);
                     if (!sheet.isConnected || !canvas.isConnected) return;
                     paint(canvas,result,assets);
-                    const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
-                    if (!blob) throw Error('图片过长，请少选几条');
-                    if (sheet.isConnected && canvas.isConnected) display(ui,blob);
+                    const blob = await toPng(canvas);
+                    if (sheet.isConnected && canvas.isConnected) saveImage(ui,blob);
                 } catch (e) { ui.toast(e.message); }
                 finally { button.disabled=false; button.textContent='存成图片'; }
             },

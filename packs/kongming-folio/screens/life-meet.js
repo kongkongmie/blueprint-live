@@ -4,7 +4,7 @@ import { chooseSky } from './meet-sky.js';
 import { createMeetWeather } from './life-meet/meet-weather.js';
 import { createMemoryCard } from './life-meet/memory-card.js';
 import { createMeetView } from './life-meet/meet-view.js';
-import { createMeetSession, errors } from './life-meet/meet-session.js';
+import { createMeetSession, meetError } from './life-meet/meet-session.js';
 
 const clock = (data, contactId) => data.getClockState(undefined, { contactId });
 
@@ -22,19 +22,18 @@ function createLifePage(weather) {
         const options = { weather: wx?.current?.text, hour: Number(now.clock.split(':')[0]), city: wx?.city, forest: /森(林)?|林区|山林/.test(wx?.city || who.city || ''),
             season: '冬春夏秋'[Math.floor(month % 12 / 3)], date: now.dateStr };
         const initial = { sky: chooseSky(options), way: 'novel', length: 800, novel: '', stage: '',
-            date: now.displayDate, time: now.clock, place: '', intent: '', think: true, segments: [] };
+            date: now.displayDate, time: now.clock, think: true, segments: [] };
         if (!sessions.has(data)) sessions.set(data, new Map());
         const drafts = sessions.get(data);
         const s = card ? initial : drafts.get(key) ?? initial;
         if (!card) drafts.set(key, s);
         s.repaint = paint;
         const back = () => ui.navigate('chat/' + id);
-        const places = agreements.map(a => a.whereText).filter(Boolean);
         const win = el.ownerDocument.defaultView;
         const stage = () => s.way === 'stage';
         const context = {
             el, ctx, data, ui, api, id, lifeId, card, who, s, initial, drafts, key, back, stage, wx, win, agreements,
-            mine: data.getUserProfile?.()?.name || '', gone: false, places, frame: undefined, target: '', shown: '',
+            mine: data.getUserProfile?.()?.name || '', gone: false, frame: undefined, target: '', shown: '',
         };
         ui.onLeave(() => { context.gone = true; delete s.repaint; win.cancelAnimationFrame(context.frame); });
         ui.onRefresh(() => {});
@@ -46,22 +45,18 @@ function createLifePage(weather) {
         const { init, run, fail } = createMeetSession(context, paint);
 
         restock().catch(() => {}); // 取不到就用手边这份
-        init().catch(() => {
+        init().catch(err => {
             if (context.gone) return;
             back();
-            ui.toast('暂时打不开');
+            ui.toast(meetError(err, '暂时打不开'));
         });
         page.oninput = e => {
-            if (e.target.name === 'intent') s.intent = e.target.value;
-            else if (e.target.matches('textarea')) {
+            if (e.target.matches('textarea')) {
                 s[s.way] = e.target.value;
                 const start = find('[data-m="start"]');
                 if (start) start.hidden = !!s[s.way].trim();
                 e.target.style.height = '44px';
                 e.target.style.height = e.target.scrollHeight + 'px';
-            } else {
-                s.place = e.target.value;
-                page.querySelectorAll('[data-m^="place:"]').forEach(b => b.setAttribute('aria-pressed', b.textContent === s.place));
             }
         };
         page.onclick = async e => {
@@ -70,17 +65,11 @@ function createLifePage(weather) {
             const [a, v] = raw.split(':');
             if (a === 'back' && (!s.busy || s.writing)) return back();
             if (a === 'stop') {
-                try { await api.stop({ sessionId: s.sessionId }); } catch (err) { ui.toast(errors[err.code] || '稍后再试'); }
+                try { await api.stop({ sessionId: s.sessionId }); } catch (err) { ui.toast(meetError(err, '稍后再试')); }
                 return;
             }
             if (s.busy) return;
             if (a === 'branch') return fillBranch(find('.lv-pen textarea'), e.target.textContent);
-            if (a === 'skies') {
-                const box = find('.lv-beforebody');
-                box.scrollTop = box.scrollHeight;
-                find('.lv-skyrow [aria-pressed=true]')?.focus();
-                return;
-            }
             if (a === 'way') {
                 s.error = '';
                 if (s.sessionId && !card) {
@@ -94,7 +83,6 @@ function createLifePage(weather) {
             else if (card) return;
             else if (a === 'card-choice') s.cardChoice = v;
             else if (a === 'sky') s.sky = chooseSky({ manual: v });
-            else if (a === 'place') { s.place = s.place === context.places[v] ? '' : context.places[v]; }
             else {
                 if (a === 'length') { s.length = Number(v); return paint(); }
                 if (a === 'start') {

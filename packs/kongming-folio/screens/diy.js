@@ -29,7 +29,7 @@ export function diy(el, ctx) {
     const choices = (key, pairs) => pairs.map(([v, t]) => btn(`pref:${key}:${v}`, t, v === p[key] ? 'lv-choice lv-selected' : 'lv-choice')).join('');
     const row = (title, inner) => `<section class="lv-pref"><h3>${title}</h3><div class="lv-options">${inner}</div></section>`;
     const palette = [['blueprint', '跟随蓝图'], ['fern', '月台青'], ['plum', '梅子灰']];
-    el.innerHTML = `${heading({ title: '外观', mode: theme.mode })}<div class="lv-diy lv-scroll"><div class="lv-preview"><div class="lv-previewart"></div><div class="lv-previewmeta">${label('实时预览')}<b>空明手札</b><span class="lv-example">我把地图带过去</span></div></div>`
+    el.innerHTML = `${heading({ back: ctx.ui.backTo?.('home'), title: '外观', mode: theme.mode })}<div class="lv-diy lv-scroll"><div class="lv-preview"><div class="lv-previewart"></div><div class="lv-previewmeta">${label('实时预览')}<b>空明手札</b><span class="lv-example">我把地图带过去</span></div></div>`
         + `<section class="lv-pref"><h3>字号</h3>${sizeRow(p.text)}</section>`
         + sw('motion', '动态背景', '主屏星环、窗景壁纸和线下模式的窗景会动，关掉省电', p.dynamicSky !== false)
         + sw('online', '使用在线美化素材', p.onlineAssets === false ? '已关闭 · 使用系统宋体与内置线刻' : '字体与图库来自素材库，DiceBear 头像会发送聊天 ID 和名字', p.onlineAssets !== false)

@@ -1,5 +1,5 @@
 import { openShare } from './share-card/index.js';
-import { backdrop } from './backgrounds.js';
+import { backdrop, keepBackdrop } from './backgrounds.js';
 import { audience, authorKey, buildFeedView, feedNotice, isSelf, isVerified, realTipDue } from '../../../src/apps/feed-view.js';
 import { chatImageSrc, shownName } from '../../../src/apps/kit.js';
 import { drawnPhoto } from '../drawn-photo.js';
@@ -155,9 +155,9 @@ export function feedScreen(el, ctx, route) {
         const right = enabled() && !historical() ? btn('refresh-feed', icon('refresh', 20), busy ? 'lv-iconbtn lv-spinning' : 'lv-iconbtn', busy ? '刷新中…' : '刷新') + btn('publish', icon(wb ? 'pen' : 'camera', 21), 'lv-iconbtn', `发${appName(app)}`) : '';
         const head = heading({ back: data.context?.get()?.lifeId === 'brain' ? 'chat/brain' : undefined, backAction: album && 'exit-album', title: album ? (wb ? '微博主页' : '个人相册') : appName(app), right });
         const blank = empty({ title: wb && !hot && !album ? '关注的人还没发微博' : '这一页还是空的', desc: !enabled() ? '开启 Live 并打开正文聊天后即可刷新。' : wb && !hot && !album ? '在「热门」里看到喜欢的，点一下关注。' : '和朋友聊聊天，或刷新看看新动态。' });
-        el.innerHTML = head + tabs
+        keepBackdrop(el, () => { el.innerHTML = head + tabs
             + `<div class="lv-scroll lv-feed ${wb ? 'lv-feed-weibo' : ''} ${album && !wb ? 'lv-feed-album' : ''}">${offNote(ctx)}${feed.snapshot() ? '' : '<p class="lv-note">请先打开正文聊天</p>'}${historical() ? '<p class="lv-note">正在回看历史楼，这里只能看。</p>' : ''}${wb ? netTip + (profile || accounts + search) : cover}
-            ${entries.join('') || blank}</div>`;
+            ${entries.join('') || blank}</div>`; });
         const next = el.querySelector('.lv-scroll');
         const same = anchor && [...next.querySelectorAll('[data-post]')].find(n => n.dataset.post === anchor.dataset.post);
         next.scrollTop = same ? same.getBoundingClientRect().top - offset : scroll;

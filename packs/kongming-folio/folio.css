@@ -48,8 +48,7 @@
 #bp-live-root .lv-sep::before, #bp-live-root .lv-sep::after {width:8%;border-color:var(--lv-border);}
 #bp-live-root .lv-msg .lv-bubble {font-size:calc(15px*var(--lv-fs));line-height:1.55;}
 #bp-live-root[data-bubble="soft"] .lv-mine .lv-bubble {color:var(--lv-ink);}
-#bp-live-root .lv-compose .lv-plus, #bp-live-root .lv-compose .lv-send:disabled {background:var(--lv-clear);border:0;color:var(--lv-accent-ink);}
-#bp-live-root .lv-compose .lv-plus {width:40px;height:40px;}
+#bp-live-root .lv-compose :is(.lv-plus,.lv-stickerkey,.lv-send:disabled) {background:var(--lv-clear);border:0;color:var(--lv-accent-ink);}
 /* 社交 */
 #bp-live-root .lv-feed-cover {container-type:inline-size;align-items:flex-start;background:var(--lv-folio-plate);border:none;outline:none;overflow:hidden;padding:18px;box-shadow:none;}
 #bp-live-root .lv-feed-cover b {max-width:min(5.5em, 32cqw);text-shadow:0 1px 3px var(--lv-folio-plate);}
@@ -192,7 +191,6 @@
 /* 同层富消息 */
 #bp-live-root .lv-settle {display:inline-flex;gap:12px;margin-left:auto;}
 #bp-live-root .lv-settle .lv-btn {min-height:28px;font-size:calc(13px*var(--lv-fs));color:inherit;}
-#bp-live-root .lv-plus-panel[data-floor]:not([hidden]) {grid-template-columns:repeat(5,minmax(0,1fr));}
 #bp-live-root .lv-event .lv-draftmeta {justify-content:center;}
 
 /* 约定候选：时间小字与按钮分开；历史楼动态只留数字 */
@@ -406,8 +404,7 @@
 #bp-live-root .lv-bp [data-confirm] {margin-top:10px;padding-top:14px;}
 #bp-live-root .lv-bp [data-confirm] label {display:flex;align-items:center;gap:8px;margin:0;font-size:calc(14px*var(--lv-fs));font-weight:400;}
 #bp-live-root .lv-bp [data-confirm] .lv-btn {flex:1;border-radius:11px;font-size:calc(14.5px*var(--lv-fs));}
-#bp-live-root .lv-page:has(.lv-brain-link) :is(.lv-compose button,.lv-top button) {min-width:44px;min-height:44px;}
-#bp-live-root .lv-page:has(.lv-brain-link) .lv-compose input {min-height:44px;}
+#bp-live-root .lv-page:has(.lv-brain-link) .lv-top button {min-width:44px;min-height:44px;}
 #bp-live-root .lv-brain-welcome .lv-portrait {display:flex;}
 #bp-live-root .lv-delete-contact {display:block;margin:16px auto 0;min-height:44px;color:var(--lv-danger);}
 

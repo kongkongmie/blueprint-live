@@ -20,7 +20,7 @@ export function deviceStyle(id) {
 }
 
 export function status(clock, name, readOnly) {
-    return `<div class="lv-peek-status"><b>${esc(clock.clock)}</b><span>${esc(name)}${readOnly ? ' · 只读' : ''}</span>${icon('signal', 16)}${icon('battery', 20)}</div>`;
+    return `<div class="lv-peek-status"><b>${esc(clock.clock)}</b><p class="lv-peek-tag">${icon('eye', 14)}<span>正在看</span><em>${esc(name)}</em><span>的手机${readOnly ? ' · 只读' : ''}</span></p>${icon('signal', 16)}${icon('battery', 20)}</div>`;
 }
 
 function notifications(phone) {

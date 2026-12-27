@@ -1,5 +1,4 @@
 import { btn, esc, icon, portrait } from '../parts.js';
-import { openPeek } from './peek.js';
 import { accountRow, openAccount, openClearChat, wallKey } from './chat-tools.js';
 import { callMeInput } from './identity.js';
 import { openWorkshop } from './prompt-workshop.js';
@@ -56,10 +55,6 @@ export function brainProfile(ctx) {
         <header><div><h2>主脑资料</h2></div>${btn('close', '取消', 'lv-link')}${btn('save-brain', '保存', 'lv-primary')}
         <nav role="tablist" aria-label="主脑资料分页">${tabs.map((name, i) => `<button type="button" class="lv-btn" role="tab" id="lv-bp-tab${i}" aria-controls="lv-bp-panel${i}" data-act="tab:${i}">${name}</button>`).join('')}</nav></header>
 
-        ${ctx.isEnabled() ? `<details class="lv-bp-card lv-brain-phone"><summary>${icon('phone', 18)}主脑的手机${icon('down', 16)}</summary><div>${[
-            ['peek-brain', '查手机'], ['brain-app:moments', '朋友圈'], ['brain-app:weibo', '微博'], ['brain-app:schedule', '日程'],
-            ['brain-app:mail', '信箱'], ['brain-app:diary', '交换日记'], ['brain-meet', '线下模式'],
-        ].map(([act, label]) => btn(act, label, 'lv-paperbtn')).join('')}</div></details>` : ''}
         <div role="tabpanel" id="lv-bp-panel0" aria-labelledby="lv-bp-tab0">
         <div class="lv-bp-card lv-bp-id">${btn('face', `<span data-face>${face()}</span><i>${icon('image', 14)}</i>`, '', '更换头像')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
         <div><label>名字<span><input name="name" maxlength="40" value="${esc(p.name)}">${icon('edit', 17)}</span></label>
@@ -170,9 +165,6 @@ export function brainProfile(ctx) {
             } catch { note.textContent = '没取到新版，继续用手机里现有的'; }
             finally { b.disabled = false; }
         },
-        'peek-brain': () => { ui.closeSheet(); openPeek(ctx, 'brain'); },
-        'brain-meet': () => ui.navigate('chat/brain/pages'),
-        'brain-app': app => ui.navigate(app === 'mail' ? 'mail' : app + '/brain'),
         'clear-brain': () => openClearChat(ctx, 'brain'),
         account: () => openAccount(ctx),
     }, {

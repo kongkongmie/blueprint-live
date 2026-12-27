@@ -16,7 +16,17 @@ const titles = { home: '主屏壁纸', chat: '聊天背景', cover: '朋友圈�
 const enabled = ctx => ctx.isEnabled() && ctx.theme.prefs.onlineAssets !== false && globalThis.navigator?.onLine !== false;
 const sourceUrl = (source, cover) => source.startsWith('sky:') ? RAW + 'weather/' + source.slice(4) + '.webp' : /^(?:data:|\/)/.test(source) ? source : RAW + (cover ? 'covers/' : 'wallpapers/') + encodeURIComponent(source);
 function layer({ source, mask, blur }, cover) {
-    return `<span aria-hidden="true" class="lv-backdrop"${source.startsWith('sky:') ? ` data-sky="${esc(source.slice(4))}"` : ''} data-print="paper" data-photo="${esc(sourceUrl(source, cover))}" style="--lv-wash:${mask}%;--lv-soften:${blur}px"></span>`;
+    return `<span aria-hidden="true" class="lv-backdrop" data-bg="${esc(sourceUrl(source, cover))}"${source.startsWith('sky:') ? ` data-sky="${esc(source.slice(4))}"` : ''} data-print="paper" data-photo="${esc(sourceUrl(source, cover))}" style="--lv-wash:${mask}%;--lv-soften:${blur}px"></span>`;
+}
+/** 整块重画时把原来那层壁纸搬回去，图不用重新载入，就不会闪。data-bg 是给它认人的：data-photo 载入失败会被摘掉。 */
+export function keepBackdrop(root, paint) {
+    const old = root.querySelector?.('.lv-backdrop');
+    paint();
+    const next = old?.dataset && root.querySelector('.lv-backdrop');
+    // 图读完了或还在路上才搬；读完却没标记的（素材层中途重装过）换新的，免得一直不显示。
+    if (next && next !== old && (old.dataset.loaded || old.querySelector('img')?.complete === false)
+        && next.dataset.bg === old.dataset.bg && next.dataset.sky === old.dataset.sky
+        && next.getAttribute('style') === old.getAttribute('style')) next.replaceWith(old);
 }
 export function backdrop(ctx, target) {
     if (!ctx.theme?.prefs?.backgrounds?.length || !ctx.isEnabled()) return '';

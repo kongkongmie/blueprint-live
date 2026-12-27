@@ -1,5 +1,6 @@
 import { currentLife, isApiDetour, lifeErrorText, needsStart } from '../../apps/life-view.js';
 import { escapeHtml } from './overlay.js';
+import { createPlaces } from './places.js';
 
 export function parsePath(path) {
     const [main = 'home', next, sub] = String(path || 'home').split('/');
@@ -14,6 +15,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
     let pageCleanups = [];
     let refreshHandler = null;
     let shownKey = 'floor';
+    const places = createPlaces();
 
     // ———— 手机显示哪一份：楼层入口 = 同层；桌面图标 / 小窗 / 全屏 = 上次的人生
     const contextKey = () => {
@@ -89,11 +91,11 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
                 availablePalettes: () => state.pack?.capabilities?.palettes ?? [], updateAppearance: savePrefs,
             },
             ui: {
-                navigate, back: () => navigate(state.previous || 'home'), toast, busy, sheet, closeSheet, parts: state.pack?.parts, esc: escapeHtml,
+                navigate, back: () => navigate(state.previous || 'home'), backTo: places.backTo, toast, busy, sheet, closeSheet, parts: state.pack?.parts, esc: escapeHtml,
                 isExpanded: () => !!state.root && state.root.dataset.collapsed !== 'yes',
                 canShowSheet: () => !!state.root && state.root.dataset.collapsed !== 'yes' && !privacy.isLocked() && !sheetOpen(),
                 onLeave: fn => { pageCleanups.push(fn); }, onRefresh: fn => { refreshHandler = fn; }, refresh: render,
-                get route() { return state.route; }, apps: () => registry.listApps(), widgets: () => registry.listWidgets(), homeLayout: { get: homeLayout, save: saveHomeLayout },
+                get route() { return state.route; }, get previous() { return state.previous; }, apps: () => registry.listApps(), widgets: () => registry.listWidgets(), homeLayout: { get: homeLayout, save: saveHomeLayout },
                 storyNow: api.getStoryNow, clockState: () => api.getClockState?.() ?? null,
                 displaySettings: getDisplay().displaySettings, chime: chime.ui, life: lifeUi(), download,
                 brainPreview() {
@@ -134,7 +136,8 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
             if (path === 'list') { path = back; next = parsePath(path); }
         }
         if (['chat', 'meet'].includes(next.id)) next.contact = contactOr(next.contact);
-        if (!initial && state.route.id !== next.id) state.previous = state.route.id === 'add-to-home' ? 'settings' : state.route.id;
+        if (!initial && state.route.id !== next.id) state.previous = state.route.id === 'add-to-home' ? 'settings' : state.route.id === 'settings' ? state.route.path : state.route.id;
+        if (next.id !== 'lock' && state.route.id !== 'lock') places.leave(state.route.path, path);
         state.route = { ...next, path };
         render();
         live?.lifeVisits?.wake();
@@ -149,6 +152,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
             state.slots.toastEl.classList.remove('lv-show');
         }
         if (locked) state.route = { ...parsePath('lock'), path: 'lock' };
+        places.save(state.slots.pageEl, state.root.dataset.collapsed === 'yes');
         state.root.dataset.locked = locked ? 'yes' : 'no';
         runCleanups();
         closeSheet(false);
@@ -171,6 +175,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
             live.kernel.logger.error?.('[蓝图Live] 页面渲染出错', error);
             if (!locked) el.innerHTML = state.pack.parts.empty({ iconName: 'book', title: '这一页出了点问题', desc: String(error?.message ?? error), actionHTML: `<button type="button" class="lv-btn lv-paperbtn" data-act="go:home">回主屏</button>` });
         }
+        places.restore(el, state.route.path);
         renderStatus();
         const status = state.slots.windowControlsEl ?? state.slots.statusEl;
         const popButton = status?.querySelector('.lv-pop-status');

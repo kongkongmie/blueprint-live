@@ -4,9 +4,9 @@ import { imageFields, imageGuide, previewPhoto, wireCamera } from '../image-pane
 import { openContactStickerPacksSheet } from '../contact-profile.js';
 import { run, showError, wire } from '../shared.js';
 
-const tools = { stickers: '表情', image: '图片', voice: '语音', transfer: '转账', redpacket: '红包', location: '位置', link: '链接', share: '分享卡片' };
-export const panel = Object.entries(tools).map(([key, title]) =>
-    btn(key === 'stickers' ? key : 'rich:' + key, icon(key === 'stickers' ? 'smile' : key, 23) + title, 'lv-tool')).join('');
+const tools = { image: '图片', voice: '语音', transfer: '转账', redpacket: '红包', location: '位置', link: '链接', share: '分享卡片' };
+// 表情在输入框左边单独有键，加号面板里不再放。
+export const panel = Object.entries(tools).map(([key, title]) => btn('rich:' + key, icon(key, 23) + title, 'lv-tool')).join('');
 
 export function openRichForm(ctx, id, kind, guided = false, batch = false) {
     if (kind === 'location') return openLocationPanel(ctx, id);

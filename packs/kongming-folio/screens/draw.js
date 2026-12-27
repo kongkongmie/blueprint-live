@@ -1,6 +1,7 @@
 // 空明手札 · 生图：设置页、画师串、单张照片的大图与重画、联系人的长相。
 import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, heading, icon } from '../parts.js';
+import { saveImage, toPng } from './share-card/destinations.js';
 import { showError, sub, sw, wire, withBusy } from './shared.js';
 
 const option = (value, name, now) => `<option value="${esc(value)}" ${value === now ? 'selected' : ''}>${esc(name)}</option>`;
@@ -32,8 +33,11 @@ export function openPhoto(ctx, photo) {
         off?.();
         sheet = ui.sheet(`${now.src ? `<img class="lv-drawbig" alt="${esc(photo.desc)}" src="${esc(now.src)}">` : '<h2>这张没画成</h2>'}${failed}
             <p class="lv-drawdesc">${esc(photo.desc)}</p>${versions}${actions}
+            ${now.src ? `<div class="lv-sc-photo-actions">${btn('save-photo', '存图', 'lv-paperbtn')}${btn('share-photo', '分享', 'lv-paperbtn')}</div>` : ''}
             <div class="lv-sheetactions">${kept && now.on ? btn('clear', '收回真图', 'lv-link') : ''}${btn('close', '关上', 'lv-link')}</div>`, {
-            ariaLabel: '照片', wire: (el, close) => wire(el, {
+            ariaLabel: '照片', onClose: () => off?.(), wire: (el, close) => wire(el, {
+                'save-photo': (_, button) => sendPhoto(ctx, el, button, true),
+                'share-photo': (_, button) => sendPhoto(ctx, el, button, false),
                 again: () => start(ctx, photo),
                 version: i => draw.use(photo.desc, kept.versions[Number(i)]).catch(error => showError(ctx, error)),
                 edit: () => { off?.(); editPrompt(ctx, photo, kept); },
@@ -43,6 +47,23 @@ export function openPhoto(ctx, photo) {
         off = data.on('draw:changed', () => { if (sheet?.isConnected) paint(); else off?.(); });
     };
     paint();
+}
+
+async function sendPhoto(ctx, sheet, button, download) {
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+        const img = sheet.querySelector('.lv-drawbig');
+        await img.decode();
+        if (!sheet.isConnected) return;
+        const canvas = sheet.ownerDocument.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        const blob = await toPng(canvas);
+        if (sheet.isConnected) saveImage(ctx.ui, blob, { filename: '蓝图Live-照片.png', download });
+    } catch (error) { showError(ctx, error); }
+    finally { button.disabled = false; }
 }
 
 function editPrompt(ctx, photo, { prompt }) {

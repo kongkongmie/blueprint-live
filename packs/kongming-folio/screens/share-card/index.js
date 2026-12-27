@@ -1,9 +1,22 @@
 import { editor } from './editor.js';
+
+const brainFace = new URL('../../media/brain.svg', import.meta.url).href;
 // 保留原页面及其滚动、筛选和输入状态。
 export function openShare(el, ctx, type, id, picked) {
     const { ui, data } = ctx;
     try {
         const draft = data.plaza.draft(type,id);
+        if (type === 'chat' && data.getContact?.(id)?.isBrain) {
+            const preview = draft.preview;
+            draft.preview = opts => {
+                const result = preview(opts);
+                // 主脑没设头像时沿用聊天里的默认图标，打码时仍走通用头像。
+                if (opts.maskThem === false) for (const row of result.local.rows) {
+                    if (!row.mine && !row.avatar) row.avatar = brainFace;
+                }
+                return result;
+            };
+        }
         const selected = draft.entries?.flatMap((m,i) => !picked || picked.has(m.id) ? [i] : []);
         if (picked && selected.length !== picked.size) throw Error('所选消息中有无法分享的内容');
         if (picked && selected.length > 12) throw Error('最多选 12 条');

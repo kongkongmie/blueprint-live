@@ -8,6 +8,7 @@ import { chooseSave } from '../saves.js';
 import { openExperience } from '../experiences.js';
 import { openStayForm, openStayRecord } from '../stay.js';
 import { openCallRecord } from '../call.js';
+import { openShare } from '../share-card/index.js';
 import { openShareReaderSheet } from '../share-reader.js';
 import { normalizeSharePayload } from '../../../../src/ui/message-parts.js';
 import { openArticle } from '../link-reader/index.js';
@@ -52,9 +53,11 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
         const actions = ctl.act('menu', msgId);
         const pick = select.canPick(msgId);
         const round = data.rounds?.of(id, msgId);
-        if (!actions.quote && !actions.retract && !actions.record && !pick && !round) return false;
+        const share = select.canShare(msgId);
+        if (!actions.quote && !actions.retract && !actions.record && !pick && !round && !share) return false;
         ui.sheet('<h2>消息操作</h2>' + roundEntry(round) + '<div class="lv-message-actions">'
             + (actions.quote ? btn('quote-message', '引用', 'lv-paperbtn') : '')
+            + (share ? btn('share-message', '分享', 'lv-paperbtn lv-sc-open') : '')
             + (actions.retract ? btn('retract-message', '撤回', 'lv-paperbtn') : '')
             + (actions.record ? btn('record-message', '记入剧情', 'lv-paperbtn') : '')
             + (pick ? btn('pick-messages', '多选', 'lv-paperbtn') : '')
@@ -64,6 +67,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
             wire: (sheet, close) => wire(sheet, {
                 'open-round': () => showRound(msgId),
                 'quote-message': () => { close(); ctl.act('setQuote', msgId); input.focus(); },
+                'share-message': () => { close(); openShare(el,ctx,'chat',id,new Set([msgId])); },
                 'retract-message': () => { close(); return run(ctx, ctl.act('retract', msgId)); },
                 'record-message': () => { close(); openStoryRecord(ctx, ctl, msgId); },
                 'pick-messages': () => { close(); select.enter(msgId); },
@@ -74,7 +78,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
     };
     ui.onLeave(onLongPress(el, {
         target: event => locked() || select.active() || event.target.closest?.('.lv-inner-voice, [data-act^="person:"]') ? null : event.target.closest?.('[data-msg]')?.dataset.msg,
-        ready: msgId => Object.values(ctl.act('menu', msgId)).some(Boolean) || select.canPick(msgId) || !!data.rounds?.of(id, msgId),
+        ready: msgId => Object.values(ctl.act('menu', msgId)).some(Boolean) || select.canPick(msgId) || !!data.rounds?.of(id, msgId) || select.canShare(msgId),
         open: openMessageMenu,
     }));
 

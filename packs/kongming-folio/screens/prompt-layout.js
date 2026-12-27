@@ -174,7 +174,7 @@ export function promptLayout(el, ctx) {
             const entry = templates.get(b.template);
             return details(b, i, blocks.length - 1, entry, drafts.get(entry?.id), memories.find(row => row.id === b.id));
         };
-        el.innerHTML = heading({ title: '提示词', back: 'settings', mode: ctx.theme.mode })
+        el.innerHTML = heading({ title: '提示词', back: ui.backTo?.('settings') ?? 'settings', mode: ctx.theme.mode })
             + `<div class="lv-arrange"><div class="lv-arrange-nav"><select aria-label="场景" data-scene>${scenes}</select>${who}<div>${tabs}</div></div>
                 <div class="lv-token-bar" aria-label="各词条用量">${segments}</div>
                 <div class="lv-token-caption"><b>约 ${preview.tokens} tokens</b><span aria-live="polite">${preview.example ? '示例资料试拼' : view === 'memory' ? '实线的这一轮会带上' : '从上到下就是发送顺序'}</span></div>

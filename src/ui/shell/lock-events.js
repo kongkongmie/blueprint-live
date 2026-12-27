@@ -2,7 +2,7 @@ export function createLockEvents({ privacy, state }, { render, navigate, appApi,
     function onPrivacyChange({ locked, reason }) {
         if (locked) {
             state.previous = 'home';
-            state.afterUnlock = 'home';
+            state.afterUnlock = state.route.id === 'settings' ? state.route.path : 'home'; // 设置改到一半，解锁后接着改
             render();
         } else if (state.route.id === 'lock' && (reason === 'unlocked' || reason === 'credential')) {
             const target = state.afterUnlock;

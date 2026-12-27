@@ -32,6 +32,12 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
     const where = st => (st ? JSON.stringify([st.chatId, st.floorIndex, st.swipeId]) : '');
     const messages = () => (available() ? data.getMessages(id) : []);
     const canPick = msgId => messages().some(m => m.id === msgId);
+    const sharing = () => data.plaza && data.isEnabled();
+    function canShare(msgId) {
+        if (!sharing()) return false;
+        try { return data.plaza.draft('chat',id).entries.some(m => m.id === msgId); }
+        catch { return false; }
+    }
     const hiddenIds = () => (status() && available() ? data.floor.view({ threadId: id })?.hiddenIds ?? [] : []);
 
     function dropHidden() {
@@ -64,7 +70,7 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
         if (selecting) {
             const off = picked.size && !working ? '' : ' disabled';
             const action = (op, title, note) => `<button type="button" class="lv-btn lv-paperbtn lv-pickaction" data-act="${op}"${off}><b>${title}</b><small>${note}</small></button>`;
-            const share = data.plaza && !data.getContact?.(id)?.isBrain ? action("sel-share","分享","最多 12 条") : "";
+            const share = sharing() ? action("sel-share","分享","最多 12 条") : "";
             if (inLife()) return `<div class="lv-pickbar" role="group" aria-label="所选消息操作">${share}${action('sel-delete', '删除', '只删聊天原文，<wbr>TA 记下的事还在')}${(picked.size === 1 ? action : (op, title, note) => action(op, title, note).replace(/( disabled)?>/, ' disabled>'))('sel-branch', '从这里分支', '只选一条，<wbr>从这句往后重新聊')}</div>`;
             return `<div class="lv-pickbar" role="group" aria-label="所选消息操作">${share}${action('sel-hide', '仅隐藏', '只在手机里不显示，<wbr>剧情仍然记得')}${action('sel-rollback', '回退到这之前', '从最早所选那一轮起<wbr>撤掉之后的记录')}</div>`;
         }
@@ -119,8 +125,8 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
     }
 
     const moreHTML = () => {
-        const share = data.plaza && data.isEnabled() && !data.getContact?.(id)?.isBrain
-            ? btn('pz-chat','分享','lv-paperbtn') : '';
+        const share = sharing()
+            ? btn('pz-chat','分享','lv-paperbtn lv-sc-open') : '';
         if (!available()) return share;
         const n = hiddenIds().length;
         return share + (messages().length ? btn('sel-start', '多选消息', 'lv-paperbtn') : '')
@@ -260,5 +266,5 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
     });
     seen = where(available());
 
-    return { active: () => selecting, canPick, enter, header, rows, sync, paint, moreHTML, moreHandlers, groupMore, handlers };
+    return { active: () => selecting, canPick, canShare, enter, header, rows, sync, paint, moreHTML, moreHandlers, groupMore, handlers };
 }

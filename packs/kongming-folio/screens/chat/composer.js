@@ -30,7 +30,7 @@ function noteHTML({ locked, batching }, v) {
 
 export function composeHTML(page, v0, body0) {
     const { ctx, id } = page;
-    return `<div data-region="body" style="display:contents">${body0}</div><div class="lv-composewrap" data-region="compose"><div data-bond-bar></div><div data-region="note">${noteHTML(page, v0)}</div><div data-region="quote"></div><div data-region="feed-post"></div><div data-region="select"></div><div class="lv-plus-panel" hidden>${panel}</div><form class="lv-compose" data-form="message"><button type="button" class="lv-btn lv-plus" data-act="plus" aria-expanded="false" aria-label="更多消息" ${v0.canSend ? '' : 'disabled'}>${icon('add', 23)}</button><input name="text" aria-label="消息内容" placeholder="写消息…" maxlength="1000" autocomplete="off" ${v0.canSend ? '' : 'disabled'}><button type="button" class="lv-send" data-act="commit" aria-label="发送消息" ${v0.canCommit ? '' : 'disabled'}>${icon('send', 21)}<i class="lv-sendbadge" data-send-badge ${v0.draftCount ? '' : 'hidden'}>${v0.draftCount || ''}</i></button></form><div data-region="wall">${id === 'brain' ? wallBar(ctx, body0.includes('lv-brain-welcome')) : ''}</div></div>`;
+    return `<div data-region="body" style="display:contents">${body0}</div><div class="lv-composewrap" data-region="compose"><div data-bond-bar></div><div data-region="note">${noteHTML(page, v0)}</div><div data-region="quote"></div><div data-region="feed-post"></div><div data-region="select"></div><div class="lv-plus-panel" hidden>${panel}</div><form class="lv-compose" data-form="message"><button type="button" class="lv-btn lv-plus" data-act="plus" aria-expanded="false" aria-label="更多消息" ${v0.canSend ? '' : 'disabled'}>${icon('add', 20)}</button><button type="button" class="lv-btn lv-stickerkey" data-act="stickers" aria-label="表情" ${v0.canSend ? '' : 'disabled'}>${icon('smile', 20)}</button><input name="text" aria-label="消息内容" placeholder="写消息…" maxlength="1000" autocomplete="off" ${v0.canSend ? '' : 'disabled'}><button type="button" class="lv-send" data-act="commit" aria-label="发送消息" ${v0.canCommit ? '' : 'disabled'}>${icon('send', 20)}<i class="lv-sendbadge" data-send-badge ${v0.draftCount ? '' : 'hidden'}>${v0.draftCount || ''}</i></button></form><div data-region="wall">${id === 'brain' ? wallBar(ctx, body0.includes('lv-brain-welcome')) : ''}</div></div>`;
 }
 
 export function mountComposer(page, v0, attachment) {
@@ -73,11 +73,13 @@ export function mountComposer(page, v0, attachment) {
     };
     el.addEventListener?.('click', dismiss, true);
     ui.onLeave(() => el.removeEventListener?.('click', dismiss, true));
+    const stickerKey = el.querySelector('.lv-stickerkey');
     const sendBtn = el.querySelector('.lv-send');
     const sendBadge = el.querySelector('[data-send-badge]');
     const syncSendBtn = v => {
         const disabled = !v.canSend || locked();
         plus.disabled = input.disabled = disabled;
+        if (stickerKey) stickerKey.disabled = disabled;
         if (disabled) toggle(false);
         sendBtn.disabled = disabled || (v.draftCount === 0 && !input.value.trim());
         if (sendBadge) {

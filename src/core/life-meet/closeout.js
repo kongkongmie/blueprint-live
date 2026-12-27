@@ -1,19 +1,22 @@
 import { meetAvatar, meetLife } from '../../storage/life-chats.js';
 import { putNote } from '../../memory/notebook.js';
-import { VIEW, lifeMeetError, sameChat, clone, clean } from './meet-shared.js';
+import { VIEW, lifeMeetError, sameChat, chatExists, forgetMissingChat, clone, clean } from './meet-shared.js';
 
 const DIGEST_WAIT = 90_000; // 散场时等总结最多这么久
 
 export function createMeetCloseout({ st, kernel, store, bus, clock, state }, controls, { collect }, { syncSavedRows, rollback }) {
-    const { rows, check, clear, bound, persist, restore, finish, requireHost, lock, read, pause, emit, current } = controls;
+    const { rows, checkSession, checkReadySession, clear, bound, persist, restore, finish, requireHost, lock, read, pause, emit, current, verifyOwner } = controls;
 
     async function leave({ sessionId }) {
         await controls.verifyOwner();
-        check(sessionId);
+        checkSession(sessionId);
         state.opening = true;
         try {
             await controls.verifyOwner(true);
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
+            if (state.session.chatKey && !await chatExists(st, state.session.chatKey)) return await finishReturn(true);
+            await verifyOwner(true);
+            checkReadySession();
             clear();
             const segments = await collect(true);
             const visible = segments.filter(segment => !rows()[segment.floor]?.is_system);
@@ -74,6 +77,20 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
         });
     }
 
+    async function finishReturn(missing) {
+        const { lifeId, contactId, chatKey, pending, restoredText } = state.session;
+        await restore();
+        if (missing) {
+            // 文件已不在，内存楼层也不能用来覆盖已保存的场次。
+            await verifyOwner(true);
+            await store.mutateSettings(settings => forgetMissingChat(meetLife(settings, lifeId), lifeId, contactId, chatKey));
+        }
+        await resumePhone();
+        await verifyOwner(true);
+        finish();
+        return { restored: true, text: pending?.text ?? restoredText };
+    }
+
     async function recover({ action = 'rollback' } = {}) {
         kernel.guard();
         requireHost();
@@ -93,15 +110,11 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
             }
             await controls.verifyOwner(true);
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
-            if (action === 'return' || state.session.leaving) {
-                const text = state.session.pending?.text ?? state.session.restoredText;
-                await restore();
-                await resumePhone();
-                await controls.verifyOwner(true);
-                finish();
-                return { restored: true, text };
-            }
-            if (action !== 'rollback') throw lifeMeetError('INVALID_ACTION', '未知恢复操作');
+            const returning = action === 'return' || state.session.leaving;
+            if (!returning && action !== 'rollback') throw lifeMeetError('INVALID_ACTION', '未知恢复操作');
+            const missing = state.session.chatKey && !await chatExists(st, state.session.chatKey);
+            if (returning || missing) return await finishReturn(missing);
+            await verifyOwner(true);
             if (state.retryCommit && state.session.pending) {
                 try { await state.retryCommit(); }
                 catch (error) {
@@ -133,8 +146,7 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
             if (!sameChat(binding, state.session.chatKey) || meetAvatar(life, state.session.contactId) !== state.session.chatKey.avatar) {
                 throw lifeMeetError('CHAT_CHANGED', '专属聊天绑定已变化，请回到原聊天');
             }
-            await st.verify(state.session.chatKey);
-            await st.open(state.session.chatKey);
+            await st.open(state.session.chatKey, () => verifyOwner(true));
             bound();
             let text = state.session.restoredText;
             if (state.session.pending) {

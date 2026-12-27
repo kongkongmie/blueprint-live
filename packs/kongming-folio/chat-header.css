@@ -2,13 +2,10 @@
 #bp-live-root .lv-page[data-page=chat] .lv-top {gap:4px;padding-inline:6px;container-type:inline-size;font-size:calc(14px*var(--lv-fs));}
 @container (width < 21em) {
   #bp-live-root .lv-page[data-page=chat] .lv-top > div b {font-size:calc(15px*var(--lv-fs));}
-  #bp-live-root .lv-top .lv-topbuttons .lv-topact:not(.lv-topact-muted) {padding-inline:7px;}
 }
 @container (width < 31em) {
   #bp-live-root .lv-top .lv-topbuttons .lv-fold {display:none;}
   #bp-live-root .lv-page[data-page=chat] .lv-topbuttons {gap:0;}
-  #bp-live-root .lv-top .lv-topbuttons .lv-topact:has(.lv-meetword) {padding:3px 9px;}
-  #bp-live-root .lv-top .lv-meetword {display:flex;flex-direction:column;font-size:calc(11px*var(--lv-fs));line-height:1.25;}
 }
 #bp-live-root .lv-page[data-page=chat] .lv-top small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 #bp-live-root .lv-page[data-page=chat] .lv-top small .lv-dot {margin-right:5px;vertical-align:middle;}
@@ -21,7 +18,6 @@
 #bp-live-root .lv-top:has(.lv-nickinput) :is(.lv-byline-avatar,.lv-topbuttons) {display:none;}
 #bp-live-root .lv-top .lv-nickinput {min-height:40px;}
 #bp-live-root .lv-top .lv-byline-avatar {align-self:center;}
-#bp-live-root .lv-page[data-page=chat] .lv-top .lv-topact {min-height:40px;min-width:40px;}
 #bp-live-root .lv-entry .lv-rowtext b {font:400 calc(17px*var(--lv-fs))/1.4 var(--lv-font-title);}
 #bp-live-root .lv-entry .lv-rowtext small.lv-realname {color:var(--lv-accent-ink);font:400 calc(12px*var(--lv-fs))/1.4 var(--lv-font-serif);}
 #bp-live-root .lv-sheet [data-nick] {min-width:0;overflow-wrap:anywhere;}
@@ -32,3 +28,7 @@
 #bp-live-root .lv-page:is([data-page=list],[data-page=contacts]) .lv-search {padding-block:2px;}
 #bp-live-root .lv-top .lv-nickinput + small {margin-top:5px;font-size:calc(12px*var(--lv-fs));}
 #bp-live-root .lv-top:has(.lv-nickinput) {align-items:start;}
+/* 「线下」和旁边的图标键同色同高，没有底和框 */
+#bp-live-root .lv-page[data-page=chat] .lv-top .lv-meetkey {min-width:40px;min-height:40px;padding:0 4px;border:0;background:var(--lv-clear);color:var(--lv-accent);font:500 calc(14px*var(--lv-fs))/1 var(--lv-font-sans);white-space:nowrap;}
+#bp-live-root .lv-page[data-page=chat] .lv-top .lv-meetkey-on {color:var(--lv-gold-ink);}
+#bp-live-root .lv-page[data-page=chat] .lv-top .lv-meetkey.lv-topact-muted {color:var(--lv-ink-muted);}
