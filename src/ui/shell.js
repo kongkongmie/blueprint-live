@@ -21,7 +21,7 @@ const SAVE_NOTES = {
     frozen: '账号或存档换过了，这一页不再保存，请刷新。',
     clash: '别的设备刚改过存档，已合在一起。这边原来的那份在「存档与备份」里',
 };
-const REFRESH_EVENTS = ['brain:changed', 'brain:knowledge', 'profile-deck:changed', 'message:added', 'message:updated', 'message:typing', 'turn:debouncing', 'turn:status', 'agreement:changed', 'chronicle:changed',
+const REFRESH_EVENTS = ['lifeMeet:entered', 'lifeMeet:left', 'brain:changed', 'brain:knowledge', 'profile-deck:changed', 'message:added', 'message:updated', 'message:typing', 'turn:debouncing', 'turn:status', 'agreement:changed', 'chronicle:changed',
     'contact:changed', 'meet:requesting', 'meet:started', 'meet:ended', 'meet:failed', 'enabled:changed', 'chat:switched', 'transport:progress', 'storage:error', 'storage:saved',
     'realtime:tick', 'world:changed', 'weather:changed', 'prompt:changed', 'summary:created', 'story-import:changed', 'floor:changed', 'lives:changed'];
 
@@ -200,6 +200,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
     }
     function unmount() {
         if (!state.root) return;
+        closeSheet(false);
         chime.stop();
         pip.close();
         cancelHold();

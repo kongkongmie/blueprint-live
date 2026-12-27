@@ -1,3 +1,4 @@
+import { activeMeetRow, resumeActiveMeet } from './active-meet.js';
 // 空明手札 · 主屏：底下是星环或壁纸，上面是能左右翻的几页，每行四格；每页放什么由用户自己摆（home-edit.js）。
 import { homeBackdrop, mountHome, openGallery } from './backgrounds.js';
 import { storyPending } from '../../../src/apps/life-view.js';
@@ -90,7 +91,7 @@ export function home(el, ctx) {
         return drawn ? `<div class="lv-cell" data-kind="${item.kind}" data-item="${item.id}" ${drawn.bare ? 'data-bare' : ''} style="--w:${drawn.w};--h:${drawn.h}">${drawn.html}</div>` : '';
     };
     const dateLine = [t.date !== t.clock && t.date, t.weekday].filter(Boolean).join(' ');
-    const header = `<header class="lv-home-date"><h1>${t.clock ? `<b class="lv-homeclock">${esc(t.clock)}</b>` : ''}<time>${esc(dateLine || '手札')}${t.festival ? ` · ${esc(t.festival)}` : ''}</time></h1>${ctx.isEnabled() ? btn('edit-home', icon('apps'), 'lv-iconbtn', '整理主屏') : ''}${modeButton(ctx.theme.mode)}</header><div class="lv-homeline">${statusBar}${other}</div>${morningRow(ctx)}${notes}`;
+    const header = `<header class="lv-home-date"><h1>${t.clock ? `<b class="lv-homeclock">${esc(t.clock)}</b>` : ''}<time>${esc(dateLine || '手札')}${t.festival ? ` · ${esc(t.festival)}` : ''}</time></h1>${ctx.isEnabled() ? btn('edit-home', icon('apps'), 'lv-iconbtn', '整理主屏') : ''}${modeButton(ctx.theme.mode)}</header><div class="lv-homeline">${statusBar}${other}</div>${activeMeetRow(ctx)}${morningRow(ctx)}${notes}`;
 
     if (edit) editHome(el, ctx, { env, memory, backdrop: homeBackdrop(ctx) });
     else {
@@ -143,6 +144,7 @@ export function home(el, ctx) {
 
     const crossOver = () => (inLife ? ui.life.goStory() : ui.life.goLife());
     wire(el, {
+        'resume-meet': () => resumeActiveMeet(ctx),
         storyimport: () => openStoryImportSheet(ctx, { onChanged: () => ui.refresh() }),
         page: i => flip(Number(i)),
         'edit-home': () => { startEdit(ctx); ui.refresh(); },

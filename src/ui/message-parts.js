@@ -66,7 +66,7 @@ export function defaultSticker(ref) {
     return `<span class="lv-stickerfallback">[${esc(name || '表情')}]</span>`;
 }
 
-/** 自然手机感分享气泡（纯 --lv-*）：按 app 呈现不同形态，web 跳转外链、fiction 点开内部仿真页。 */
+/** 自然手机感分享气泡（纯 --lv-*）：按 app 呈现不同形态，web 点开阅读页（没接 visit 的版式包退回外链）、fiction 点开内部仿真页。 */
 export function defaultShare(rawShare, ctx = {}) {
     const sh = normalizeSharePayload(rawShare);
     const safeApp = /^[a-z0-9_-]+$/i.test(sh.app) ? sh.app.toLowerCase() : 'custom';
@@ -78,7 +78,7 @@ export function defaultShare(rawShare, ctx = {}) {
         }
         if (sh.url) {
             const thumb = sh.preview.thumb ? `<img class="lv-sharethumb" src="${esc(sh.preview.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
-            return `<a class="lv-share lv-share-web lv-share-app-${safeApp}" href="${esc(sh.url)}" target="_blank" rel="noopener noreferrer">${thumb}<div class="lv-sh-body"><small class="lv-sh-badge">${tag}</small><b class="lv-sh-title">${esc(sh.preview.title || sh.url)}</b>${sh.preview.summary ? `<p class="lv-sh-sum">${esc(sh.preview.summary)}</p>` : ''}<span class="lv-sh-foot"><em>${esc(sh.appLabel)}</em><i>查看原文 ↗</i></span></div></a>`;
+            return `<a class="lv-share lv-share-web lv-share-app-${safeApp}" href="${esc(sh.url)}" target="_blank" rel="noopener noreferrer"${ctx.msgId ? ` data-act="visit:${esc(ctx.msgId)}"` : ''}>${thumb}<div class="lv-sh-body"><small class="lv-sh-badge">${tag}</small><b class="lv-sh-title">${esc(sh.preview.title || sh.url)}</b>${sh.preview.summary ? `<p class="lv-sh-sum">${esc(sh.preview.summary)}</p>` : ''}<span class="lv-sh-foot"><em>${esc(sh.appLabel)}</em><i>点开读 ›</i></span></div></a>`;
         }
         return `<div class="lv-share lv-share-web lv-share-app-${safeApp}"><div class="lv-sh-body"><small class="lv-sh-badge">${tag}</small><b class="lv-sh-title">${esc(sh.preview.title || '网页分享')}</b>${sh.preview.summary ? `<p class="lv-sh-sum">${esc(sh.preview.summary)}</p>` : ''}</div></div>`;
     }

@@ -5,10 +5,12 @@ import { createLive } from './src/core/live.js';
 import { createUpdater } from './src/core/update-st.js';
 import { buildLiveRecent } from './src/bridge/live-recent.js';
 import { registerBuiltinApps } from './src/apps/builtin.js';
+import { sameStoryChat } from './src/core/story-chat-key.js';
+import { openMeetContact, sameMeetContact } from './src/ui/meet-navigation.js';
 import { createShell } from './src/ui/shell.js';
 import { mountInline, registerPacks } from './packs/index.js';
 
-const VERSION = '0.3.50';
+const VERSION = '0.3.51';
 const MIN_TAVERN = '1.15.0'; // 1.13.5 真跑过：楼层里发出去收不到回信
 
 // 楼层入口独立建档，不依赖主屏的清洗引导。锁屏时由 shell.navigate 保存解锁后的目标。
@@ -19,7 +21,7 @@ export function createFloorOpener({ api, host, shell }) {
         const ticket = ++serial;
         const chatId = host.getChatId();
         const row = host.getChat()?.[index];
-        if (!api.isEnabled() || !row) return;
+        if (!api.isEnabled() || !row || api.lifeMeet?.isDedicatedChat()) return;
         shell.enterStory?.();
         const swipe = row.swipe_id;
         const current = () => ticket === serial && api.isEnabled() && chatId === host.getChatId()
@@ -56,6 +58,21 @@ export function createFloorOpener({ api, host, shell }) {
     };
 }
 
+export function createMeetOpener({ api, host, shell }) {
+    let serial = 0;
+    return async () => {
+        const ticket = ++serial;
+        const home = host.getHomeChatRef?.();
+        const target = api.lifeMeet.dedicatedChat();
+        const off = api.on('chat:switched', () => { serial++; });
+        const current = () => ticket === serial && sameStoryChat(home, host.getHomeChatRef?.())
+            && sameMeetContact(target, api.lifeMeet.dedicatedChat());
+        try {
+            await openMeetContact(api, shell, target, { current, beforeNavigate: () => { shell.enterStory(); shell.open({ expanded: true }); } });
+        } finally { off(); }
+    };
+}
+
 const isStoryRow = row => row && !row.is_user && !row.is_system && row.extra?.type !== 'narrator' && !row.is_hidden && !row.extra?.isHidden;
 
 /** 桌面手机里「去剧情里的手机」要用：当前聊天有没有可用的同层楼。线下模式用的专属聊天不算。 */
@@ -66,7 +83,7 @@ export function createStoryDoor({ api, host, open }) {
             if (!api.isEnabled()) return false;
             const home = host.getHomeChatRef?.();
             if (!home || home.isGroup || !(home.avatar || home.charName)) return false;
-            if (api.lives.list().some(life => Object.values(life.dedicatedChats).some(ref => ref.chatId === home.chatId && ref.avatar === home.avatar))) return false;
+            if (api.lifeMeet?.isDedicatedChat()) return false;
             return latest() >= 0;
         },
         open: () => open(latest()),
@@ -141,7 +158,7 @@ export async function bootstrap(root = globalThis) {
         }
         mountPanel(root, doc, live, shell);
         openFloor = createFloorOpener({ api: live.api, host, shell });
-        disposeFloor = mountInline({ doc, api: live.api, theme: () => shell.root, openPhone: openFloor });
+        disposeFloor = mountInline({ doc, api: live.api, theme: () => shell.root, openPhone: openFloor, openMeet: createMeetOpener({ api: live.api, host, shell }) });
         announce('ready');
     }
     return root.BlueprintLive;

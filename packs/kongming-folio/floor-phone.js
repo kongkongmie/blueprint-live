@@ -16,7 +16,7 @@ export function lastStoryBlock(text) {
     return [...text.children].reverse().find(el => (/^(P|BLOCKQUOTE)$/.test(el.tagName) && el.textContent.trim() && !el.querySelector('iframe,details,[class*="bp-"],[class*="meow-"]')) || isPhoneFrame(el)) ?? null;
 }
 
-export function mountFloorPhone({ doc, api, theme, openPhone }) {
+export function mountFloorPhone({ doc, api, theme, openPhone, openMeet }) {
     if (!api.floor || !doc.defaultView?.MutationObserver) return;
     const { MutationObserver } = doc.defaultView;
     const entries = new Map();
@@ -60,8 +60,15 @@ export function mountFloorPhone({ doc, api, theme, openPhone }) {
             if (!text) continue;
             wanted.set(text, index);
         }
+        const target = api.lifeMeet?.dedicatedChat();
+        const name = target && api.lifeMeet.contactName(target);
+        if (target || api.lifeMeet?.isDedicatedChat()) {
+            const last = [...wanted].at(-1);
+            wanted.clear();
+            if (last && name) wanted.set(...last);
+        }
         for (const [anchor, e] of entries) {
-            if (wanted.get(anchor) === e.index) continue;
+            if (wanted.get(anchor) === e.index && e.name === name) continue;
             e.host.remove();
             entries.delete(anchor);
         }
@@ -69,14 +76,14 @@ export function mountFloorPhone({ doc, api, theme, openPhone }) {
             let e = entries.get(anchor);
             if (e?.host.isConnected && changed && !changed.has(anchor)) continue;
             if (!e) {
-                e = { index, ...island() };
+                e = { index, name, ...island() };
                 const button = node('button', 'entry');
                 button.type = 'button';
-                button.append(node('span', 'device'), node('span', 'open', '打开手机'),
-                    node('span', 'number', '同层 · ' + index + ' 楼'));
+                button.append(node('span', 'device'), node('span', 'open', name ? '回到线下模式' : '打开手机'),
+                    node('span', 'number', name || '同层 · ' + index + ' 楼'));
                 button.onclick = event => {
                     event.stopPropagation();
-                    if (enabled()) openPhone(index);
+                    if (enabled()) (name ? openMeet() : openPhone(index));
                 };
                 e.root.append(button);
                 entries.set(anchor, e);
@@ -84,9 +91,9 @@ export function mountFloorPhone({ doc, api, theme, openPhone }) {
             }
             const last = lastStoryBlock(anchor);
             if (last ? last.nextElementSibling !== e.host : anchor.nextElementSibling !== e.host) (last ?? anchor).after(e.host);
-            const marked = hasPhone(anchor);
+            const marked = !name && hasPhone(anchor);
             e.trigger.classList.toggle('lv-has-phone', marked);
-            e.trigger.title = marked ? '本楼正文含手机消息，打开手机查看' : '打开小手机，定位到第 ' + index + ' 楼';
+            e.trigger.title = name ? '回到线下模式 · ' + name : marked ? '本楼正文含手机消息，打开手机查看' : '打开小手机，定位到第 ' + index + ' 楼';
         }
     }
     const observer = new MutationObserver(sync);
@@ -107,7 +114,7 @@ export function mountFloorPhone({ doc, api, theme, openPhone }) {
         observer.observe(chat, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['mesid', 'is_user', 'is_system', 'srcdoc'] });
         chat.addEventListener('load', sync, true);
     }
-    const off = [api.on('enabled:changed', start), api.on('chat:switched', start)];
+    const off = [api.on('enabled:changed', start), api.on('chat:switched', start), ...['lifeMeet:entered', 'lifeMeet:left', 'contact:changed', 'lives:changed'].map(event => api.on(event, () => { if (chat) sync(); }))];
     start();
     return () => { disposed = true; stop(); off.forEach(fn => fn()); };
 }

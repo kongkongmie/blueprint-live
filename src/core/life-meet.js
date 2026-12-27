@@ -1,3 +1,5 @@
+import { findMeetChat, meetLife } from '../storage/life-chats.js';
+import { shownName } from './names.js';
 import { newId } from './uuid.js';
 import { JOURNAL, MARK, VIEW, sameChat } from './life-meet/meet-shared.js';
 import { createMeetSession } from './life-meet/session.js';
@@ -25,11 +27,22 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
     const { leave, recover, status } = createMeetCloseout(ctx, controls, view, journal);
     const { capsuleOf } = view;
     let off = [], retry = null;
+    const active = () => {
+        const s = controls.observed();
+        return s && { lifeId: s.lifeId, contactId: s.contactId, sessionId: s.sessionId };
+    };
+    const dedicatedChat = () => findMeetChat(store.getSettings(), current());
+    // 人生删除后绑定会消失，酒馆里的旧文件仍保留预留命名。
+    const isDedicatedChat = () => {
+        const home = current();
+        return !!dedicatedChat() || (!home?.isGroup && /^Live-(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|.+-线下模式-[a-f0-9]{16})$/i.test(home?.chatId ?? ''));
+    };
+    const contactName = ({ lifeId, contactId }) => shownName(meetLife(store.getSettings(), lifeId)?.phone?.contacts?.[contactId]);
 
     return {
         /** localNovel：独立版自己写长文；digest：把这次见面压成总结；ensureCard：没有角色卡就建一张。 */
         setHelpers(helpers) { Object.assign(state, helpers); },
-        api: { route, enter, send, change, stop, leave, recover, status, readMeet, updateMeet },
+        api: { active, dedicatedChat, isDedicatedChat, contactName, route, enter, send, change, stop, leave, recover, status, readMeet, updateMeet },
         appendPair, openVisit, idle: () => st?.idle(), capsuleOf, openingContext, rows, current: () => state.session,
         replyFloors: () => rows().flatMap((row, index) => row.extra?.[MARK]?.role === 'reply' ? [index] : []),
         paused, frozen, hasSession: () => state.ownerPending || !!controls.observed(), ownsChat: () => sameChat(current(), controls.observed()?.chatKey),

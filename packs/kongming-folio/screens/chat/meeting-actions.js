@@ -1,3 +1,4 @@
+import { resumeActiveMeet } from '../active-meet.js';
 import { btn, esc } from '../../parts.js';
 import { openOfflineMeetSheet } from '../contact-profile.js';
 import { run } from '../shared.js';
@@ -6,7 +7,7 @@ export function meetingHandlers(page, meetSheet) {
     const { ctx, ui, data, id, ctl, life, lastRead, cards } = page;
     return {
         offlinemeet: () => openOfflineMeetSheet(ctx, ctl.view().contact),
-        'resume-meet': () => page.meeting.lifeId === data.context.get().lifeId ? ui.navigate('chat/' + page.meeting.contactId + '/pages') : ui.toast('请回到上次使用线下模式的人生'),
+        'resume-meet': () => resumeActiveMeet(ctx),
         reread: ref => {
             lastRead.set(data, { lifeId: data.context.get().lifeId, contact: id, card: cards.get(ref) });
             ui.navigate('chat/' + id + '/pages/' + ref);

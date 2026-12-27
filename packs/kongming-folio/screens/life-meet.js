@@ -20,7 +20,7 @@ function createLifePage(weather) {
         const month = Number(now.dateStr.split('-')[1]);
         const options = { weather: wx?.current?.text, hour: Number(now.clock.split(':')[0]), city: wx?.city, forest: /森(林)?|林区|山林/.test(wx?.city || who.city || ''),
             season: '冬春夏秋'[Math.floor(month % 12 / 3)], date: now.dateStr };
-        const initial = { sky: chooseSky(options), way: 'novel', length: 800, kind: 'say', beats: [], novel: '', stage: '',
+        const initial = { sky: chooseSky(options), way: 'novel', length: 800, novel: '', stage: '',
             date: now.displayDate, time: now.clock, place: '', intent: '', think: true, segments: [] };
         if (!sessions.has(data)) sessions.set(data, new Map());
         const drafts = sessions.get(data);
@@ -93,27 +93,16 @@ function createLifePage(weather) {
             else if (a === 'card-choice') s.cardChoice = v;
             else if (a === 'sky') s.sky = chooseSky({ manual: v });
             else if (a === 'place') { s.place = s.place === context.places[v] ? '' : context.places[v]; }
-            else if (a === 'kind') s.kind = v;
-            else if (a === 'plus') {
-                if (!s.stage.trim()) return find('textarea').focus();
-                s.beats.push({ kind: s.kind, text: s.stage.trim() });
-                s.stage = '';
-            } else if (a === 'edit') {
-                if (s.stage.trim()) return ui.toast('请先添上手里的这一段');
-                const b = s.beats.splice(Number(v), 1)[0];
-                s.kind = b.kind;
-                s.stage = b.text;
-            } else {
+            else {
                 if (a === 'length') { s.length = Number(v); return paint(); }
                 if (a === 'start') {
-                    if (!s.segments.length && !s[s.way].trim() && !(stage() && s.beats.length)) return run('send');
+                    if (!s.segments.length && !s[s.way].trim()) return run('send');
                     return;
                 }
-                if (a === 'send' && !s[s.way].trim() && !(stage() && s.beats.length)) return find('textarea').focus();
+                if (a === 'send' && !s[s.way].trim()) return find('textarea').focus();
                 return run(a);
             }
             paint();
-            if (['plus', 'edit', 'kind'].includes(a)) find('textarea').focus();
         };
     };
 }

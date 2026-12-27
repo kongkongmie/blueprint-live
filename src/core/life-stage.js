@@ -8,7 +8,7 @@ import { visibleBondStream } from '../memory/bond-context.js';
 import { splitNovel } from '../memory/novel-format.js';
 import { buildTask, estimateTokens } from '../memory/request.js';
 import { parseSoftSummaryReply } from '../memory/soft-summary.js';
-import { STAGE_KEY, readStage, scrubStage, serializeBeats, splitStageReply, stageText } from '../memory/stage-format.js';
+import { STAGE_KEY, readStage, scrubStage, splitStageReply } from '../memory/stage-format.js';
 import { renderTemplate, resolvePrompt } from '../memory/prompts.js';
 import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
 import { resolvePhoneClock } from '../realtime/clocks.js';
@@ -121,18 +121,16 @@ export function createLifeStage(ctx, lifeMeet) {
         return { mes: reply.mes, extra: { blueprintLiveBondRestore: relation.act?.kind === 'restore', [STAGE_KEY]: { v: 1, raw: reply.raw, mes: reply.mes } } };
     }
 
-    async function sendStage({ sessionId, beats, text }) {
+    async function sendStage({ sessionId, text }) {
         requireSubApi();
         if (lifeMeet.current()?.visit && rows().length === lifeMeet.current().start) return openStageVisit({ sessionId });
-        const original = beats ? serializeBeats(beats) : String(text ?? '');
+        const original = String(text ?? '');
         const name = me(lifeMeet.current()?.lifeId).name || '你';
-        const input = stageText(original, { self: true, names: [name] });
-        if (original.trim() && !input.mes) throw lifeMeetError('EMPTY_TEXT', '心声 TA 听不见，再写一句台词或动作');
         return lifeMeet.appendPair({
             sessionId, text: original,
             user: opening => {
-                const content = original.trim() ? input : { raw: opening, mes: opening };
-                return { name, mes: content.mes, extra: { [STAGE_KEY]: { v: 1, ...content } } };
+                const mes = original.trim() ? original : opening;
+                return { name, mes, extra: { [STAGE_KEY]: { v: 1, raw: mes, mes } } };
             },
             produce: (signal, index, onText, input) => produce({ input, index, signal }),
         });

@@ -9,7 +9,9 @@ import { openExperience } from '../experiences.js';
 import { openStayForm, openStayRecord } from '../stay.js';
 import { openCallRecord } from '../call.js';
 import { openShareReaderSheet } from '../share-reader.js';
-import { confirmVisit, run, showError, wire } from '../shared.js';
+import { normalizeSharePayload } from '../../../../src/ui/message-parts.js';
+import { openArticle } from '../link-reader/index.js';
+import { run, showError, wire } from '../shared.js';
 import { openStoryRecord } from './story-record.js';
 
 export function createRetractionObserver({ el, ui, ctl }) {
@@ -123,7 +125,8 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
         },
         visit: msgId => {
             const target = ctl.view().items.find(it => it.msg?.id === msgId)?.msg;
-            confirmVisit(ui, target?.linkCard?.url ?? target?.url);
+            const shared = target?.share && normalizeSharePayload(target);
+            openArticle(ctx, shared ? { ...shared.preview, url: shared.url, cover: shared.preview.thumb } : target?.linkCard ? { ...target, ...target.linkCard } : target);
         },
         retry: msgId => run(ctx, ctl.act('retry', msgId)),
         'retry-vision': async (msgId, button) => {

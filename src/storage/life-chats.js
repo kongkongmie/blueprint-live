@@ -29,3 +29,18 @@ export function detachLifeChats(life) {
     delete life.dedicatedChatRowsByContact;
     return life;
 }
+
+export function findMeetChat(settings, home) {
+    if (!home?.avatar || !home.chatId || home.isGroup) return null;
+    const matches = ref => ref?.avatar === home.avatar && ref.chatId === home.chatId;
+    for (const lifeId of [...Object.keys(settings.lives ?? {}), 'brain']) {
+        const life = meetLife(settings, lifeId);
+        for (const [contactId, ref] of Object.entries(life?.dedicatedChats ?? {})) {
+            if (matches(ref)) return { lifeId, contactId };
+        }
+        for (const [contactId, cards] of Object.entries(life?.alternateMeetChats ?? {})) {
+            if (Object.values(cards).some(entry => entry?.lifeId === lifeId && matches(entry.ref))) return { lifeId, contactId };
+        }
+    }
+    return null;
+}

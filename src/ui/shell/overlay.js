@@ -2,9 +2,12 @@ export const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': 
 
 export function createOverlay({ privacy, state }) {
     let sheetTrigger = null;
+    let onClose;
     let serial = 0; // 现在挂着的是第几张弹层
     function sheet(html, opts = {}) {
         if (!state.slots || privacy.isLocked()) return null;
+        onClose?.();
+        onClose = opts.onClose;
         // 操作面板会占用底部，清掉上一操作留下的短提示，避免覆盖正文。
         state.slots.toastEl?.classList.remove('lv-show');
         if (!state.slots.overlayEl.childElementCount) sheetTrigger = state.doc.activeElement;
@@ -22,6 +25,8 @@ export function createOverlay({ privacy, state }) {
     function closeSheet(restore = true) {
         if (!state.slots) return;
         serial++;
+        onClose?.();
+        onClose = null;
         state.slots.overlayEl.replaceChildren();
         state.slots.pageEl.inert = false;
         if (restore) sheetTrigger?.focus?.({ preventScroll: true });

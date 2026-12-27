@@ -91,7 +91,7 @@ function articleText(html) {
 }
 
 /** 网页源码 → { title, desc, cover, text }；登录页、验证页、空壳返回 null。 */
-export function parsePage(html, url) {
+export function parsePage(html, url, reader = false) {
     const source = String(html ?? '');
     if ((source.slice(0, 20_000).match(/\uFFFD/g) ?? []).length > 20) return null; // 不是 UTF-8 的老网页
     const meta = metas(source.slice(0, 2_000_000));
@@ -103,7 +103,7 @@ export function parsePage(html, url) {
     const image = decode(meta['og:image'] || meta['twitter:image'] || meta['og:image:url'] || meta.image).trim();
     let cover = '';
     try { cover = image && safeImageSrc(new URL(image, url).href.replace(/^http:/, 'https:')); } catch { /* 没有封面 */ }
-    const text = app === 'video' || /音乐$/.test(label) ? '' : articleText(source);
+    const text = reader ? readerText(source) : app === 'video' || /音乐$/.test(label) ? '' : articleText(source);
     return { title, ...(desc && desc !== title && { desc }), ...(cover && { cover }), ...(text && { text }) };
 }
 
@@ -126,4 +126,36 @@ export async function readPage(url, visit, signal) {
         return text || author ? { title: author ? `${author}的推文` : '推文', ...(text && { desc: line(text, DESC_MAX), text }) } : null;
     }
     return parsePage(await visit(url, { signal, html: true }), url);
+}
+
+/** 仅供点开阅读，不把长正文放进消息卡。 */
+export function parseArticle(html, url) {
+    if (!safeHttpUrl(url) || siteInfo(url).app === 'video') return null;
+    const clean = String(html ?? '').slice(0, 2_000_000).replace(DROP, ' ')
+        .replace(/<(?:script|style|template)\b[\s\S]*$/i, '');
+    const page = parsePage(clean.replace(/&(?:emsp|ensp);/gi, ' '), url, true);
+    if (!page?.text || /环境异常|验证中心|安全检查|访问被拒绝|异常请求|登录注册|请完成验证/.test(page.title)) return null;
+    return page;
+}
+
+function readerText(html) {
+    const start = /<(div|section|span)\b[^>]*\b(?:id|class)=["'][^"']*\b(?:topic-richtext|topic-content|js_content|RichText|RichContent-inner|article-content|articleContent|post_content)\b[^"']*["'][^>]*>/i.exec(html)
+        ?? /<(article)\b[^>]*>/i.exec(html);
+    let rows;
+    if (start) {
+        const tail = html.slice(start.index + start[0].length);
+        const tags = new RegExp('</?' + start[1] + '\\b[^>]*>', 'gi');
+        let depth = 1, end = tail.length;
+        for (const match of tail.matchAll(tags)) {
+            depth += match[0][1] === '/' ? -1 : 1;
+            if (!depth) { end = match.index; break; }
+        }
+        rows = paragraphs(tail.slice(0, end));
+    } else {
+        rows = paragraphs([...html.matchAll(/<p\b[^>]*>[\s\S]*?<\/p>/gi)].map(m => m[0]).join(''));
+        if (rows.join('').length < 80) return '';
+    }
+    const text = rows.join('\n');
+    if (/^(请先登录|登录后|请完成验证|请开启JavaScript|访问异常)/i.test(text)) return '';
+    return text.length > 20000 ? text.slice(0, 19999) + '…' : text;
 }

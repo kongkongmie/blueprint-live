@@ -64,7 +64,7 @@ import { createLinkCards } from './link-cards.js';
 import { createFloorApi } from './api-floor.js';
 import { createExperiencesApi } from './api-experiences.js';
 import { createLifeVisits } from './bond/life-visits.js';
-import { createLifeMeet, sameChat } from './life-meet.js';
+import { createLifeMeet } from './life-meet.js';
 import { createCall } from './call.js';
 import { createMail } from './mail.js';
 import { createStay } from './stay.js';
@@ -89,7 +89,7 @@ import { LINE_TEST_LIMIT } from '../transport/reply-limits.js';
 
 export const EVENTS = ['bond:changed', 'bond:request', 'bond:visit', 'ready', 'feats:did', 'feats:changed', 'feats:news', 'brain:changed', 'brain:knowledge', 'enabled:changed', 'chat:switched', 'message:queued', 'message:added', 'message:updated', 'message:typing', 'call:changed', 'call:incoming', 'draw:changed', 'arrival:landed', 'mail:changed', 'stay:changed', 'diary:changed', 'morning:changed', 'daily:changed',
     'turn:debouncing', 'turn:status', 'agreement:changed', 'chronicle:changed', 'contact:changed', 'meet:requesting', 'meet:started', 'meet:ended', 'meet:failed', 'transport:progress', 'storage:error', 'storage:saved', 'image:missed', 'theme:changed', 'pack:changed', 'story:guard',
-    'realtime:tick', 'world:changed', 'weather:changed', 'prompt:changed', 'summary:created', 'draft:changed', 'stickers:changed', 'story-import:changed', 'archive:created', 'profile-deck:changed', 'peek:changed', 'privacy-lock:changed', 'floor:changed', 'context:changed', 'lives:changed', 'save:notice', 'session:frozen', 'lifeMeet:started', 'lifeMeet:text', 'lifeMeet:committed', 'lifeMeet:stopped', 'lifeMeet:failed', 'lifeMeet:recovered', 'lifeStory:clean'];
+    'realtime:tick', 'world:changed', 'weather:changed', 'prompt:changed', 'summary:created', 'draft:changed', 'stickers:changed', 'story-import:changed', 'archive:created', 'profile-deck:changed', 'peek:changed', 'privacy-lock:changed', 'floor:changed', 'context:changed', 'lives:changed', 'save:notice', 'session:frozen', 'lifeMeet:entered', 'lifeMeet:left', 'lifeMeet:started', 'lifeMeet:text', 'lifeMeet:committed', 'lifeMeet:stopped', 'lifeMeet:failed', 'lifeMeet:recovered', 'lifeStory:clean'];
 
 export function createLive({ host, version = '', clock = createRealClock(), logger: baseLogger = console, maxTokens, budgetTokens = null, fetchImpl = null, offsetMinutes, peekRandom, dailyRandom, bondRandom, drawOptions, updates = null, crypto = host?.window?.crypto ?? globalThis.crypto } = {}) {
     const { rows: errors, logger } = rememberErrors(baseLogger, () => clock.now());
@@ -105,10 +105,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     let floorApi = null; // 同层：开着正文聊天时，手机的消息与时间来自当前楼层路径
     host.bindStore?.(store);
     const storyStore = store.story;
-    const isStoryChat = () => {
-        const home = host.getHomeChatRef?.();
-        return !lifeMeet?.ownsChat() && ![getSettings().brain?.offline, ...Object.values(getSettings().lives ?? {})].some(life => Object.values(life?.dedicatedChats ?? {}).some(ref => sameChat(home, ref)));
-    };
+    const isStoryChat = () => !lifeMeet?.ownsChat() && !lifeMeet?.api.isDedicatedChat();
     function getStoryBase(chatId = host.getChatId?.()) {
         const phone = storyStore.getPhoneState();
         let chat = null;
@@ -187,7 +184,6 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     const stickers = createStickerLibrary({ registry, getSettings });
     const search = createSearchService({ host, kernel, store, getSettings, clock, offsetMinutes });
     const meetFlow = createMeetFlow({ store, clock, bus, host, kernel, storyNow: () => storyNow(), getState: getComposedState, weather, offsetMinutes });
-
     // 子模块共享的上下文；api 在末尾填入，供子模块之间互相调用（如 pokeContact → sendMessage）
     const ctx = {
         me,
@@ -316,7 +312,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         try { await api.recoverStale(); } catch (e) { logger.warn?.('[蓝图Live] recoverStale 失败', e); }
     } });
     const api = {
-        ...lifeApi, imageCleanup: createImageCleanup({ host, store }),
+        ...lifeApi, readArticle: ctx.links.readArticle, imageCleanup: createImageCleanup({ host, store }),
         ...(host.capabilities && { capabilities: host.capabilities }),
         ...(host.lines && { local: {
             lines: { ...host.lines, resolve: undefined, test: (lineId, signal) => subApi.request({

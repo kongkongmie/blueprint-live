@@ -8,7 +8,8 @@ import { btn, empty, esc, heading, icon, portrait } from '../parts.js';
 import { coverPrint } from '../materials.js';
 import { shore } from '../prints.js';
 import { accountsHTML, editMyAlt, followButton, guessAlt, profileHTML, tellMyAlt } from './feed-alts.js';
-import { confirmVisit, offNote, showError, wire, withBusy } from './shared.js';
+import { openArticle } from './link-reader/index.js';
+import { offNote, showError, wire, withBusy } from './shared.js';
 
 const appName = app => app === 'moments' ? '朋友圈' : '微博';
 const pad = n => String(n).padStart(2, '0');
@@ -183,7 +184,7 @@ export function feedScreen(el, ctx, route) {
     draw(true);
     wire(el, {
         ...photoActions(ctx),
-        source: id => { const p = find(id); confirmVisit(ui, p.real?.url ?? p.original?.real?.url); },
+        source: id => { const p = find(id); openArticle(ctx, p.real ?? p.original?.real); },
         'net-settings': () => ui.navigate('settings/feed'),
         'home-main': () => openHome({ kind: 'me', name: data.getUserProfile()?.name || '我' }),
         'home-alt': () => openHome(myAlt()),

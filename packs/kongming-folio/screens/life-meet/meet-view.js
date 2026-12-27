@@ -4,9 +4,8 @@ import { novelParas, shownName } from '../../../../src/apps/kit.js';
 import { base, online } from './meet-weather.js';
 
 const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const I = { back: ic('<path d="M14.5 5 8 12l6.5 7"/>'), next: ic('<path d="M9.5 5 16 12l-6.5 7"/>'), type: ic('<path d="M3 18 8 6l5 12M4.8 14h6.4M15 18l3-7 3 7M16 15.6h4"/>'), pen: ic('<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>'), cap: ic('<path d="M12.300 21c.200-3.500 0-6-.300-8.500M12 12.500 3.500 9C5 5.500 8 3.500 11.200 3.800L12 7.500l.8-3.700C16 3.500 19 5.500 20.500 9Z"/>'), plus: ic('<path d="M12 6v12M6 12h12"/>'), eye: ic('<path d="M3 12c3-5 6-6.500 9-6.500S18 7 21 12c-3 5-6 6.500-9 6.500S6 17 3 12Z"/><circle cx="12" cy="12" r="2.600"/>') };
+const I = { back: ic('<path d="M14.5 5 8 12l6.5 7"/>'), next: ic('<path d="M9.5 5 16 12l-6.5 7"/>'), type: ic('<path d="M3 18 8 6l5 12M4.8 14h6.4M15 18l3-7 3 7M16 15.6h4"/>'), pen: ic('<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>'), cap: ic('<path d="M12.300 21c.200-3.500 0-6-.300-8.500M12 12.500 3.500 9C5 5.500 8 3.500 11.200 3.800L12 7.500l.8-3.700C16 3.500 19 5.500 20.500 9Z"/>'), eye: ic('<path d="M3 12c3-5 6-6.500 9-6.500S18 7 21 12c-3 5-6 6.500-9 6.500S6 17 3 12Z"/><circle cx="12" cy="12" r="2.600"/>') };
 
-const labels = { say: '台词', act: '动作', think: '心声' };
 const HUES = 6; // 名牌颜色数，和 meet.css 对应
 const ways = { novel: '长文', stage: '对戏' };
 const button = (action, text, attr = '') => `<button type="button" data-m="${action}" ${attr}>${text}</button>`;
@@ -18,14 +17,17 @@ export function castOf(segments, lead) {
     const names = [lead, ...segments.flatMap(x => (x.stage?.reply ?? []).filter(item => item.kind === 'turn').map(item => item.name))];
     return new Map([...new Set(names)].map((name, i) => [name, i < HUES ? i : 1 + (i - 1) % (HUES - 1)]));
 }
-const beat = (b, mine) => `<span class="lv-${esc(b.kind)}">${b.kind === 'act' ? `（${esc(b.text)}）` : esc(b.text)}${mine && b.kind === 'think' ? '<small> · 仅自己可见</small>' : ''}</span>`;
+const beat = b => `<span class="lv-${esc(b.kind)}">${b.kind === 'act' ? `（${esc(b.text)}）` : esc(b.text)}</span>`;
 /** who = 这场的联系人：名牌上换成昵称，颜色仍按本名认。 */
-export function turns(items, mine, cast, who) {
+export const userTurns = items => items.map(({ text }) =>
+    `<section class="lv-turn lv-me"><p class="lv-say">${esc(text)}</p></section>`).join('');
+
+function turns(items, cast, who) {
     return items.map(x => {
         if (x.kind === 'scene') return [x.time, x.place].some(Boolean) ? `<p class="lv-slate">${esc([x.time, x.place].filter(Boolean).join('　'))}</p>` : '';
         if (x.kind === 'env') return `<p class="lv-env">${esc(x.text)}</p>`;
-        const quiet = !mine && x.beats.every(b => b.kind === 'think');
-        return `<section class="lv-turn${mine ? ' lv-me' : ''}${quiet ? ' lv-quiet' : ''}"${mine ? '' : ` data-hue="${cast?.get(x.name) ?? 0}"`}>${mine ? '' : `<h2>${esc(x.name === who?.name ? shownName(who) : x.name)}</h2>`}<p>${x.beats.map(b => beat(b, mine)).join(' ')}</p></section>`;
+        const quiet = x.beats.every(b => b.kind === 'think');
+        return `<section class="lv-turn${quiet ? ' lv-quiet' : ''}" data-hue="${cast?.get(x.name) ?? 0}"><h2>${esc(x.name === who?.name ? shownName(who) : x.name)}</h2><p>${x.beats.map(beat).join(' ')}</p></section>`;
     }).join('');
 }
 const run = r => r.kind === 'text' ? esc(r.text) : `<span class="lv-n${r.kind}">${esc(r.text)}</span>`;
@@ -35,7 +37,7 @@ export const story = value => `<div class="lv-prose">${novelParas(value).map(x =
         : `<p class="lv-n${x.kind}">${x.runs.map(run).join('')}</p>`).join('')}</div>`;
 const folds = extras => extras?.length ? `<div class="lv-nextras">${extras.map(x => `<details><summary>${esc(x.title)}${I.next}</summary><p>${esc(x.text)}</p></details>`).join('')}</div>` : '';
 function segment(x, cast, who) {
-    return (x.stage ? turns(x.stage.user, true) + turns(x.stage.reply, false, cast, who) : prose(x.userText, true) + story(x.display) + folds(x.extras))
+    return (x.stage ? userTurns(x.stage.user) + turns(x.stage.reply, cast, who) : prose(x.userText, true) + story(x.display) + folds(x.extras))
         + (x.capsule ? `<details class="lv-mcap"><summary>${I.cap}${esc(Array.from(x.capsule).length > 13 ? Array.from(x.capsule).slice(0, 12).join('') + '…' : x.capsule)}</summary><p>${esc(x.capsule)}</p></details>` : '');
 }
 
@@ -92,12 +94,10 @@ export function createMeetView(context, weather) {
         if (card) return '';
         if (s.recovery && !s.busy) return `<footer class="lv-pen">${note()}上次写到一半中断了<div class="lv-mtools">${button('rollback', '接着写')}${button('return', '放弃这一轮并返回')}</div></footer>`;
         if (s.busy) return `<footer class="lv-pen">${s.writing && !stage() ? '<p class="lv-mwait">长文写得久，常要一两分钟。可以先去别的页面，写好了会留在这里。</p>' : ''}<div class="lv-mtools">${s.writing ? '正在写…' + button('stop', '停止') : s.leaving ? '正在收好这段故事…' : '请稍候…'}</div></footer>`;
-        const row = stage() ? `<div class="lv-mtools">${Object.entries(labels).map(([k, v]) => button('kind:' + k, v, pressed(k === s.kind))).join('')}${button('plus', I.plus, 'aria-label="再添一段"')}</div>
-        <div class="lv-mqueue">${s.beats.map((b, i) => button('edit:' + i, esc(labels[b.kind] + ' · ' + b.text))).join('')}</div>` : '';
         if (s.visitOpening) return `<footer class="lv-pen">${note()}${button('start', '重试 TA 的开场')}</footer>`;
-        const start = s.segments.length || (stage() && s.beats.length) ? '' : button('start', '直接开始写', s[s.way].trim() ? 'hidden' : '');
-        const hint = stage() ? ({ say: '你说……', act: '你做了什么', think: '只有自己看得见' })[s.kind] : start ? '也可以自己写开头' : '接着写，或只说想做什么';
-        return `<footer class="lv-pen">${note()}${start}${row}<div class="lv-penrow"><textarea rows="1" aria-label="写下一段" placeholder="${hint}">${esc(s[s.way])}</textarea>${button('send', I.pen, 'class="lv-msend" aria-label="发出"')}</div></footer>`;
+        const start = s.segments.length ? '' : button('start', '直接开始写', s[s.way].trim() ? 'hidden' : '');
+        const hint = stage() ? '说点什么，或写你在做什么' : start ? '也可以自己写开头' : '接着写，或只说想做什么';
+        return `<footer class="lv-pen">${note()}${start}<div class="lv-penrow"><textarea rows="1" aria-label="写下一段" placeholder="${hint}">${esc(s[s.way])}</textarea>${button('send', I.pen, 'class="lv-msend" aria-label="发出"')}</div></footer>`;
     }
     function content() {
         let list = s.segments;

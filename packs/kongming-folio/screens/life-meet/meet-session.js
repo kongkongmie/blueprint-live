@@ -1,8 +1,8 @@
 import { chooseSky, skyInfo } from '../meet-sky.js';
-import { prose, turns } from './meet-view.js';
+import { prose, userTurns } from './meet-view.js';
 
 export const errors = {
-    EMPTY_TEXT: '写一句台词或动作，心声只有你自己看得见', STALE_REPLY: '上一段变了，请重新打开', SWIPE_BOUNDARY: '已经到头了',
+    STALE_REPLY: '上一段变了，请重新打开', SWIPE_BOUNDARY: '已经到头了',
     STOPPED: '已停止', HOST_BUSY: '酒馆正忙，稍后再试', WRITER_BUSY: '另一个标签页正在写',
     OWNER_UNKNOWN: '暂时没存上，连上酒馆后点恢复', SAVE_OWNER: '酒馆账号换过了，请切回原来的账号',
     SUBAPI_UNCONFIGURED: '还没接模型，先去设置里接上', CARD_MISSING: '角色卡没建成，再试一次',
@@ -20,7 +20,7 @@ export function createMeetSession(context, paint) {
         Object.assign(s, { place: status.place || '', intent: status.intent || '',
             sessionId: status.sessionId, visitOpening: status.visit && !status.segments.length, chatKey: status.chatKey, sky: chooseSky({ manual: status.sky || s.sky }),
             way: status.kind === 'stage' ? 'stage' : 'novel', segments: status.segments, recovery: status.phase === 'recovery' });
-        if (status.text && !s.beats.length && !s[s.way]) s[s.way] = status.text;
+        if (status.text && !s[s.way]) s[s.way] = status.text;
     }
     const localErrors = data.capabilities?.localTools && {
         HOST_BUSY: '还有一段正在写，请稍候', SUBAPI_UNCONFIGURED: '请先在手札接好对话线路', HOST_ONLY: '请回人生列表再试',
@@ -61,11 +61,10 @@ export function createMeetSession(context, paint) {
         s.leaving = action === 'leave';
         s.rewrite = action === 'add';
         s.writing = sending || s.rewrite;
-        const text = s[s.way].trim();
-        const beats = [...s.beats, ...(text ? [{ kind: s.kind, text }] : [])];
+        const text = stage() ? s.stage : s.novel.trim();
         const last = s.segments.at(-1);
-        s.pending = s.rewrite ? (last.stage ? turns(last.stage.user, true) : prose(last.userText, true))
-            : !beats.length ? '' : stage() ? turns([{ beats }], true) : prose(text, true);
+        s.pending = s.rewrite ? (last.stage ? userTurns(last.stage.user) : prose(last.userText, true))
+            : !text.trim() ? '' : stage() ? userTurns([{ text }]) : prose(text, true);
         context.target = context.shown = '';
         paint(s.writing ? 'end' : '');
         try {
@@ -86,11 +85,10 @@ export function createMeetSession(context, paint) {
                 if (!recovered?.sessionId) { drafts.delete(key); if (!context.gone) back(); return; }
                 restore(recovered);
             } else if (sending) {
-                const result = stage() ? await api.sendStage(beats.length ? { sessionId, beats } : { sessionId, text: '' }) : await api.send({ sessionId, text });
+                const result = stage() ? await api.sendStage({ sessionId, text }) : await api.send({ sessionId, text });
                 s.segments.push(result);
                 if (!s.visitOpening) {
                     s[s.way] = '';
-                    if (stage()) s.beats = [];
                 }
                 s.visitOpening = false;
             } else {

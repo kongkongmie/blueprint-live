@@ -5,8 +5,7 @@ import { tokenize } from './output-protocol.js';
 // 只认标记不挑剔：半角全角都收，漏写右括号按到行尾算，认不出的行当环境描写，绝不丢字。
 // 返回的都是纯文字，界面自行转义，不执行其中的 HTML。
 //
-// 心声规则：raw 含心声，只存 extra 供手机显示；mes 由 raw 逐行剥掉心声得到，酒馆主 API 读的是它。
-// self = 用户写的那一楼：星号里一律算心声（不认场景行），漏写右星号时藏到这一小段结尾，宁可少发不外泄。
+// 角色心声规则：raw 含心声，只存 extra 供手机显示；mes 由 raw 逐行剥掉心声得到，酒馆主 API 读的是它。
 import { stripThinking } from './line-protocol.js';
 
 export const STAGE_KEY = 'blueprintLiveStage';
@@ -16,7 +15,6 @@ const NAME = /^【([^】]+)】\s*(?:[\[［]\s*([\d０-９]+)\s*[\]］])?\s*[:：
 const ENV = /^[>＞]\s*/;
 const TAGGED = /\[\s*心声\s*\]([\s\S]*?)(?:\[\s*\/\s*心声\s*\]|$)/g;
 const TAG = /\[\s*\/?\s*心声\s*\]/g;
-const SELF_NAMES = ['你', '我', '用户'];
 const plain = value => String(value ?? '').replace(/\s*\r?\n\s*/g, ' ').trim();
 const noStar = text => text.replace(/[*＊]/g, '∗');
 
@@ -28,23 +26,22 @@ function close(line) {
 }
 
 /** 跨行的心声并回一行，之后每行都能单独判断。 */
-function fold(text, self) {
+function fold(text) {
     const lines = String(text ?? '').replace(TAGGED, (_, body) => ` *${noStar(plain(body.replace(TAG, '')))}* `).split(/\r?\n/).map(line => line.trim());
     const open = line => scan(line).open;
     const out = [];
     for (let i = 0; i < lines.length; i++) {
         let line = lines[i];
-        if (open(line) && (self || !SCENE.test(line))) {
+        if (open(line) && !SCENE.test(line)) {
             let end = i + 1;
             while (end < lines.length && lines[end] && !ENV.test(lines[end]) && !NAME.test(lines[end]) && !open(lines[end])) end++;
             const closed = open(lines[end] ?? '') && !ENV.test(lines[end]) && !NAME.test(lines[end]);
-            if (closed || self) {
-                const last = closed ? end : end - 1;
-                line = lines.slice(i, last + 1).join(' ');
-                i = last;
+            if (closed) {
+                line = lines.slice(i, end + 1).join(' ');
+                i = end;
             }
         }
-        if (line) out.push(self || !SCENE.test(line) ? close(line) : line);
+        if (line) out.push(!SCENE.test(line) ? close(line) : line);
     }
     return out.filter(Boolean);
 }
@@ -87,40 +84,37 @@ function scan(line) {
     return { beats: out, bare: bare.trim(), open };
 }
 
-function classify(line, { self, names = [] }) {
-    if (!self) {
-        const scene = SCENE.exec(line);
-        if (scene) {
-            const [time, ...place] = scene[1].split(/[｜|]/);
-            return { type: 'scene', time: time.trim(), place: place.join('｜').trim(), bare: line };
-        }
+function classify(line) {
+    const scene = SCENE.exec(line);
+    if (scene) {
+        const [time, ...place] = scene[1].split(/[｜|]/);
+        return { type: 'scene', time: time.trim(), place: place.join('｜').trim(), bare: line };
     }
     if (ENV.test(line)) {
         const body = line.replace(ENV, '');
         // 整行加星号的环境描写只是斜体，旁白不算谁的心声。
-        const italic = !self && /^[*＊]+([^*＊]+)[*＊]+$/.exec(body);
+        const italic = /^[*＊]+([^*＊]+)[*＊]+$/.exec(body);
         const { beats, bare } = italic ? { beats: [], bare: italic[1].trim() } : scan(body);
         return { type: 'env', text: bare, thinks: beats.filter(b => b.kind === 'think'), bare: bare && '> ' + bare };
     }
     const name = NAME.exec(line);
-    if (name && (!self || SELF_NAMES.includes(name[1].trim()) || names.includes(name[1].trim()))) {
+    if (name) {
         const { beats, bare } = scan(line.slice(name[0].length));
-        return { type: 'turn', name: name[1].trim(), beats, bare: self ? bare : `【${name[1].trim()}】${bare}` };
+        return { type: 'turn', name: name[1].trim(), beats, bare: `【${name[1].trim()}】${bare}` };
     }
     return { type: 'line', ...scan(line) };
 }
 
 /**
  * 解析成 [{kind:'scene',time,place} | {kind:'env',text} | {kind:'turn',name,beats:[{kind:'say'|'act'|'think',text}]}]。
- * speaker：没写名字却带动作或心声的行归给谁；self：用户自己写的那一楼。
+ * speaker：没写名字却带动作或心声的行归给谁。
  */
-export function parseStage(text, { speaker = '', self = false, names = [] } = {}) {
+export function parseStage(text, { speaker = '' } = {}) {
     const out = [];
     let who = null;
     const turn = name => { who = { kind: 'turn', name, beats: [] }; out.push(who); };
-    if (self) turn('你');
-    for (const line of fold(text, self)) {
-        const row = classify(line, { self, names });
+    for (const line of fold(text)) {
+        const row = classify(line);
         if (row.type === 'scene') {
             out.push({ kind: 'scene', time: row.time, place: row.place });
             who = null;
@@ -131,7 +125,7 @@ export function parseStage(text, { speaker = '', self = false, names = [] } = {}
                 who.beats.push(...row.thinks);
             }
         } else if (row.type === 'turn') {
-            if (!self) turn(row.name);
+            turn(row.name);
             who.beats.push(...row.beats);
         } else {
             if (!who && !row.beats.some(b => b.kind === 'think' || speaker && b.kind === 'act')) { if (row.bare) out.push({ kind: 'env', text: row.bare }); continue; }
@@ -142,13 +136,13 @@ export function parseStage(text, { speaker = '', self = false, names = [] } = {}
     return out.filter(item => item.kind !== 'turn' || item.beats.length);
 }
 
-const strip = (line, options) => classify(line, options).bare;
+const strip = (line) => classify(line).bare;
 const headOnly = line => { const name = NAME.exec(line); return !!name && name[0].length === line.length; };
 
 /** { raw, mes }：raw 是整理成一行一件事的原文（含心声），mes 是能进请求的那一份。 */
-export function stageText(text, options = {}) {
-    const lines = fold(text, options.self);
-    const bare = lines.map(line => strip(line, options)).filter(Boolean);
+export function stageText(text) {
+    const lines = fold(text);
+    const bare = lines.map(line => strip(line)).filter(Boolean);
     // 只有心声的一段剥完只剩名字，名字也不留。
     const mes = bare.filter((line, i) => !headOnly(line) || (bare[i + 1] && !NAME.test(bare[i + 1]) && !SCENE.test(bare[i + 1])));
     return { raw: lines.join('\n'), mes: mes.join('\n') };
@@ -158,8 +152,8 @@ export function stageText(text, options = {}) {
  * 正文在酒馆里被手改过：没动的行沿用原来的心声；改过的行以新文字为准，按先后对上旧行，旧心声接在行尾。
  * 整行删掉的，心声跟着删。新写进去的心声同样剥掉。
  */
-export function mergeEdited(raw, edited, options = {}) {
-    const old = String(raw ?? '').split('\n').map(line => ({ line, bare: strip(line, options) }));
+export function mergeEdited(raw, edited) {
+    const old = String(raw ?? '').split('\n').map(line => ({ line, bare: strip(line) }));
     const lines = [];
     let from = 0, changed = [];
     const thinks = item => scan(item.line).beats.filter(b => b.kind === 'think').map(b => ` *${b.text}*`).join('');
@@ -174,7 +168,7 @@ export function mergeEdited(raw, edited, options = {}) {
         });
         changed = [];
     }
-    for (const line of fold(edited, options.self)) {
+    for (const line of fold(edited)) {
         const at = old.findIndex((item, i) => i >= from && item.bare === line);
         if (at < 0) { changed.push(line); continue; }
         let start = at, end = at + 1;
@@ -185,33 +179,21 @@ export function mergeEdited(raw, edited, options = {}) {
         from = end;
     }
     settle(old.length);
-    return stageText(lines.join('\n'), options);
+    return stageText(lines.join('\n'));
 }
-
-/** 输入框的三种内容拼成一段。标记字符换成同形字，免得台词里的星号截断心声。 */
-export function serializeBeats(beats) {
-    return (beats ?? []).map(({ kind, text }) => {
-        if (kind === 'say') return noStar(String(text ?? '')).trim();
-        const body = noStar(plain(text));
-        if (!body) return '';
-        if (kind === 'think') return ` *${body}* `;
-        if (kind !== 'act') throw new TypeError('未知的对戏内容：' + kind);
-        return `（${body.replace(/[（(]/g, '〔').replace(/[）)]/g, '〕')}）`;
-    }).join('').trim();
-}
-
-const optionsOf = row => ({ self: row.is_user === true, names: row.is_user && row.name ? [row.name] : [] });
 
 /** 读一楼的对戏原文；不是对戏楼返回 null。 */
 export function readStage(row) {
     const saved = row?.extra?.[STAGE_KEY];
     if (!saved) return null;
-    return saved.mes === row.mes ? { raw: saved.raw, mes: saved.mes } : mergeEdited(saved.raw, row.mes, optionsOf(row));
+    if (row.is_user) return { raw: row.mes, mes: row.mes };
+    return saved.mes === row.mes ? { raw: saved.raw, mes: saved.mes } : mergeEdited(saved.raw, row.mes);
 }
 
 export function stageItems(row) {
+    if (row?.is_user) return [{ text: row.mes }];
     const value = readStage(row);
-    return value ? parseStage(value.raw, { ...optionsOf(row), speaker: row.name }) : [];
+    return value ? parseStage(value.raw, { speaker: row.name }) : [];
 }
 
 /** 手改过的对戏楼重新剥心声并写回当前候选。返回是否有改动。 */

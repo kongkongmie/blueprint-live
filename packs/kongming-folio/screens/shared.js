@@ -1,5 +1,5 @@
 // 空明手札 · 屏幕共用工具与常量（纯函数 + HTML 片段，无 DOM 副作用）。
-import { safeHttpUrl, shownName } from '../../../src/apps/kit.js';
+import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, go, icon, portrait } from '../parts.js';
 
 export const USER_STATUS_PRESETS = ['上班', '摸鱼', '加班中', '通勤路上', '在家休息', '准备睡了'];
@@ -18,13 +18,6 @@ export function wire(el, handlers, extra = {}) {
     el.oninput = extra.input ?? null;
     el.onchange = extra.change ?? null;
     el.onsubmit = extra.submit ? e => { e.preventDefault(); return extra.submit(e); } : null;
-}
-
-/** 打开外部链接前先问一句。 */
-export function confirmVisit(ui, raw) {
-    const url = safeHttpUrl(raw);
-    if (!url) return;
-    ui.sheet(`<h2>打开外部链接？</h2><p class="lv-caption">${esc(url)}</p><div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}<a class="lv-btn lv-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">确认打开</a></div>`, { ariaLabel: '打开外部链接' });
 }
 
 /** 故事时间串里取 hh:mm 和日期文本；没有就用现实时钟。 */

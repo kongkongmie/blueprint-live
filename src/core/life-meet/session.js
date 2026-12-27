@@ -178,12 +178,12 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             const existing = usable(bindings.dedicatedChats?.[contactId]) ?? (alternate?.lifeId === lifeId ? usable(alternate.ref) : null);
             const imported = bindings.importedChats?.[contactId];
             const carry = !!imported && (imported.avatar === avatar || !st.hasCard?.(imported.avatar));
-            const chatKey = dedicated ? existing ?? { avatar, chatId: 'Live-' + uuid() } : null;
+            const chatKey = dedicated ? existing ?? { avatar, chatId: 'Live-' + (Array.from(String(contact.name ?? '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim()).slice(0, 24).join('') || '联系人') + '-线下模式-' + uuid().replace(/-/g, '').slice(-16) } : null;
             if (chatKey && Object.entries(bindings.dedicatedChats ?? {}).some(([id, ref]) => id !== contactId && sameChat(ref, chatKey))) {
                 throw lifeMeetError('CHAT_CHANGED', '专属聊天已绑定到别的联系人');
             }
             const setup = { ...(visit && { visit }), kind, place: clean(place), intent: cleanIntent(intent), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
-            if (chatKey && (chatKey.avatar !== avatar || sameChat(chatKey, returnKey))) throw lifeMeetError('CHAT_CHANGED', '角色卡与专属聊天绑定不符，或已在专属聊天');
+            if (chatKey && chatKey.avatar !== avatar) throw lifeMeetError('CHAT_CHANGED', '角色卡与专属聊天绑定不符');
             await verifyOwner();
             if (chatKey && existing) await st.verify(chatKey);
             else if (chatKey) await st.create(chatKey, carry && Array.isArray(imported.rows) ? imported.rows : []);
@@ -198,7 +198,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             kernel.guard();
             state.localRows = [];
             await verifyOwner();
-            if (chatKey) await st.open(chatKey);
+            if (chatKey && !sameChat(current(), chatKey)) await st.open(chatKey);
             kernel.guard();
             await verifyOwner();
             bound();
@@ -219,6 +219,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
                 if (effective) target.phone.contacts[contactId].meetCardChoice = effective;
                 if (carry) delete target.importedChats[contactId];
             });
+            emit('entered');
             return { sessionId: state.session.sessionId, chatKey, returnKey, place: setup.place, intent: setup.intent };
         } catch (error) {
             if (state.session) {
@@ -232,7 +233,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     async function restore() {
         await verifyOwner(true);
         if (!state.session.chatKey) return;
-        await st.restore(state.session.returnKey);
+        if (!sameChat(current(), state.session.returnKey)) await st.restore(state.session.returnKey);
         st.draft(state.session.draft);
     }
 
