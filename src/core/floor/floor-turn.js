@@ -1,3 +1,4 @@
+import { floorBondPrompt, floorBondReply } from '../bond/floor-reply.js';
 import { CARD_TOKEN_LIMIT } from '../../memory/card-kind.js';
 import { LiveError } from '../errors.js';
 import { splitFeed } from '../../social/feed-protocol.js';
@@ -15,10 +16,10 @@ import { reject, uuid } from './floor-context.js';
 import { roundsOf } from './floor-state.js';
 
 // 提示词和存档里不带的本地字段（草稿号、投递状态等）。
-const LOCAL_FIELDS = ['id', 'createdAt', 'displayTime', 'deliveryState', 'visibility', 'markedForStory', 'origin', 'turnId', 'bubbleIndex', 'archived', 'imagePending', 'seenByPeer', 'storyTime'];
+const LOCAL_FIELDS = ['id', 'createdAt', 'displayTime', 'deliveryState', 'visibility', 'markedForStory', 'origin', 'turnId', 'bubbleIndex', 'archived', 'imagePending', 'seenByPeer', 'storyTime', 'bondRequest'];
 const REPLY_KINDS = new Set(['text', 'sticker', 'image', 'voice', 'transfer', 'redpacket', 'location', 'link', 'share', 'call', 'poke']);
 
-export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatPrompt, rich) {
+export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatPrompt, rich, bond) {
     const { ctx, host, kernel, bus, getSettings, subApi, getBaseState, clock, stickers, offsetMinutes, session, state, changed } = floor;
     const { scope, nativeGroup, aliasOf, timeAt } = position;
     const { promptFor, webFeeds, webShares } = chatPrompt;
@@ -66,7 +67,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
         return { messages, patches };
     }
 
-    async function perform(args, action, useDraftIds = false) {
+    async function perform(args, action, useDraftIds = false, application = null) {
         if (!kernel.isEnabled()) throw reject('请先打开 Live 总开关');
         const s = scope(args);
         if (!s && nativeGroup()) throw reject('同层手机暂不支持酒馆原生群聊');
@@ -100,91 +101,107 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                 // 重抽时按当前状态取本轮输入，撤回过的不再带原文。
                 const input = action === 'send' ? inputFrom(s, payloads, useDraftIds)
                     : session.read({ through: index, beforeReply, limit: 0 }).messages.filter(m => m.entryId === roundId);
-                if (action === 'send' && thread.id === s.mainThreadId) {
+                if (application) input[0].bondRequest = application;
+                const request = input[0]?.bondRequest;
+                const currentBond = s.group ? undefined : bond.read(s, index, session.read({ through: index, beforeReply, limit: 0 }).events).get(thread.id);
+                if (action === 'send' && !request) operation = bond.refusal(s, input);
+                if (!operation && action === 'send' && thread.id === s.mainThreadId) {
                     const initial = ctx.api.shouldPromptCardClean?.();
                     const preparing = ctx.api.prepareFirstCardMessage?.(initial?.contactId, { waitOnly: true });
                     if (preparing) await preparing;
                     controller.signal.throwIfAborted();
                     if (host.getChatId?.() !== s.chatId) throw reject('当前正文已切换，草稿仍在');
                 }
-                const feeds = webFeeds(s, input, controller.signal);
-                let { prompt, social, firstSend, caught: found } = promptFor(s, input, beforeReply, [], feeds);
-                // 用户自己定的每次上限只管减旧内容，人设长得减不下来也照发。
-                if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || input.some(m => m.kind !== 'retracted' && !prompt.includedUserMsgIds.includes(m.id))) {
-                    throw reject('当前输入超出手机提示词预算，请缩短后再发送');
-                }
-                const hint = thread.id === s.mainThreadId ? ctx.api.shouldPromptCardClean?.() : null;
-                if (firstSend && hint?.requiresClean && (hint.kind === 'world' || Math.max(hint.estRawTokens, prompt.meta.tokens) > CARD_TOKEN_LIMIT)) {
-                    throw new LiveError('rejected', '首轮请先整理设定，写好的话会保留。', {
-                        detail: { type: 'card-clean', chatId: s.chatId, tokens: prompt.meta.tokens, kind: hint.kind },
-                    });
-                }
-                if (action === 'send') {
-                    optimistic = input;
-                    for (const message of input) bus.emit('message:queued', { threadId: thread.id, message: toPhoneMessage(message, s) });
-                }
-                const visionPatches = [];
-                const links = input.some(m => ctx.links.linkOf(m)) ? await Promise.all(input.map(m => ctx.links.read(m, controller.signal))) : [];
-                controller.signal.throwIfAborted();
-                if (links.some(Boolean)) {
-                    input.forEach((message, i) => {
-                        if (!links[i]) return;
-                        message.linkCard = links[i]; // 新发的随输入一起存；重抽的跟着新候选存
-                        if (action !== 'send') visionPatches.push({ id: message.id, set: { linkCard: links[i] } });
-                        else bus.emit('message:queued', { threadId: thread.id, message: toPhoneMessage(message, s) });
-                    });
-                    const rebuild = () => ({ prompt, social, caught: found } = promptFor(s, input, beforeReply, visionPatches, feeds));
-                    rebuild();
-                    if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || links.some((card, i) => card && !prompt.includedUserMsgIds.includes(input[i].id))) {
-                        for (const card of links) if (card) delete card.text; // 装不下就不带网页正文，话照发
-                        rebuild();
+                if (!operation) {
+                    const feeds = webFeeds(s, input, controller.signal);
+                    let { prompt, social, firstSend, caught: found } = promptFor(s, input, beforeReply, [], feeds);
+                    // 用户自己定的每次上限只管减旧内容，人设长得减不下来也照发。
+                    if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || input.some(m => m.kind !== 'retracted' && !prompt.includedUserMsgIds.includes(m.id))) {
+                        throw reject('当前输入超出手机提示词预算，请缩短后再发送');
                     }
+                    const hint = thread.id === s.mainThreadId ? ctx.api.shouldPromptCardClean?.() : null;
+                    if (firstSend && hint?.requiresClean && (hint.kind === 'world' || Math.max(hint.estRawTokens, prompt.meta.tokens) > CARD_TOKEN_LIMIT)) {
+                        throw new LiveError('rejected', '首轮请先整理设定，写好的话会保留。', {
+                            detail: { type: 'card-clean', chatId: s.chatId, tokens: prompt.meta.tokens, kind: hint.kind },
+                        });
+                    }
+                    if (action === 'send') {
+                        optimistic = input;
+                        for (const message of input) bus.emit('message:queued', { threadId: thread.id, message: toPhoneMessage(message, s) });
+                    }
+                    const visionPatches = [];
+                    const links = input.some(m => ctx.links.linkOf(m)) ? await Promise.all(input.map(m => ctx.links.read(m, controller.signal))) : [];
+                    controller.signal.throwIfAborted();
+                    if (links.some(Boolean)) {
+                        input.forEach((message, i) => {
+                            if (!links[i]) return;
+                            message.linkCard = links[i]; // 新发的随输入一起存；重抽的跟着新候选存
+                            if (action !== 'send') visionPatches.push({ id: message.id, set: { linkCard: links[i] } });
+                            else bus.emit('message:queued', { threadId: thread.id, message: toPhoneMessage(message, s) });
+                        });
+                        const rebuild = () => ({ prompt, social, caught: found } = promptFor(s, input, beforeReply, visionPatches, feeds));
+                        rebuild();
+                        if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || links.some((card, i) => card && !prompt.includedUserMsgIds.includes(input[i].id))) {
+                            for (const card of links) if (card) delete card.text; // 装不下就不带网页正文，话照发
+                            rebuild();
+                        }
+                    }
+                    caught = action === 'send' && found && prompt.meta.blocks.some(block => block.id === 'peek_notice' && !block.empty);
+                    bus.emit('message:typing', { threadId: thread.id, typing: true });
+                    const seePictures = prompt.imageCandidates.length && getSettings().api.modelImages.enabled;
+                    const rule = s.group ? '' : floorBondPrompt(getSettings(), currentBond, request);
+                    const withRule = messages => rule ? [...messages, { role: 'system', content: rule }] : messages;
+                    const withPreparedRule = prepared => ({ ...prepared, messages: withRule(prepared.messages),
+                        ...(prepared.plainMessages && { plainMessages: withRule(prepared.plainMessages) }),
+                        ...(prepared.onImageRejected && { onImageRejected: async signal => withPreparedRule(await prepared.onImageRejected(signal)) }),
+                    });
+                    const result = await subApi.request({ messages: withRule(prompt.messages), ...(seePictures && { prepareMessages: async route => withPreparedRule(await withInputImages({
+                        ...route, prompt, settings: getSettings().api.modelImages, read: host.readModelImage?.bind(host),
+                        rebuild: () => promptFor(s, input, beforeReply, visionPatches, feeds).prompt,
+                        async caption(msgId, signal) {
+                            const message = input.find(m => m.id === msgId);
+                            const vision = message.vision ? null : await rich.caption(message, signal);
+                            if (!vision) return;
+                            message.vision = vision; // 新发的随输入一起存；重抽的跟着新候选存
+                            if (action !== 'send') visionPatches.push({ id: msgId, set: { vision } });
+                        },
+                    })) }), maxTokens: ctx.maxTokens, signal: controller.signal });
+                    controller.signal.throwIfAborted();
+                    const names = stickers?.knownNames?.(s.contact ?? null) ?? [];
+                    const relationship = s.group ? null : floorBondReply(result.text, {
+                        bond: currentBond, request, settings: getSettings(), storyAt: bond.storyAt(s, index), id, now: clock.now(),
+                    });
+                    const groupResult = s.group ? splitFeed(stripThinking(result.text)) : null;
+                    const parsed = s.group ? parseGroupReply(groupResult.text, s.group, getBaseState(s.chatId).contacts, names, prompt.meta.userLabel)
+                        : parseReply(relationship.text, { speaker: s.contact?.name, stickers: names, innerVoice: prompt.meta.innerVoiceRuleTokens > 0 });
+                    const swapped = webShares(parsed.bubbles, feeds), bubbles = swapped.bubbles;
+                    sharedUrl = swapped.sharedUrl;
+                    const history = session.read({ through: index, beforeReply }).messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s));
+                    const { messages, patches } = replyFrom(s, bubbles, action === 'send' ? [...history, ...input.map(m => toPhoneMessage(m, s))] : history, prompt.meta.innerVoiceRuleTokens > 0);
+                    if (!messages.length && !relationship?.delta) throw reject('角色没有返回可用的文字消息');
+                    const notes = prompt.meta.blocks.some(b => b.id === 'notebook_rules' && !b.empty)
+                        ? parsed?.notes?.map(note => ({ ...note, recordId: id() })) : null;
+                    const events = candidateEvents(parsed.candidates, {
+                        thread, group: s.group, sourceMsgId: input.at(-1)?.id ?? '', now: clock.now(),
+                        storyTime: messages[0]?.storyTime,
+                    });
+                    if (relationship?.delta) events.push({ id: id(), threadId: thread.id, bond: relationship.delta });
+                    if (notes?.length) events.push({ id: id(), threadId: thread.id, memory: { notes, at: clock.now() } });
+                    if (getSettings().feed.enabled && prompt.meta.blocks.some(b => b.id === 'feed_rules' && !b.empty)) {
+                        const lines = groupResult?.lines ?? parsed?.feed ?? [];
+                        if (lines.length) events.push(...chatFeedEvents(social, lines, {
+                            rows: s.rows, threadId: thread.id, lead: s.mainThreadId, userName: host.getUserName?.() || '用户',
+                            limits: getSettings().feed, actionIds: prompt.meta.feedActionIds, at: clock.now(), storyTime: messages[0]?.storyTime,
+                        }));
+                    }
+                    const sent = buildRoundRecord({ id: roundId, at: clock.now(), meta: prompt.meta, usage: result.usage, reply: result.text,
+                        notebook: ctx.getComposedState(s.chatId).threads[thread.id]?.notebook });
+                    const reply = { id: id(), messages, ...(events.length && { events }), ...(sent && { sent }) };
+                    if (visionPatches.length || patches.length) reply.patches = [...visionPatches, ...patches];
+                    operation = action === 'send'
+                        ? { type: 'round', entry: { id: roundId, input, replies: [reply] } }
+                        : { type: 'addReply', roundId, reply };
                 }
-                caught = action === 'send' && found && prompt.meta.blocks.some(block => block.id === 'peek_notice' && !block.empty);
-                bus.emit('message:typing', { threadId: thread.id, typing: true });
-                const seePictures = prompt.imageCandidates.length && getSettings().api.modelImages.enabled;
-                const result = await subApi.request({ messages: prompt.messages, ...(seePictures && { prepareMessages: route => withInputImages({
-                    ...route, prompt, settings: getSettings().api.modelImages, read: host.readModelImage?.bind(host),
-                    rebuild: () => promptFor(s, input, beforeReply, visionPatches, feeds).prompt,
-                    async caption(msgId, signal) {
-                        const message = input.find(m => m.id === msgId);
-                        const vision = message.vision ? null : await rich.caption(message, signal);
-                        if (!vision) return;
-                        message.vision = vision; // 新发的随输入一起存；重抽的跟着新候选存
-                        if (action !== 'send') visionPatches.push({ id: msgId, set: { vision } });
-                    },
-                }) }), maxTokens: ctx.maxTokens, signal: controller.signal });
-                controller.signal.throwIfAborted();
-                const names = stickers?.knownNames?.(s.contact ?? null) ?? [];
-                const groupResult = s.group ? splitFeed(stripThinking(result.text)) : null;
-                const parsed = s.group ? parseGroupReply(groupResult.text, s.group, getBaseState(s.chatId).contacts, names, prompt.meta.userLabel)
-                    : parseReply(result.text, { speaker: s.contact?.name, stickers: names, innerVoice: prompt.meta.innerVoiceRuleTokens > 0 });
-                const swapped = webShares(parsed.bubbles, feeds), bubbles = swapped.bubbles;
-                sharedUrl = swapped.sharedUrl;
-                const history = session.read({ through: index, beforeReply }).messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s));
-                const { messages, patches } = replyFrom(s, bubbles, action === 'send' ? [...history, ...input.map(m => toPhoneMessage(m, s))] : history, prompt.meta.innerVoiceRuleTokens > 0);
-                if (!messages.length) throw reject('角色没有返回可用的文字消息');
-                const notes = prompt.meta.blocks.some(b => b.id === 'notebook_rules' && !b.empty)
-                    ? parsed?.notes?.map(note => ({ ...note, recordId: id() })) : null;
-                const events = candidateEvents(parsed.candidates, {
-                    thread, group: s.group, sourceMsgId: input.at(-1)?.id ?? '', now: clock.now(),
-                    storyTime: messages[0].storyTime,
-                });
-                if (notes?.length) events.push({ id: id(), threadId: thread.id, memory: { notes, at: clock.now() } });
-                if (getSettings().feed.enabled && prompt.meta.blocks.some(b => b.id === 'feed_rules' && !b.empty)) {
-                    const lines = groupResult?.lines ?? parsed?.feed ?? [];
-                    if (lines.length) events.push(...chatFeedEvents(social, lines, {
-                        rows: s.rows, threadId: thread.id, lead: s.mainThreadId, userName: host.getUserName?.() || '用户',
-                        limits: getSettings().feed, actionIds: prompt.meta.feedActionIds, at: clock.now(), storyTime: messages[0].storyTime,
-                    }));
-                }
-                const sent = buildRoundRecord({ id: roundId, at: clock.now(), meta: prompt.meta, usage: result.usage, reply: result.text,
-                    notebook: ctx.getComposedState(s.chatId).threads[thread.id]?.notebook });
-                const reply = { id: id(), messages, ...(events.length && { events }), ...(sent && { sent }) };
-                if (visionPatches.length || patches.length) reply.patches = [...visionPatches, ...patches];
-                operation = action === 'send'
-                    ? { type: 'round', entry: { id: roundId, input, replies: [reply] } }
-                    : { type: 'addReply', roundId, reply };
             }
             const result = await session.commit(snapshot, operation);
             if (!result.ok) {
@@ -194,7 +211,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
             }
             changed();
             if (sharedUrl) await ctx.search.markShared(sharedUrl).catch(() => {});
-            for (const m of operation.entry?.input ?? []) bus.emit('message:added', { threadId: thread.id, msgId: m.id });
+            for (const m of operation.entry?.input ?? operation.entry?.messages ?? []) bus.emit('message:added', { threadId: thread.id, msgId: m.id });
             for (const m of operation.entry?.replies?.[0]?.messages ?? operation.reply?.messages ?? []) {
                 if (m.kind === 'retracted') ctx.retractions.show(thread.id, m.id, m.retracted.at);
                 bus.emit('message:added', { threadId: thread.id, msgId: m.id, ...(operation.reply && { again: true }) });

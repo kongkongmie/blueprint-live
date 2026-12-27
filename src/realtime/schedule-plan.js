@@ -1,3 +1,4 @@
+import { bondReason } from '../core/bond/state.js';
 import { isCardHolder } from '../memory/card-kind.js';
 import { labeled, promptLabel } from '../memory/prompts.js';
 // 实时引擎·日程编排：每日首开 / 长离线时按联系人批生成日程与预写消息（压缩模式），并按今日日程更新「在做什么 / 在线状态」。
@@ -68,7 +69,7 @@ export function buildBatchRequest(contact, view, worldInfo, zone, settings, { co
 export async function generateSchedules(d, run) {
     const { store, subApi, kernel, weather, getSettings, getState, logger } = d;
     const { now, settings, zone, view, curChatId, curStory, isLongOffline, offlineMs, summary } = run;
-    const contacts = Object.values(view.contacts ?? {}).filter(c => !isCardHolder(c, view.appData));
+    const contacts = Object.values(view.contacts ?? {}).filter(c => !isCardHolder(c, view.appData) && !bondReason(view.threads[c.id]?.bond));
     for (const c of contacts) {
         if (!run.current()) return;
         const phoneNow = store.getPhoneState();
@@ -106,6 +107,7 @@ export async function generateSchedules(d, run) {
         if (store.getChatKey() !== run.storyKey) return;
         const parsed = parseScheduleReply(res.text, { dateStr: zone.dateStr, offsetMinutes: zone.offsetMinutes, now, compressed: isLongOffline });
         await store.mutatePhone(p => {
+            if (bondReason(p.threads[c.id]?.bond)) return;
             p.schedules ??= {};
             p.schedules[c.id] = {
                 contactId: c.id,

@@ -18,7 +18,7 @@ export function createMeetSession(context, paint) {
     function restore(status) {
         if (s.sessionId && s.sessionId !== status.sessionId) Object.assign(s, initial);
         Object.assign(s, { place: status.place || '', intent: status.intent || '',
-            sessionId: status.sessionId, chatKey: status.chatKey, sky: chooseSky({ manual: status.sky || s.sky }),
+            sessionId: status.sessionId, visitOpening: status.visit && !status.segments.length, chatKey: status.chatKey, sky: chooseSky({ manual: status.sky || s.sky }),
             way: status.kind === 'stage' ? 'stage' : 'novel', segments: status.segments, recovery: status.phase === 'recovery' });
         if (status.text && !s.beats.length && !s[s.way]) s[s.way] = status.text;
     }
@@ -88,8 +88,11 @@ export function createMeetSession(context, paint) {
             } else if (sending) {
                 const result = stage() ? await api.sendStage(beats.length ? { sessionId, beats } : { sessionId, text: '' }) : await api.send({ sessionId, text });
                 s.segments.push(result);
-                s[s.way] = '';
-                if (stage()) s.beats = [];
+                if (!s.visitOpening) {
+                    s[s.way] = '';
+                    if (stage()) s.beats = [];
+                }
+                s.visitOpening = false;
             } else {
                 const change = last.stage ? api.changeStage : api.change;
                 s.segments[s.segments.length - 1] = await change({ sessionId, action });
@@ -107,6 +110,11 @@ export function createMeetSession(context, paint) {
             s.pending = s.partial = '';
             s.repaint?.(action === 'enter' ? 'start' : 'follow');
         }
+    }
+    if (!card) {
+        context.ctx.on('lifeMeet:committed', event => {
+            if (event.sessionId === s.sessionId && s.visitOpening && !s.busy) void init().catch(fail);
+        });
     }
     return { init, run, fail };
 }

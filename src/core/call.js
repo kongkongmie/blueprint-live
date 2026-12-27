@@ -1,3 +1,4 @@
+import { assertCanChat, bondReason } from './bond/state.js';
 import { brainFeaturePersona } from './brain-feature.js';
 // 打电话：在人生里和联系人通话。只走副 API；每说完一轮就记进手机存档的 callNow，
 // 挂断时变成聊天里的一条通话记录。中途关了网页，下次进来照样补成一条。
@@ -74,6 +75,7 @@ export function createCall(ctx) {
         Object.assign(call, { busy: true, error: '', waiting: kind });
         changed();
         try {
+            if (bondReason(store.getPhoneState()?.threads[call.contactId]?.bond)) await assertCanChat(ctx, call.contactId, { discover: true, call: true });
             const { messages, contact, userLabel } = stageRequest(ctx, { lifeId: call.lifeId, contactId: call.contactId, mode: 'call', input: kind, rounds: call.lines });
             const result = await subApi.request({ messages, signal: controller.signal, purpose: 'life-call', priority: 'interactive', manual: false });
             if (!live(id) || turn !== controller) return;
@@ -167,6 +169,7 @@ export function createCall(ctx) {
             async start(contactId) {
                 ready();
                 const lifeId = store.getLifeId();
+                if (bondReason(store.getPhoneState()?.threads[contactId]?.bond)) await assertCanChat(ctx, contactId, { discover: true, call: true });
                 const contact = store.getPhoneState()?.contacts?.[contactId];
                 if (lifeId == null || !contact || contact.kind === 'group') throw new LiveError('rejected', '现在只能给人生里的联系人打电话');
                 if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '线下模式进行中，散场之后再打');

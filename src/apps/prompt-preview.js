@@ -1,3 +1,4 @@
+import { bondChatPrompt } from '../core/bond/chat-prompt.js';
 // 本轮实际提示词只读预览（纯函数，0 网络请求）：按联系人当前世界模式与待发送草稿，组装将发给模型的 system / user 提示词。
 import { resolveContactWorld } from '../core/contact-world.js';
 import { buildChatMessages, estimateTokens } from '../memory/prompt-builder.js';
@@ -89,6 +90,7 @@ export function buildPromptPreview(data, contactId, kind, pending = null) {
         chatState,
         contactId,
         userBatchIds,
+        bondChat: bondChatPrompt(settings, contact, phone.threads?.[contactId]?.bond),
         story,
         now: world.clock,
         stickers: data.listStickers?.({ contactId }) ?? [],

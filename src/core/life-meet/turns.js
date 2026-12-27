@@ -1,3 +1,4 @@
+import { takeBond } from '../../memory/bond-lines.js';
 import { meetLife } from '../../storage/life-chats.js';
 import { fillNames } from '../../memory/macros.js';
 import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
@@ -5,7 +6,7 @@ import { readStage } from '../../memory/stage-format.js';
 import { splitNovel } from '../../memory/novel-format.js';
 import { MARK, lifeMeetError, sameChat, clone, startsMeet, trimmed } from './meet-shared.js';
 
-export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, state }, controls, journal, view, { generate }) {
+export function createMeetTurns({ me, host, st, kernel, store, bond, clock, uuid, state }, controls, journal, view, { generate }) {
     const { rows, current, emit, clear, check, persist, requireHost, bound, canNovel, refresh } = controls;
     const { mark, tagged, assertTurn, saveTurn, rollback } = journal;
     const { segment, collect } = view;
@@ -35,8 +36,18 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
                 if (active.storyOpening && !p.action && tagged(rows()[p.index], p, 'user')) {
                     rows()[p.index].extra.blueprintLiveStoryOpening = true;
                 }
-                row.mes = trimmed(row.mes);
-                if (row.swipes) row.swipes = row.swipes.map(trimmed);
+                const relation = takeBond(row.mes);
+                const restored = row.extra.blueprintLiveBondRestore || relation.act?.kind === 'restore';
+                const previous = p.before?.extra;
+                const { lifeId, contactId } = state.session;
+                const currentBond = restored && meetLife(store.getSettings(), lifeId)?.phone.threads?.[contactId]?.bond;
+                const baseline = previous?.blueprintLiveBondBaseline ?? (restored && currentBond?.theirs !== 'ok' && currentBond
+                    ? { theirs: currentBond.theirs, until: currentBond.until, found: currentBond.found } : null);
+                row.mes = trimmed(relation.text);
+                if (!row.mes) throw lifeMeetError('EMPTY_REPLY', '没有收到完整正文');
+                if (row.swipes) row.swipes[row.swipe_id ?? 0] = row.mes;
+                if (baseline) Object.assign(row.extra, { blueprintLiveBondBaseline: baseline, blueprintLiveBondRestore: !!restored });
+                if (row.swipe_info?.[row.swipe_id ?? 0]) row.swipe_info[row.swipe_id ?? 0].extra = clone(row.extra);
                 check();
                 const result = await segment(index);
                 const preparedRows = rows();
@@ -56,6 +67,8 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
                         if (!state.session.chatKey) Object.assign(record, { rows: clone(rows()), committedTurn: p.id });
                     });
                     check();
+                    if (baseline && restored && !previous?.blueprintLiveBondRestore) await bond?.applyTheirs(contactId, { theirs: 'ok' }, lifeId);
+                    if (baseline && !restored && previous?.blueprintLiveBondRestore) await bond?.applyTheirs(contactId, { ...baseline, undoRestore: true }, lifeId);
                     state.segments = [...state.segments.filter(s => s.floor !== index), result];
                     delete state.session.pending;
                     persist();
@@ -107,6 +120,7 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
     async function send({ sessionId, text }) {
         await controls.verifyOwner();
         check(sessionId);
+        if (state.session.visit && rows().length === state.session.start) return openVisit({ sessionId });
         if (!state.session.chatKey && canNovel()) {
             state.localNovel.requireRoute();
             return appendPair({ sessionId, text, produce: (signal, index, onText, input) =>
@@ -182,7 +196,8 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
         if (action === 'add' && !produce && !state.session.chatKey && canNovel()) {
             state.localNovel.requireRoute();
             produce = (signal, _, onText) => state.localNovel.produce({
-                text: rows()[index - 1]?.mes, index: index - 1, signal, onText,
+                text: index === state.session.start && state.session.visit ? '' : rows()[index - 1]?.mes,
+                index: index === state.session.start && state.session.visit ? index : index - 1, signal, onText,
             });
         }
         const p = { id: uuid(), index, action, before: clone(row) };
@@ -237,11 +252,28 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
         return { stopped: false };
     }
 
-    async function appendPair({ sessionId, text, user: makeUser, produce }) {
+    async function openVisit({ sessionId, produce }) {
+        if (!produce && !state.session.chatKey) {
+            state.localNovel.requireRoute();
+            produce = (signal, index, onText) => state.localNovel.produce({ text: '', index, signal, onText });
+        }
+        if (produce) return appendPair({ sessionId, produce, opening: true });
         await controls.verifyOwner();
         check(sessionId);
-        const input = openingInput(text);
-        const p = { id: uuid(), index: rows().length, text: String(text ?? '') };
+        const p = { id: uuid(), index: rows().length, opening: true };
+        return run(p, async () => {
+            if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
+            await generate(p, p.index, () => st.generate());
+            if (state.job.upstreamStopped) throw lifeMeetError('STOPPED', '已停止');
+            return p.index;
+        }, { generate: true });
+    }
+
+    async function appendPair({ sessionId, text, user: makeUser, produce, opening = false }) {
+        await controls.verifyOwner();
+        check(sessionId);
+        const input = opening ? '' : openingInput(text);
+        const p = { id: uuid(), index: rows().length, text: String(text ?? ''), ...(opening && { opening }) };
         return run(p, async assertTurn => {
             if (state.session.chatKey && !await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
             assertTurn();
@@ -256,11 +288,12 @@ export function createMeetTurns({ me, host, st, kernel, store, clock, uuid, stat
             mark(user, p, 'user');
             mark(ai, p, 'reply');
             ai.swipe_info = [{ send_date, extra: clone(ai.extra) }];
-            rows().push(user, ai);
+            if (!opening) rows().push(user);
+            rows().push(ai);
             await refresh();
-            return p.index + 1;
+            return p.index + Number(!opening);
         }, { generate: true });
     }
 
-    return { send, change, stop, appendPair };
+    return { send, change, stop, appendPair, openVisit };
 }

@@ -1,3 +1,4 @@
+import { knownMessage } from '../core/bond/state.js';
 export const FLOOR_KEY = 'blueprintLiveFloor';
 export const DEFAULT_ORIGINAL_LIMIT = 300;
 export const MAX_ORIGINAL_LIMIT = 1000;
@@ -22,7 +23,7 @@ export function readFloor(row, swipeId = row?.swipe_id) {
 // 只清理显示的补丁记录：不算「一轮」，不挡重抽，回退时保留。
 const isHideEntry = entry => !!entry?.id?.startsWith('hide:');
 // 用户对约定、红包、撤回等的操作同样不算「一轮」，但会随回退撤掉。
-const isSideEntry = entry => isHideEntry(entry) || /^(agr|feed|peek|set):/.test(entry?.id ?? '');
+const isSideEntry = entry => isHideEntry(entry) || /^(agr|bond|feed|peek|set):/.test(entry?.id ?? '');
 const lastIndex = entries => entries.findLastIndex(entry => !isSideEntry(entry));
 
 export function lastFloorEntry(floor) {
@@ -74,7 +75,7 @@ function validPatches(patches) {
 }
 
 function validReply(reply) {
-    return !!reply?.id && Array.isArray(reply.messages) && reply.messages.length > 0
+    return !!reply?.id && Array.isArray(reply.messages) && (reply.messages.length > 0 || reply.events?.some(event => event.bond))
         && validRecords(reply.messages) && validRecords(reply.events) && validPatches(reply.patches);
 }
 
@@ -144,7 +145,7 @@ export function replayFloors(rows, {
             if (summaries.length) notes.push(...summaries);
             else if (!stop) {
                 for (const message of messages.slice(messageStart)) {
-                    if (!message.text) continue;
+                    if (!knownMessage(message) || !message.text) continue;
                     const label = [message.threadName, message.speaker ?? message.senderName].filter(Boolean).join('｜');
                     notes.push(label ? `${label}：${message.text}` : message.text);
                 }
@@ -164,8 +165,8 @@ export function replayFloors(rows, {
 
     const count = originalLimit(limit);
     const historyEnd = messages.length - pendingInput.length;
-    const originals = count ? messages.slice(0, historyEnd).filter(visible).slice(-count) : [];
-    originals.push(...pendingInput.filter(visible));
+    const originals = count ? messages.slice(0, historyEnd).filter(m => knownMessage(m) && visible(m)).slice(-count) : [];
+    originals.push(...pendingInput.filter(m => knownMessage(m) && visible(m)));
     return { messages, events, phoneByFloor, originals, lastRound, replyFound };
 }
 

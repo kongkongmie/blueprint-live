@@ -1,3 +1,5 @@
+import { bondView } from '../bond/state.js';
+import { bondNote } from '../bond/chat.js';
 import { shownName } from '../../../../src/apps/kit.js';
 import { agreementCandidateCard, agreementPin, btn, empty, esc, go, heading, icon, messageBubble, timeSeparator, typingIndicator } from '../../parts.js';
 import { brainWelcome } from '../brain.js';
@@ -17,6 +19,7 @@ export function createThreadRenderer(page) {
         const c = v.contact;
         if (!c) return heading({ back: 'list', title: '联系人不存在' });
         const name = shownName(c);
+        const bond = bondView(data, c);
         const contactAvatar = data.getContactAvatar?.(c.id) ?? '';
         const userAvatar = data.getUserProfile?.()?.avatar ?? '';
         const m = v.meeting;
@@ -28,6 +31,7 @@ export function createThreadRenderer(page) {
         const slots = placeExperiences(v.items, page.experiences);
         const capsuleAt = at => slots.has(at) ? experienceCapsule(page.experiences[slots.get(at)], slots.get(at)) : '';
         const messageHTML = it => {
+            if (bond && it.msg?.bondNote) return bondNote(it.msg, bond, canSettle);
             if (it.type === 'sep') return timeSeparator(it.label);
             if (it.type === 'archive_sep') return `<div class="lv-archive-divider"><span>${esc(it.label)}</span></div>`;
             if (life && it.msg?.capsule?.candidates) { cards.set(it.msg.id, it.msg); return memoryCard(ctx, it.msg, el); }

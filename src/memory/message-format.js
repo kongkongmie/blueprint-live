@@ -1,3 +1,4 @@
+import { knownMessage } from '../core/bond/state.js';
 // 消息 → 纯文本（统一出口）：提示词、软小结、日程 / 改写的「最近聊天」都用它，不再各自手写 kind 判断。
 // 新消息 kind（表情 / 分享卡 / 图片）都在这里给出模型能读懂的文字回退。
 
@@ -121,7 +122,7 @@ export function messageLine(msg, name, me = '用户', { reply = false, lookup, i
 }
 
 export function recentPhoneMessages(thread, limit = 8, { summaries = [], excludeDiary = false } = {}) {
-    const messages = thread?.hotMessages ?? [];
+    const messages = (thread?.hotMessages ?? []).filter(knownMessage);
     const after = summaries.map(summary => {
         const end = summary.range?.toMsgId;
         const index = end ? messages.findLastIndex(message => message.id === end) : -1;

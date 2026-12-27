@@ -19,7 +19,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
 
     const phoneOnly = c0.personaSource === 'phone';
     const canDelete = !c0.isBrain && data.deleteContact && data.context?.get().lifeId != null && ctx.isEnabled();
-    const confirmDelete = () => ui.sheet(`<h2>删除${esc(shownName(c0))}？</h2>
+    const confirmDelete = () => ui.sheet(`<h2>删除${esc(shownName(c0))}的存档？</h2>
         <p>你们的聊天、约定、日程和小本本会一起删掉，无法恢复。TA 发过的动态还在，酒馆里线下模式的聊天记录也还在。</p>
         <div class="lv-sheetactions">${btn('keep', '留着', 'lv-paperbtn')}${btn('delete', '删除', 'lv-primary lv-life-danger')}</div>`, {
         ariaLabel: '删除联系人',
@@ -105,7 +105,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
             + webShareField
             + `<label class="lv-field">所在城市<input name="city" maxlength="40" value="${esc(form.city)}" placeholder="例如：上海、杭州（只存城市名）"></label>`
             + `<div class="lv-sheetactions">${onBack ? btn('back-card', '返回') : btn('close', '关闭')}<button class="lv-primary">保存档案</button></div>`
-            + `</form>` + (canDelete ? btn('ask-delete', '删除联系人', 'lv-link lv-delete-contact') : ''),
+            + `</form>` + (canDelete ? btn('ask-delete', '永久删除联系人及聊天存档', 'lv-link lv-delete-contact') : ''),
             {
                 ariaLabel: '联系人档案与人设',
                 wire: (s, close) => wire(s, {

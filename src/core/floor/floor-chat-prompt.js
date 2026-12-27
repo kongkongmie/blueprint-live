@@ -1,3 +1,4 @@
+import { knownMessage } from '../bond/state.js';
 import { cardMaterial } from '../../memory/card-import.js';
 import { floorMemory } from '../../memory/floor-record.js';
 import { buildChatMessages } from '../../memory/prompt-builder.js';
@@ -56,7 +57,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
         const personaCard = s.group ? groupRoster(s.group, contacts, personaOf) : thread.id === s.mainThreadId ? cardPersona : personaOf(saved ?? {});
         const story = storyAt(rows, index, settings.rules.storyHistory);
         // 历史大总结可能混有不可拆分的手机内容。只给角色安全的正文素材。
-        const withoutPhone = text => String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】|<!--\s*手机名片[^\n]*?-->/g, '');
+        const withoutPhone = text => String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】|<!--\s*(?:手机名片|手机关系)[^\n]*?-->/g, '');
         const safeStory = {
             ...story, megaTail: '', time: timeAt(rows, index).text,
             recent: story.recent.map(({ fm: { phone, ...fm }, ...item }) => ({ ...item, fm })),
@@ -82,7 +83,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
             },
             cardImport, contactId: thread.id, userBatchIds: input.map(m => m.id), story: safeStory,
             stickers: stickerNames(s),
-            quotePool: replay.messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s)),
+            quotePool: replay.messages.filter(m => knownMessage(m) && aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s)),
             now: clock.now(), userName: host.getUserName?.(), tavernPersona: host.getUserPersona?.(),
             budget: ctx.budgetTokens, offsetMinutes: ctx.offsetMinutes,
             ...(s.group ? { groupTask: { name: s.group.name, roster: groupRoster(s.group, contacts, () => '') } } : {}),
@@ -95,7 +96,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
     function webFeeds(s, input, signal) {
         const contact = getBaseState(s.chatId).contacts[s.thread.id] ?? s.contact ?? {};
         if (s.group || !ctx.search || !searchAllowed({ settings: getSettings(), contact })) return [];
-        const recent = session.read({ through: s.index, limit: 0 }).messages.filter(m => aliasOf(s, m.threadId) === s.thread.id).slice(-4);
+        const recent = session.read({ through: s.index, limit: 0 }).messages.filter(m => knownMessage(m) && aliasOf(s, m.threadId) === s.thread.id).slice(-4);
         const text = [...recent, ...input].filter(m => m.kind !== 'retracted').map(m => m.text ?? '').join(' ');
         const picked = ctx.search.pickCandidates({ text, persona: `${contact.personaCard ?? ''} ${contact.chatVoice ?? ''}` });
         ctx.search.refreshDue({ signal }).catch(() => {}); // 不等它，下一轮用上

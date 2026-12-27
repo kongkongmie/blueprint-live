@@ -9,7 +9,7 @@ const KEEP = 400;
 export function createArrivals({ store, kernel, clock, bus, logger = console, paused = () => false }) {
     const handlers = new Map();
     let timer = null, running = null;
-    const inLife = id => id != null;
+    const inLife = id => id !== 'brain';
     const items = lifeId => (inLife(lifeId) && store.scoped(lifeId).getPhoneState()?.arrivals) || [];
 
     function stop() { kernel.timers.clearTimeout(timer); timer = null; }
@@ -69,7 +69,7 @@ export function createArrivals({ store, kernel, clock, bus, logger = console, pa
             (!kind || item.kind === kind) && (!contactId || item.contactId === contactId) && (landed === undefined || !!item.landedAt === landed))),
         /** 给界面看的存档：没到的只留时间和种类，内容抹掉。 */
         sealed: phone => phone?.arrivals?.some(item => !item.landedAt)
-            ? { ...phone, arrivals: phone.arrivals.map(item => item.landedAt ? item : { ...item, data: {} }) } : phone,
+            ? { ...phone, arrivals: phone.arrivals.filter(item => item.landedAt || !item.data?.bondPlan).map(item => item.landedAt ? item : { ...item, data: {} }) } : phone,
         async open(id) {
             const lifeId = store.getLifeId();
             if (!items(lifeId).some(item => item.id === id && item.landedAt && !item.openedAt)) return;

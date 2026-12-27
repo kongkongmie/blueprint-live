@@ -131,6 +131,22 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
         observer.observe(state.doc.documentElement, { attributes: true, attributeFilter: ['data-bp-mode'] });
         const sc = api.scope();
         offEvents = [() => sc.dispose()];
+        if (live.floorVisits) offEvents.push(live.floorVisits.attach({
+            open: () => !!state.root && !state.readonlyOpen && !privacy.isLocked() && state.root.dataset.collapsed !== 'yes',
+            show: visit => state.pack.showVisitArrival?.(appApi(), visit),
+            close: () => collapse(false),
+        }));
+        if (live.lifeVisits) {
+            offEvents.push(live.lifeVisits.attach({
+                open: () => !!state.root && !state.readonlyOpen && !privacy.isLocked() && state.root.dataset.collapsed !== 'yes',
+                home: () => state.route.id === 'home',
+                show: (visit, signal) => state.pack.showVisitArrival?.(appApi(), visit, signal),
+                close: visit => navigate('chat/' + visit.contactId + '/pages'),
+            }));
+            const visits = new state.win.MutationObserver(() => live.lifeVisits.wake());
+            visits.observe(state.root, { attributes: true, attributeFilter: ['data-collapsed'] });
+            offEvents.push(() => visits.disconnect());
+        }
         chime.start();
         const progress = new Map();
         sc.on('memory:busy', ({ id, kind }) => {
@@ -140,7 +156,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
         });
         offEvents.push(() => { for (const finish of progress.values()) finish(); });
         sc.on('session:frozen', showFrozen);
-        sc.on('privacy-lock:changed', onPrivacyChange);
+        sc.on('privacy-lock:changed', payload => { onPrivacyChange(payload); live.floorVisits?.wake(); });
         sc.on('save:notice', ({ type }) => {
             if (SAVE_NOTES[type]) toast(SAVE_NOTES[type]);
             if (type === 'frozen') scheduleRefresh('save:notice');

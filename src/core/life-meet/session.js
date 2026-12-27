@@ -146,7 +146,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
     /** 在酒馆里：长文和对戏都写进专属聊天；独立版：写在手机自己的存档里。 */
     const route = () => st && host.capabilities?.dedicatedMeet !== false ? 'dedicated' : 'local';
 
-    async function enter({ lifeId, contactId, kind = 'novel', cardChoice, place = '', intent = '', sky = '', weather = '', length = 800 }) {
+    async function enter({ lifeId, contactId, kind = 'novel', cardChoice, place = '', intent = '', sky = '', weather = '', length = 800, visit = false, validateVisit }) {
         kernel.guard();
         if (state.opening || state.session) throw lifeMeetError('HOST_BUSY', '线下模式已在进行');
         state.opening = true;
@@ -182,13 +182,14 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             if (chatKey && Object.entries(bindings.dedicatedChats ?? {}).some(([id, ref]) => id !== contactId && sameChat(ref, chatKey))) {
                 throw lifeMeetError('CHAT_CHANGED', '专属聊天已绑定到别的联系人');
             }
-            const setup = { kind, place: clean(place), intent: cleanIntent(intent), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
+            const setup = { ...(visit && { visit }), kind, place: clean(place), intent: cleanIntent(intent), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
             if (chatKey && (chatKey.avatar !== avatar || sameChat(chatKey, returnKey))) throw lifeMeetError('CHAT_CHANGED', '角色卡与专属聊天绑定不符，或已在专属聊天');
             await verifyOwner();
             if (chatKey && existing) await st.verify(chatKey);
             else if (chatKey) await st.create(chatKey, carry && Array.isArray(imported.rows) ? imported.rows : []);
             kernel.guard();
             await verifyOwner();
+            if (visit && validateVisit && !validateVisit()) throw lifeMeetError('HOST_BUSY', '来访已取消');
             state.session = { sessionId: uuid(), lifeId, contactId, chatKey, returnKey, draft, ...setup, at: clock.now(), start: null };
             persist();
             pause();

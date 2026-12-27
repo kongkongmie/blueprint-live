@@ -1,3 +1,4 @@
+import { knownMessage } from '../core/bond/state.js';
 import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
 import { storyChatKey } from '../core/story-chat-key.js';
 import { isBlankNote, tokenize } from './output-protocol.js';
@@ -17,7 +18,7 @@ import { buildTask } from './request.js';
 import { renderTemplate, resolvePrompt } from './prompts.js';
 
 export function getUnsummarizedMessages(thread) {
-    const msgs = (thread?.hotMessages ?? []).filter(m => m && m.deliveryState === 'sent' && m.kind !== 'sep');
+    const msgs = (thread?.hotMessages ?? []).filter(m => knownMessage(m) && m.deliveryState === 'sent' && m.kind !== 'sep');
     const cursorId = thread?.softSummaryCursor?.lastMsgId;
     if (!cursorId) return msgs;
     const idx = msgs.findIndex(m => m.id === cursorId);

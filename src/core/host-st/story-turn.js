@@ -45,7 +45,7 @@ export function createStoryTurn({ ctx, win }) {
          * 失败（被中止 / 没写出新楼 / 超时 / 报错）：reject，并自动撤回引导用户楼——只删本次写入的那一条
          * （MESSAGE_SENT 的楼层 id + 内容双重核对，后面已有 AI 楼则不删），错误上带 guideRetracted: true | false。
          */
-        async requestStoryTurn({ timeoutMs = 180_000, guide = '', validate = () => {} } = {}) {
+        async requestStoryTurn({ timeoutMs = 180_000, guide = '', visit, validate = () => {} } = {}) {
             const c = ctx();
             if (c.onlineStatus === 'no_connection') throw new Error('酒馆主线路未连接，请连接后重试');
             // 宏在填进输入框前就展开：酒馆发送时也会展开，先展开才能按原文认回这一楼、撤得掉。
@@ -89,6 +89,7 @@ export function createStoryTurn({ ctx, win }) {
                 if (row?.is_user !== true || String(row.mes ?? '').trim() !== line) return;
                 sentIdx = id;
                 (row.extra ??= {}).blueprintLiveStoryGuide = row.mes;
+                if (visit) row.extra.blueprintLiveVisit = structuredClone(visit);
             };
             eventSource.on(types.GENERATION_ENDED, onEnd);
             eventSource.on(types.GENERATION_STOPPED, onStop);

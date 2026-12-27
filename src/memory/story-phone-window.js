@@ -1,3 +1,4 @@
+import { knownMessage } from '../core/bond/state.js';
 import { replayFloors } from '../storage/floor-replay.js';
 import { describeTranscript } from './message-format.js';
 import { richSentence } from './rich-sentence.js';
@@ -29,7 +30,7 @@ export function buildStoryPhoneWindow(rows, { type, budget, userName, settings =
     const seen = new Set();
     for (const message of messages) {
         const scope = message.visibility ?? 'private';
-        if (!['private', 'group', 'public'].includes(scope)
+        if (!knownMessage(message) || !['private', 'group', 'public'].includes(scope)
             || ['retracted', 'inner_voice', 'sep', 'system_note'].includes(message.kind)
             || !visible(message)) continue;
         const rich = richSentence(message, user);

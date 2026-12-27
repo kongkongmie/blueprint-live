@@ -1,3 +1,4 @@
+import { knownMessage } from './bond/state.js';
 // 三层可见性裁剪器。不是靠提示词叮嘱，而是在组装请求前物理过滤：
 // 所有提示词 / Live近况 / 第三方 promptContext 必须经过 selectVisibleContext。
 // scope：
@@ -92,6 +93,11 @@ export function selectVisibleContext(state, scope) {
         }
         default:
             throw new TypeError(`未知可见性作用域：${scope.kind}`);
+    }
+    for (const t of Object.values(out.threads)) {
+        if (t.hotMessages) t.hotMessages = t.hotMessages.filter(knownMessage);
+        delete t.bond;
+        delete t.bondSince;
     }
     return out;
 }

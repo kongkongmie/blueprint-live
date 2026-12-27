@@ -4,6 +4,7 @@ import { btn, esc, icon, portrait } from '../../parts.js';
 import { wire } from '../shared.js';
 import { openPeek } from '../peek.js';
 import { openContactEditSheet } from './profile-edit.js';
+import { profileBond } from '../bond/profile.js';
 import { nickBlock } from '../nickname.js';
 
 export function openOfflineMeetSheet(ctx, contact) {
@@ -23,6 +24,7 @@ export function openContactProfileSheet(ctx, contactId, { onUpdated } = {}) {
     if (!c) return;
     const again = () => openContactProfileSheet(ctx, contactId, { onUpdated });
     const on = ctx.isEnabled(), life = data.context?.get().type === 'life';
+    const bond = profileBond(ctx, c, again);
     const book = data.getNotebook?.(contactId) ?? {};
     const pact = data.getAgreements(contactId, 'active')[0];
     const post = data.feed?.list('moments').find(p => p.author.kind === 'contact' && p.author.contactId === contactId);
@@ -40,10 +42,11 @@ export function openContactProfileSheet(ctx, contactId, { onUpdated } = {}) {
         ${about ? `<p class="lv-whoabout">${esc(about)}${about.length === 90 ? '…' : ''}</p>` : ''}
         ${actions.length ? `<nav class="lv-whoacts" aria-label="和 TA">${actions.map(([, act, glyph, name]) => btn(act, `${icon(glyph, 22)}<span>${name}</span>`)).join('')}</nav>` : ''}
         <dl class="lv-whofacts">${line('你们', book.relation?.text || (c.isBrain ? '' : '还没写。聊久了，TA 会自己记下'), !c.isBrain && on && data.getNotebook ? btn('journal:relation', '改', 'lv-link', '改你们的关系') : '')}${line('此刻', c.doing)}${line('约定', pact && [pact.text, pact.whenText].filter(Boolean).join(' · '))}${line('朋友圈', post?.text)}</dl>
-        <div class="lv-sheetactions">${btn('edit-profile', '编辑档案', 'lv-paperbtn')}${btn('close', '关闭', 'lv-link')}</div>`, {
+        ${bond.html}<div class="lv-sheetactions">${btn('edit-profile', '编辑档案', 'lv-paperbtn')}${btn('close', '关闭', 'lv-link')}</div>`, {
         ariaLabel: `${shownName(c)}的资料`,
         wire: sheet => wire(sheet, {
             ...head.handlers,
+            relation: bond.relation,
             peek: () => openPeek(ctx, contactId, again),
             journal: tab => openNotebook(ctx, contactId, tab, again),
             'edit-profile': () => openContactEditSheet(ctx, contactId, { onUpdated, onBack: again }),

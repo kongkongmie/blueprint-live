@@ -169,7 +169,7 @@ export function messageBubble(item, ctx = {}) {
         ? btn(`retry-vision:${msg.id}`, '识图失败 · 重新识图', 'lv-link') : '';
     const note = isArchived ? '' : ({ delivered_busy: '已送达 · 对方正在忙', delivered_asleep: '已送达 · 对方可能睡了' }[msg.deliveryState] ?? '');
     const pending = !isArchived && msg.deliveryState === 'pending' ? '<div class="lv-delivery" data-pending>发送中…</div>' : '';
-    return `<article class="lv-msg ${mine ? 'lv-mine' : 'lv-theirs'} ${continued ? 'lv-continued' : ''} ${isArchived ? 'lv-archived' : ''}" data-msg="${esc(msg.id)}"${item.retracting ? ' data-retracting' : ''}>${face}<div class="lv-msgbody">${speaker}${kindCls ? quote : ''}<div class="lv-bubble ${kindCls} ${isDraft ? 'lv-draft' : ''}" aria-label="${aria}">${attached}${kindCls ? '' : quote}${body}</div>${said}${byUser}${voice}${draftMeta}${failed}${visionFailed}${note ? `<div class="lv-delivery">${note}</div>` : ''}${pending}</div></article>`;
+    return `<article class="lv-msg ${mine ? 'lv-mine' : 'lv-theirs'} ${continued ? 'lv-continued' : ''} ${isArchived ? 'lv-archived' : ''}" data-msg="${esc(msg.id)}"${item.retracting ? ' data-retracting' : ''}>${face}<div class="lv-msgbody">${speaker}${kindCls ? quote : ''}<div class="lv-bubble ${kindCls} ${isDraft ? 'lv-draft' : ''}" aria-label="${aria}">${attached}${kindCls ? '' : quote}${body}</div>${said}${byUser}${voice}${draftMeta}${failed}${visionFailed}${note ? `<div class="lv-delivery">${note}</div>` : ''}${pending}</div>${msg.deliveryState === 'refused' ? '<span class="lv-bond-refused" role="img" aria-label="未送达" title="未送达">!</span>' : ''}</article>`;
 }
 
 export function agreementPin(a) {

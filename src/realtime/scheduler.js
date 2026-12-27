@@ -1,3 +1,5 @@
+import { expireBonds, expiringBond } from '../core/bond/expiry.js';
+import { bondReason, knownMessage } from '../core/bond/state.js';
 // 实时引擎（tick(now)）：同世 / 平行陪伴下的每日日程批生成 + 到点揭晓 + 冲突合批改写 + 长离线压缩（≥48h）。
 // 仅在总开关开、且存在开启现实作息的非剧情附属联系人时才挂心跳定时器；无副 API 严格 0 请求。
 // 本文件只做「心跳编排 + tick 串行化」；日程解析在 schedule-parse.js，日程生成与在场状态在 schedule-plan.js，
@@ -18,7 +20,7 @@ export const LONG_OFFLINE_MS = 48 * HOUR_MS;
 export function lastActiveAt(phone) {
     let last = Math.max(phone.realtime?.lastTickAt || 0, phone.realtime?.lastSeenAt || 0);
     for (const t of Object.values(phone.threads ?? {})) {
-        for (const m of t.hotMessages ?? []) if (m.from === 'me' && m.createdAt > last) last = m.createdAt;
+        for (const m of t.hotMessages ?? []) if (knownMessage(m) && m.from === 'me' && m.createdAt > last) last = m.createdAt;
     }
     return last;
 }
@@ -46,7 +48,7 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
 
     function scheduleNextHeartbeat() {
         clearHeartbeat();
-        if (!hasRoutineActive()) return;
+        if (!kernel.isEnabled() || (!hasRoutineActive() && !Object.values(store.getPhoneState()?.threads ?? {}).some(t => expiringBond(t.bond)))) return;
         const ms = Math.max(10_000, Number(getSettings().realtime?.tickMs ?? 60_000));
         timerId = kernel.timers.setTimeout(() => {
             timerId = null;
@@ -74,11 +76,13 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
 
     async function runTick(now, lifeId) {
         const summary = { revealed: [], generated: 0, rewritten: 0, voided: 0, summarized: 0, longOffline: false };
-        if (!kernel.isEnabled() || isGated() || store.getLifeId() !== lifeId) return summary;
+        if (!kernel.isEnabled() || store.getLifeId() !== lifeId) return summary;
         const scope = lifeId == null ? store : store.scoped(lifeId);
         const deps = { ...baseDeps, store: scope, getState: id => getState(id, lifeId) };
         if (!Number.isFinite(now)) throw new TypeError('无效时钟');
 
+        await expireBonds(scope, now, bus);
+        if (!kernel.isEnabled() || isGated() || store.getLifeId() !== lifeId) return summary;
         const settings = getSettings();
         const zone = resolveZoneParts(now, { offsetMinutes });
         const phone0 = scope.getPhoneState();
@@ -127,7 +131,7 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
         const threshold = settings.rules?.softSummaryEvery ?? 40;
         for (const [tid, thread] of Object.entries(latestView.threads ?? {})) {
             if (!current()) return summary;
-            if (!latestView.contacts[tid]) continue;
+            if (!latestView.contacts[tid] || bondReason(thread.bond)) continue;
             if (!shouldSummarizeThread(thread, { threshold, todayStr: zone.dateStr, offsetMinutes: zone.offsetMinutes })) continue;
             try {
                 const sr = await summarizeThread({

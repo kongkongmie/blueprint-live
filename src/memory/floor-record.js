@@ -1,3 +1,4 @@
+import { knownMessage } from '../core/bond/state.js';
 import { agreementNotes } from '../core/floor-agreements.js';
 import { feedNotes } from '../core/floor-feed.js';
 import { peekNotes } from '../core/floor-peek.js';
@@ -23,7 +24,7 @@ export function floorChronicle(replay, index, userName) {
     const conversations = new Map();
     const names = new Map();
     for (const m of replay.messages) {
-        if (m.floorIndex !== index || m.kind === 'retracted' || m.kind === 'inner_voice' || m.visibility === 'internal' || m.byUser) continue; // 替 TA 发的那句由 peekNotes 写
+        if (!knownMessage(m) || m.floorIndex !== index || m.kind === 'retracted' || m.kind === 'inner_voice' || m.visibility === 'internal' || m.byUser) continue; // 替 TA 发的那句由 peekNotes 写
         const note = m.kind === 'system_note' && !!m.targetId;
         // 同楼红包、转账的结果已写在那条消息里，回执不重复。
         if (note && replay.messages.some(t => t.id === m.targetId && t.floorIndex === index)) continue;

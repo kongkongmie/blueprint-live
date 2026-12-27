@@ -17,7 +17,7 @@ export function createTurnView({ st, state }, { rows }) {
 
     async function segment(index, source = rows()) {
         const row = source[index];
-        const user = source[index - 1];
+        const user = source[index - 1]?.is_user && index > state.session.start ? source[index - 1] : undefined;
         const swipeId = row.swipe_id ?? 0;
         const stage = !!row.extra?.[STAGE_KEY];
         return {

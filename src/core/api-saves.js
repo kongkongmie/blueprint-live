@@ -58,6 +58,8 @@ export function createSavesApi({ kernel, host, store, bus }) {
                 delete msg.turnId;
             }
             copy.lastReadMsgId = copy.hotMessages.at(-1)?.id ?? null;
+            const { bond, bondSince } = p.threads[id] ?? {};
+            if (bond) Object.assign(copy, { bond, bondSince });
             p.threads[id] = copy;
         }),
         async openContactSave(id, chatId) {

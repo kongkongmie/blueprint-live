@@ -1,6 +1,7 @@
 import { brainFeaturePersona } from './brain-feature.js';
 // 「一次写完、封着等」的共用底子：信箱和交换日记都从这里发请求、记忙闲、在聊天里留条。
 // 写的东西先存成草稿，哪一步失败都原样留着，错误记在草稿上；落完盘才算不忙。
+import { takeBond } from '../memory/bond-lines.js';
 import { buildStageMessages } from '../memory/stage-prompt.js';
 import { clockText } from '../memory/relative-time.js';
 import { resolvePhoneClock, resolveZoneParts } from '../realtime/clocks.js';
@@ -56,7 +57,10 @@ export function createLifeWriter(ctx, { purpose, changed }) {
                 const result = await subApi.request({ messages, signal: controller.signal, purpose, priority: 'interactive', manual: false });
                 controller.signal.throwIfAborted();
                 if (lifeId === 'brain' && store.getLifeId() !== lifeId) throw new LiveError('cancelled', '手机已切换');
-                return await commit(parse(result.text, contact.name));
+                const relation = kind === 'letter' ? takeBond(result.text) : { text: result.text };
+                const saved = await commit(parse(relation.text, contact.name));
+                if (relation.act?.kind === 'restore') await ctx.bond?.applyTheirs(contactId, { theirs: 'ok' }, lifeId);
+                return saved;
             } catch (error) {
                 const message = controller.signal.aborted ? '' : error?.message || '没有成功，再试一次';
                 await keep({ ...draft, ...(message && { error: message }) }).catch(reason => logger.warn?.('[蓝图Live] 草稿没存上', reason));

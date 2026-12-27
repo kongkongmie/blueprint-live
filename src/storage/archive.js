@@ -1,3 +1,4 @@
+import { knownMessage } from '../core/bond/state.js';
 // 纯归档逻辑（无 DOM、无网络、无持久化副作用）：判定哪些已软小结热消息可封入历史分片、生成分片计划与载体。
 export const DEFAULT_HOT_LIMIT = 300;
 export const MIN_HOT_LIMIT = 100;
@@ -35,7 +36,7 @@ export function validateShardFileRef(fileRef) {
 
 /** 仅允许已落定 sent 的消息进分片；草稿、待发送、失败、忙线/睡着暂留及进行中 turn 一律不封。 */
 export function isSealableMessage(msg, thread) {
-    if (!msg || typeof msg !== 'object') return false;
+    if (!knownMessage(msg) || typeof msg !== 'object') return false;
     if (typeof msg.id !== 'string' || !msg.id) return false;
     if (msg.draft) return false;
     if (msg.deliveryState !== 'sent') return false;

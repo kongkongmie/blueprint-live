@@ -94,6 +94,7 @@ export function createMeetView(context, weather) {
         if (s.busy) return `<footer class="lv-pen">${s.writing && !stage() ? '<p class="lv-mwait">长文写得久，常要一两分钟。可以先去别的页面，写好了会留在这里。</p>' : ''}<div class="lv-mtools">${s.writing ? '正在写…' + button('stop', '停止') : s.leaving ? '正在收好这段故事…' : '请稍候…'}</div></footer>`;
         const row = stage() ? `<div class="lv-mtools">${Object.entries(labels).map(([k, v]) => button('kind:' + k, v, pressed(k === s.kind))).join('')}${button('plus', I.plus, 'aria-label="再添一段"')}</div>
         <div class="lv-mqueue">${s.beats.map((b, i) => button('edit:' + i, esc(labels[b.kind] + ' · ' + b.text))).join('')}</div>` : '';
+        if (s.visitOpening) return `<footer class="lv-pen">${note()}${button('start', '重试 TA 的开场')}</footer>`;
         const start = s.segments.length || (stage() && s.beats.length) ? '' : button('start', '直接开始写', s[s.way].trim() ? 'hidden' : '');
         const hint = stage() ? ({ say: '你说……', act: '你做了什么', think: '只有自己看得见' })[s.kind] : start ? '也可以自己写开头' : '接着写，或只说想做什么';
         return `<footer class="lv-pen">${note()}${start}${row}<div class="lv-penrow"><textarea rows="1" aria-label="写下一段" placeholder="${hint}">${esc(s[s.way])}</textarea>${button('send', I.pen, 'class="lv-msend" aria-label="发出"')}</div></footer>`;

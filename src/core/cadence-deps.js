@@ -1,3 +1,6 @@
+import { takeBond } from '../memory/bond-lines.js';
+import { bondChatPrompt } from './bond/chat-prompt.js';
+import { bondReason, bondText, knownMessage } from './bond/state.js';
 // 手机聊天节奏器（cadence）的依赖装配：怎么拼请求（读正文 / 钟 / 天气 / 纪念日）、怎么落气泡与约定候选。
 // 请求构建严格按联系人所属正文（homeChat）取世界模式与楼层，跨卡时绝不拿当前聊天的楼层冒充对方。
 import { memoryWork, notesOn, putNote, recentQuery } from '../memory/notebook.js';
@@ -98,6 +101,8 @@ export function createCadenceModule(ctx) {
                 }
             },
             buildRequest: async turn => {
+                const reason = bondReason(scopeOf(turn).getPhoneState()?.threads[turn.threadId]?.bond);
+                if (reason) throw new Error(bondText(reason));
                 await ctx.links.ready(scopeOf(turn), turn.threadId, turn.userMsgIds ?? [], turn.controller?.signal);
                 if (turn.lifeId === BRAIN) return ctx.brain.request(turn);
                 const curChatId = turn.lifeId ?? host.getChatId?.();
@@ -123,7 +128,7 @@ export function createCadenceModule(ctx) {
                 turn.allowSearch = !group && searchAllowed({ settings, contact });
                 turn.feedCandidates = [];
                 if (turn.allowSearch) {
-                    const hot = view.threads[turn.threadId]?.hotMessages ?? [];
+                    const hot = (view.threads[turn.threadId]?.hotMessages ?? []).filter(knownMessage);
                     const batch = hot.filter(m => turn.userMsgIds.includes(m.id));
                     const recent = hot.filter(m => !turn.userMsgIds.includes(m.id)).slice(-4);
                     const text = [...recent, ...batch].filter(m => m.kind !== 'retracted').map(m => m.text ?? '').join(' ');
@@ -149,6 +154,7 @@ export function createCadenceModule(ctx) {
                 }
                 turn.canMail = !group && turn.lifeId != null && ctx.mail.canPost(scopeOf(turn).getPhoneState(), turn.threadId);
                 const buildPrompt = () => {
+                    turn.bondChat = bondChatPrompt(settings, contact, scopeOf(turn).getPhoneState()?.threads[turn.threadId]?.bond);
                     const me = ctx.me(turn.lifeId ?? null);
                     if (!inSave(turn)) throw new Error('存档已切换');
                     const fresh = { ...getComposedState(curChatId, turn.lifeId ?? null), worldMode };
@@ -177,7 +183,7 @@ export function createCadenceModule(ctx) {
                         cadenceMode: settings.rules.replyCadence,
                         allowSearch: turn.allowSearch,
                         feedCandidates: turn.feedCandidates,
-                        canMail: turn.canMail, mailNote: !group && turn.lifeId != null ? [ctx.mail, ctx.diary].map(m => m.note(scopeOf(turn).getPhoneState(), turn.threadId)).filter(Boolean).join('\n') : '',
+                        bondChat: turn.bondChat, canMail: turn.canMail, mailNote: !group && turn.lifeId != null ? [ctx.mail, ctx.diary].map(m => m.note(scopeOf(turn).getPhoneState(), turn.threadId)).filter(Boolean).join('\n') : '',
                         ...(brief && { groupTask: brief.task }),
                     });
                     turn.promptMeta = prompt.meta;
@@ -225,7 +231,19 @@ export function createCadenceModule(ctx) {
                 const view = getComposedState(turn.chatId, turn.lifeId ?? null);
                 const contact = view.contacts[turn.threadId] ?? null;
                 if (isLifeGroup(contact)) return parseGroupReply(splitFeed(stripThinking(text)).text, view.groups[turn.threadId], view.contacts, stickers.knownNames(null), turn.promptMeta?.userLabel);
-                return parseReply(text, { speaker: contact?.name, stickers: stickers.knownNames(contact), innerVoice: turn.promptMeta?.innerVoiceRuleTokens > 0 });
+                const bond = turn.bondChat ? takeBond(text, { kinds: ['delete', 'block'] }) : { text, act: null };
+                const bondAct = ['delete', 'block'].includes(bond.act?.kind) ? bond.act : null;
+                return { ...parseReply(bond.text, { speaker: contact?.name, stickers: stickers.knownNames(contact),
+                    innerVoice: turn.promptMeta?.innerVoiceRuleTokens > 0 }), bondAct, cleanText: bond.text };
+            },
+            afterBubbles: async turn => {
+                const act = turn.reply.bondAct;
+                if (!act || !kernel.isEnabled() || store.getLifeId() !== (turn.lifeId ?? null)
+                    || bondReason(scopeOf(turn).getPhoneState()?.threads[turn.threadId]?.bond)) return;
+                await ctx.bond.applyTheirs(turn.threadId, {
+                    theirs: act.kind === 'delete' ? 'deleted' : 'blocked',
+                    until: act.hours ? clock.now() + act.hours * 3600000 : 0,
+                });
             },
             addBubble: async (turn, rawBubble, index) => {
                 // 真实分享：本轮允许才发；转发只认本轮给出的编号，一轮最多一条；找不到一律静默，不影响文字回复
@@ -248,13 +266,13 @@ export function createCadenceModule(ctx) {
                 let added = null;
                 await scopeOf(turn).mutatePhone(state => {
                     const thread = state.threads[turn.threadId];
-                    if (!thread || thread.hotMessages.some(m => m.turnId === turn.turnId && m.bubbleIndex === index && m.from !== 'me')) return;
+                    if (!thread || bondReason(thread.bond) || thread.hotMessages.some(m => m.turnId === turn.turnId && m.bubbleIndex === index && m.from !== 'me')) return;
                     const stamp = turn.storyTime !== undefined ? turn.storyTime : (isContactHomeChat(state.contacts[turn.threadId], curChatId) ? fallbackStory : '');
                     let payload = bubble;
-                    if (bubble.kind === 'receipt') payload = settlePayment(thread.hotMessages, bubble.action);
+                    if (bubble.kind === 'receipt') payload = settlePayment(thread.hotMessages.filter(knownMessage), bubble.action);
                     if (retractAt != null) payload = { kind: 'retracted', retracted: { by: turn.threadId, at: retractAt, text: bubble.text, seenByUser: false } };
                     if (bubble.quoteKeyword) {
-                        const quoteId = matchQuote(thread.hotMessages, bubble.quoteKeyword);
+                        const quoteId = matchQuote(thread.hotMessages.filter(knownMessage), bubble.quoteKeyword);
                         payload = { kind: 'text', text: bubble.text, ...(quoteId ? { quoteId } : {}) };
                     }
                     if (!payload) return;

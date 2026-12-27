@@ -176,7 +176,7 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
                     if (Number.isSafeInteger(result.usage?.output) && result.usage.output >= 0) entry.outputTokens = result.usage.output;
                 }
                 const emptyTruncation = (purpose === 'live-clean' || purpose === 'peek') && /^(length|max_tokens)$/i.test(entry.finishReason ?? '');
-                if ((!result.text?.trim() && !emptyTruncation) || (purpose === 'live-chat' && isThinkingOnly(result.text))) {
+                if ((!result.text?.trim() && !emptyTruncation && !opts.allowEmpty) || (purpose === 'live-chat' && isThinkingOnly(result.text))) {
                     if (result.text?.trim()) entry.message = THINKING_ONLY_MESSAGE;
                     throw new LiveError('empty', '模型返回为空', { route });
                 }

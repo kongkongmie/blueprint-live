@@ -137,6 +137,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
         if (!initial && state.route.id !== next.id) state.previous = state.route.id === 'add-to-home' ? 'settings' : state.route.id;
         state.route = { ...next, path };
         render();
+        live?.lifeVisits?.wake();
     }
 
     function render() {

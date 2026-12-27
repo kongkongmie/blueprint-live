@@ -124,8 +124,8 @@ export function createChatEdit(ctx) {
                 if (notebook) for (const own of [ctx.mail, ctx.diary]) own?.forget(phone, threadId); // 信箱和日记是两个人的东西，只有连记忆一起清时才当没发生过
                 // 主脑的「目前的关系 / TA 知道的我」是资料页里填的，清聊天不动
                 const kept = !notebook ? ['notebook', 'relationNow', 'knowsUser'] : threadId === 'brain' ? ['relationNow', 'knowsUser'] : [];
-                const { kind, visibility, participantIds, autoNotes, name } = old;
-                install(phone, threadId, { ...createThread(threadId, kind), visibility, participantIds, ...(autoNotes !== undefined && { autoNotes }), ...(name !== undefined && { name }),
+                const { kind, visibility, participantIds, autoNotes, name, bond, bondSince } = old;
+                install(phone, threadId, { ...createThread(threadId, kind), visibility, participantIds, ...(bond && { bond, bondSince }), ...(autoNotes !== undefined && { autoNotes }), ...(name !== undefined && { name }),
                     ...Object.fromEntries(kept.filter(k => old[k]).map(k => [k, old[k]])) });
             });
             bus.emit('feats:did', { act: 'clear', contactId: threadId });
@@ -178,7 +178,10 @@ export function createChatEdit(ctx) {
                 const [next] = branches.list.splice(at, 1, pack(phone, threadId, branches.name));
                 branches.name = next.name;
                 dropOwned(phone, threadId);
-                install(phone, threadId, structuredClone(next.thread));
+                const thread = structuredClone(next.thread);
+                const { bond, bondSince } = phone.threads[threadId];
+                Object.assign(thread, { bond, bondSince });
+                install(phone, threadId, thread);
                 phone.agreements.push(...structuredClone(next.agreements ?? []));
                 phone.chronicles.push(...structuredClone(next.chronicles ?? []));
                 for (const key of ['later', 'reminders']) if (next[key]) phone[key] = structuredClone(next[key]);

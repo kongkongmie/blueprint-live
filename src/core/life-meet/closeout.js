@@ -163,7 +163,7 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
         const view = active ? null : await controls.readFresh(VIEW);
         return { sessionId: s.sessionId, lifeId: s.lifeId, contactId: s.contactId, chatKey: s.chatKey,
             phase: (active ? state.job?.phase : null) ?? (!active || s.pending || s.leaving || s.chatKey && !sameChat(current(), s.chatKey) ? 'recovery' : 'ready'), text: s.restoredText,
-            intent: s.intent, place: s.place, sky: s.sky, kind: s.kind,
+            intent: s.intent, place: s.place, sky: s.sky, kind: s.kind, ...(s.visit && { visit: true }),
             segments: active && (!s.chatKey || sameChat(current(), s.chatKey)) ? await collect() : view?.sessionId === s.sessionId ? view.segments : [] };
     }
 

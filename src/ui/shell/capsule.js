@@ -73,6 +73,7 @@ export function createCapsule({ $, api, privacy, live, hostWin, hostDoc, state }
         }
     }
     function expand() {
+        live.floorVisits?.wake();
         closeCapsuleMenu();
         const wasCollapsed = state.root.dataset.collapsed === 'yes';
         state.root.dataset.collapsed = 'no';

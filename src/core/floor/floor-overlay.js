@@ -3,7 +3,7 @@ import { createThread } from '../../storage/schema.js';
 import { applyAgreements } from '../floor-agreements.js';
 import { groupsFrom } from '../floor-groups.js';
 
-export function createFloorOverlay(floor, position, { toPhoneMessage }, drafts, feed) {
+export function createFloorOverlay(floor, position, { toPhoneMessage }, drafts, feed, bond) {
     const { session, state } = floor;
     const { status, locate, aliasOf } = position;
     const { floorDrafts, draftTargetAt } = drafts;
@@ -33,6 +33,12 @@ export function createFloorOverlay(floor, position, { toPhoneMessage }, drafts, 
             };
         }
         for (const gone of Object.keys(loc.merged)) { delete contacts[gone]; delete threads[gone]; }
+        const bonds = bond.read(loc, st.floorIndex, replay.events);
+        for (const tid of st.threadIds) {
+            if (!threads[tid]) continue;
+            delete threads[tid].bondSince;
+            threads[tid].bond = bonds.get(tid);
+        }
         const { list: agreements } = applyAgreements(replay.events, tid => aliasOf(loc, tid));
         return { ...base, threads, contacts, agreements, feed: feed.view(replay.events, chatId), groups: { ...base.groups, ...groups }, routineEnabled: false, floor: st };
     }

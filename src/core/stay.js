@@ -1,3 +1,4 @@
+import { assertCanChat, bondReason } from './bond/state.js';
 // 一起待着：开始时一次请求写好整段，之后只按起止时刻放出来，不再请求。只走副 API。
 // 进行中的存在 phone.stayNow；待满、提前结束、进线下模式、切走人生、关总开关都会收尾，变成聊天里的一张卡片。
 // 中途关了网页，下次进来按最后记下的时刻补成一张。没放出来的话只留在这里，界面拿不到。
@@ -84,6 +85,7 @@ export function createStay(ctx) {
         changed();
         try {
             const { lifeId, contactId, what, goal, minutes } = mine;
+            if (bondReason(store.getPhoneState()?.threads[contactId]?.bond)) await assertCanChat(ctx, contactId);
             const { messages, contact, userLabel } = stageRequest(ctx, { lifeId, contactId, mode: 'stay', input: goal, stay: { what, goal, minutes } });
             const result = await subApi.request({ messages, signal: controller.signal, purpose: 'life-stay', priority: 'interactive', manual: false });
             if (stay !== mine || turn !== controller) return;
@@ -152,6 +154,7 @@ export function createStay(ctx) {
             async start(contactId, { what = 'any', minutes = 25, goal = '' } = {}) {
                 kernel.guard();
                 if (!subApi.status({ manual: false }).configured) throw new LiveError('unconfigured', '一起待着要先接好模型，去设置里接一下');
+                if (bondReason(store.getPhoneState()?.threads[contactId]?.bond)) await assertCanChat(ctx, contactId);
                 const lifeId = store.getLifeId(), contact = store.getPhoneState()?.contacts?.[contactId];
                 if (lifeId == null || !contact || contact.kind === 'group') throw new LiveError('rejected', '现在只能和人生里的联系人一起待着');
                 if (!Object.hasOwn(STAY_KINDS, what) || !STAY_MINUTES.includes(minutes)) throw new LiveError('rejected', '选一件事和一段时间');

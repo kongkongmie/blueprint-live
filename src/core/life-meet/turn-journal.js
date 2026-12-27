@@ -19,7 +19,7 @@ export function createTurnJournal({ host, st, kernel, state }, { rows, bound, re
             return () => { all[p.index] = p.before; };
         }
         const tail = all.slice(p.index);
-        if (all.length < p.index || tail.length > 2 || tail.some((row, i) => !tagged(row, p, i ? 'reply' : 'user'))) return null;
+        if (all.length < p.index || tail.length > 2 || tail.some((row, i) => !tagged(row, p, i || p.opening ? 'reply' : 'user'))) return null;
         return () => all.splice(p.index);
     }
 

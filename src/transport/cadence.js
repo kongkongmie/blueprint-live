@@ -90,8 +90,8 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
                 if (switched(turn)) return;
                 const res = await subApi.request({ ...req, signal: turn.controller.signal, purpose: 'live-chat', priority: 'interactive', manual: !req.forceSubApi });
                 const parsed = deps.parseReply(res.text, turn);
-                if (!parsed.bubbles.length && !parsed.candidates.length) throw new LiveError('empty', parsed.message ?? '模型没有给出可显示的内容', { route: res.route });
-                reply = turn.reply = { ...parsed, route: res.route, text: res.text, usage: res.usage };
+                if (!parsed.bubbles.length && !parsed.candidates.length && !parsed.bondAct) throw new LiveError('empty', parsed.message ?? '模型没有给出可显示的内容', { route: res.route });
+                reply = turn.reply = { ...parsed, route: res.route, text: parsed.cleanText ?? res.text, usage: res.usage };
             } catch (e) {
                 if (switched(turn)) return;
                 const error = normalizeError(e, { signal: turn.controller.signal });
@@ -109,6 +109,10 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
         if (switched(turn)) return;
         if (reply.candidates.length) { try { await deps.addCandidates(turn, reply.candidates); } catch (err) { kernel.logger.warn?.('[蓝图Live] 约定候选落库失败', err); } }
         await playBubbles(turn, reply.bubbles);
+        if (!switched(turn) && !turn.interrupted && !turn.cancelled) {
+            try { await deps.afterBubbles?.(turn); }
+            catch (err) { kernel.logger.warn?.('[蓝图Live] 保存好友关系失败', err); }
+        }
         setStatus('done');
     }
 

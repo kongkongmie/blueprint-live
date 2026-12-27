@@ -254,7 +254,7 @@ export function createContactsApi(ctx) {
                 ...(linkStory && storyChatKey(currentHome(host)) ? { storyChats: [storyChatKey(currentHome(host))] } : {}),
             });
         },
-        /** 删好友。只在人生里能删：剧情手机里的人跟着角色卡走。TA 发过的动态留着，酒馆里的专属聊天也不动。 */
+        /** 删除联系人存档。只在人生里能删：剧情手机里的人跟着角色卡走。TA 发过的动态留着，酒馆里的专属聊天也不动。 */
         async deleteContact(id, { confirm = false } = {}) {
             const lifeId = store.getLifeId();
             if (confirm !== true) throw new LiveError('rejected', '删除联系人需要明确确认');

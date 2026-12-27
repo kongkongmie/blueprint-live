@@ -1,3 +1,5 @@
+import { authorContact, visibleBondPost } from '../core/bond/feed.js';
+import { bondReason } from '../core/bond/state.js';
 import { promptLabel } from '../memory/prompts.js';
 import { altAuthor, altNotes, authorName, matchAlt, openAlt, ownedByUser, renameAlt } from './feed-alts.js';
 import { resolveContactProfile } from '../memory/card-cleaner.js';
@@ -52,7 +54,9 @@ const canSee = (post, id) => post.app === 'weibo' || post.visibleTo == null ||
 export function visiblePosts(state, ids) {
     const contacts = state.contacts ?? {};
     const out = [];
-    for (const post of state.feed?.posts ?? []) {
+    for (const raw of state.feed?.posts ?? []) {
+        const post = visibleBondPost(state.threads, raw, { viewers: ids });
+        if (!post) continue;
         if (post.app === 'weibo') { out.push(post); continue; }
         if (!ids.length || !ids.every(id => contacts[id] && canSee(post, id))) continue;
         const seen = new Set();
@@ -108,13 +112,14 @@ export const altKeysFor = (contacts, ids, settings) => (settings?.alts === false
     .filter(id => contacts[id] && !contacts[id].isBrain);
 
 // 只接受本轮可见的目标；再校验发言人，防止模型替不可见的联系人互动。
-export function applyFeed(feed, lines, { contacts, ids, userName, source, at, limits, altKeys = altKeysFor(contacts, ids, limits) }) {
-    const targets = new Map(visiblePosts({ contacts, feed }, ids).map(p => [p.id, p]));
+export function applyFeed(feed, lines, { contacts, threads, ids, userName, source, at, limits, altKeys = altKeysFor(contacts, ids, limits) }) {
+    const targets = new Map(visiblePosts({ contacts, threads, feed }, ids).map(p => [p.id, p]));
+    const blocked = (author, app) => bondReason(threads?.[authorContact(author)]?.bond, { channel: app });
     const result = { posts: 0, comments: 0, likes: 0, alts: 0, notifications: [] };
     for (const item of lines) {
         if (item.type === 'alt-open' || item.type === 'alt-rename') {
             const key = altKeys.find(id => [contacts[id].name, contacts[id].remark].includes(item.name)) ?? matchAlt(feed, contacts, item.name)?.key;
-            if (!altKeys.includes(key)) continue;
+            if (!altKeys.includes(key) || bondReason(threads?.[key]?.bond, { channel: 'weibo' })) continue;
             const change = item.type === 'alt-open' ? openAlt : renameAlt;
             if (change(feed, { ...item, contacts, userName, key })) result.alts++;
             continue;
@@ -124,7 +129,7 @@ export function applyFeed(feed, lines, { contacts, ids, userName, source, at, li
         if (!app) continue;
         const author = resolveAuthor(feed, { contacts, name: item.name, app, userName, altKeys,
             allowNpc: limits?.npcLevel !== 'few' && item.type === 'post' });
-        if (!author) continue;
+        if (!author || blocked(author, app) || (item.type !== 'post' && bondReason(threads?.[authorContact(author)]?.bond))) continue;
         if (item.type === 'post') {
             if (limits.maxPosts != null && result.posts >= limits.maxPosts) continue;
             post = addPost(feed, item, author, source, at);
@@ -133,7 +138,7 @@ export function applyFeed(feed, lines, { contacts, ids, userName, source, at, li
             for (const reply of item.replies ?? []) {
                 if (limits.maxComments != null && result.comments >= limits.maxComments) break;
                 const by = resolveAuthor(feed, { contacts, name: reply.name, app, userName, altKeys });
-                if (!by) continue;
+                if (!by || bondReason(threads?.[authorContact(by)]?.bond)) continue;
                 addComment(feed, post, by, reply.text, undefined, at);
                 result.comments++;
             }

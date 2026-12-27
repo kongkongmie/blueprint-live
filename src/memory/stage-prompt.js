@@ -23,6 +23,8 @@ const PAST = { letter: 'pastLetters', trip: 'pastTrips', diary: 'pastDiary' };
 const VOICE = { call: 'life_call_voice', stay: 'life_stay_voice', letter: 'mail_voice', trip: 'mail_voice', diary: 'mail_voice', heart: 'heart_voice' };
 const clip = (text, max) => text.length > max ? '…' + text.slice(-max) : text;
 
+import { bondRelationship } from './bond-context.js';
+
 /**
  * rounds：[{ kind:'novel'|'stage', user, reply, capsule }]，本次见面从早到晚，长文和对戏排在一起。digest：更早那些轮压成的总结。input：用户这一段。
  * 打电话时 rounds 是逐句的 { who, text }，input 是 dial / answer / say / listen。
@@ -38,6 +40,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
     if (!contact) throw new Error('找不到联系人 ' + contactId);
     const thread = visible.threads[contactId];
     const charName = contact.name;
+    const relationship = ['stage', 'novel', 'letter'].includes(mode) ? bondRelationship(chatState.threads[contactId]?.bond, charName) : '';
     const novel = mode === 'novel', call = mode === 'call', line = call || mode === 'stay'; // line：隔着手机连着，还没见面
     const mailing = mode === 'heart' || Object.hasOwn(PAST, mode); // 一次写完，没有来回
     const phoneLimit = mailing ? 24 : line ? 16 : 8;
@@ -69,7 +72,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         soft_summaries: () => list(promptLabel(settings, 'stageSummaries'), last(summaries, limits.summaries).map(s => s.diaryText).filter(Boolean)),
         group_recent: () => groupRecent({ visible, contactId, settings, now, userLabel }).text,
         user_persona: wrap('user_persona', chatState.user?.personaEnabled === false ? '' : personaOf(chatState.user, contact, tavernPersona)),
-        relation_now: tpl => [thread?.relationNow?.text && tpl('relation_now', { content: thread.relationNow.text }),
+        relation_now: tpl => [relationship && tpl('bond_context', { relationship }), thread?.relationNow?.text && tpl('relation_now', { content: thread.relationNow.text }),
             contact.relationships?.toUser && labeled(settings, 'toUser', contact.relationships.toUser)].filter(Boolean).join('\n'),
         c_knows_u: wrap('c_knows_u', knownText(thread)),
         notebook_recall: tpl => limits.notes > 0 && notes.length && tpl('notebook_recall', { content: noteLines(notes.slice(0, limits.notes)) }),

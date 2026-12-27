@@ -1,3 +1,4 @@
+import { knownMessage } from '../core/bond/state.js';
 // 私聊记忆只挂在线程上。联系人跨档共享的只有用户主动设置的人设覆盖。
 import { makeId } from '../storage/basics.js';
 import { keywordScores } from './notebook-ranking.js';
@@ -115,7 +116,7 @@ export function knownText(t) {
 }
 
 export function recentQuery(t, batch = []) {
-    return (t?.hotMessages ?? []).filter(m => m.kind !== 'retracted' && (batch.includes(m.id) || !['failed', 'pending'].includes(m.deliveryState)))
+    return (t?.hotMessages ?? []).filter(m => knownMessage(m) && m.kind !== 'retracted' && (batch.includes(m.id) || !['failed', 'pending'].includes(m.deliveryState)))
         .map(m => m.text || m.desc || m.vision?.caption).filter(Boolean).slice(-5).join('\n').slice(-1000);
 }
 export async function memoryWork(bus, kind, work) {

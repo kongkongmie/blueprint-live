@@ -78,6 +78,7 @@ export function createDefaultSettings() {
             hotMessageLimit: 300,
             phoneHistoryLimit: 50,
             showRounds: true, // 每轮回信下面写一行用量
+            bondByThem: true,
             sendBudget: 0, // 每次最多带多少 token，0 = 不限；超了从旧消息减起，人设不动
         },
         realtime: {

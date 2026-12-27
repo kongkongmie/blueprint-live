@@ -189,6 +189,9 @@ function sceneRequest(scene, f, settings, id) {
     })) };
     // 交给酒馆正文的、夹在人设里的几段不单独占词条，单独看。
     const alone = { offline_open_intent: { intent: '只写沈既白整理旧地图' }, offline_open_continue: {}, life_meet_world_contact: { charName: contact.name }, life_meet_supplement: { content: '- 约好今晚在车站见。\n- 沈既白把银杏书签带在身上。' },
+        bond_chat: {}, bond_relationship: { mine: 'deleted', theirs: 'ok' }, bond_plan_letter: {}, bond_plan_declined: {}, bond_plan: { relationship: '<user>删除了' + contact.name + '。', letterOption: resolvePrompt('bond_plan_letter', settings).text }, bond_answer: { lines: '能听我说完吗？' },
+        bond_visit_open: { charName: contact.name, place: '旧书店收银台旁', intent: '把借走的书放在柜台上' },
+        bond_context: { relationship: contact.name + '拉黑了<user>' }, bond_story: {}, bond_floor_disconnected: {}, bond_floor_visit_guide: {}, bond_story_request: {},
         story_name_card: { userName: userLabel, known: '<!--手机名片｜晚安勿扰｜沈既白｜小号｜不知道-->' },
         story_alt_known: { handle: '晚安勿扰', real: contact.name }, story_alt_hidden: { handle: '晚安勿扰', real: contact.name } }[id];
     if (alone) return { messages: [{ role: id.startsWith('offline_open_') ? 'user' : 'system', content: fillNames(renderTemplate(resolvePrompt(id, settings).text, alone), names) }] };

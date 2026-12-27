@@ -15,7 +15,7 @@ export function createVisionCaption(ctx, adapter) {
     const { host, kernel, getSettings, store, bus, clock, subApi } = ctx;
     const byHash = new Map();
     const byMessage = new Map();
-    const getMessage = (threadId, id) => store.getPhoneState().threads[threadId]?.hotMessages.find(m => m.id === id);
+    const getMessage = (threadId, id) => store.getPhoneState().threads[threadId]?.hotMessages.find(m => m.id === id && m.deliveryState !== 'refused');
     const hasVisionLine = () => {
         if (!host.lines) return !!adapter.resolve();
         const id = host.lines.selection().vision;
@@ -112,7 +112,7 @@ export function createVisionCaption(ctx, adapter) {
         return read(src, { signal, current, async save(vision, hash, stillCurrent) {
             const changed = await store.mutatePhone((p, settings) => {
                 if (!stillCurrent()) return false;
-                const target = p.threads[threadId]?.hotMessages.find(m => m.id === id);
+                const target = p.threads[threadId]?.hotMessages.find(m => m.id === id && m.deliveryState !== 'refused');
                 if (target?.kind !== 'image' || target.src !== src || target.vision?.caption) return false;
                 target.vision = vision;
                 if (hash && vision.caption) {

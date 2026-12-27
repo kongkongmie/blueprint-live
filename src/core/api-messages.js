@@ -1,3 +1,4 @@
+import { assertCanChat, bondReason } from './bond/state.js';
 import { requireSameSave } from './api-saves.js';
 import { brainUserSpoke } from './brain.js';
 // api 子模块：手机聊天消息（发送 / 戳一戳 / 重试 / 取消 / 已读）、约定账本动作、线下模式入口与启动恢复。
@@ -29,9 +30,10 @@ export function createMessagesApi(ctx) {
             await store.mutatePhone(state => { const th = state.threads[threadId]; if (th) { th.unreadCount = 0; th.lastReadMsgId = th.hotMessages.at(-1)?.id ?? null; } });
         },
         /** 跳过防抖，立刻把已排队的消息发出。 */
-        sendNow(threadId) {
+        async sendNow(threadId) {
             requirePhoneAvailable();
-            return Promise.resolve(cadence.flush(threadId));
+            if (bondReason(store.getPhoneState()?.threads[threadId]?.bond)) await assertCanChat(ctx, threadId);
+            return cadence.flush(threadId);
         },
         // —— 线下模式（架构 02 §四）
         getMeetDraft: meetFlow.getMeetDraft,
@@ -66,6 +68,7 @@ export function createMessagesApi(ctx) {
             const curView = getComposedState(curChatId);
             const targetContact = curView.contacts[threadId];
             if (!targetContact) throw new LiveError('unknown', `没有这个联系人：${threadId}`);
+            if (bondReason(store.getPhoneState()?.threads[threadId]?.bond)) await assertCanChat(ctx, threadId);
             const preparing = !targetContact.isBrain && ctx.api.prepareFirstCardMessage(threadId, { direct: true, message: rich ?? (stickerHit ? { kind: 'sticker', sticker: stickerHit.name } : { kind: 'text', text: body }) });
             if (preparing) {
                 await preparing;
@@ -114,6 +117,7 @@ export function createMessagesApi(ctx) {
             const c = view.contacts[contactId];
             if (!c) throw new LiveError('unknown', `没有这个联系人：${contactId}`);
             if (c.isBrain) return ctx.brain.api.sayFirst();
+            if (bondReason(store.getPhoneState()?.threads[contactId]?.bond)) await assertCanChat(ctx, contactId);
             const thread = view.threads[contactId];
             const waitingIds = [];
             for (let i = (thread?.hotMessages?.length ?? 0) - 1; i >= 0; i--) {
@@ -139,6 +143,7 @@ export function createMessagesApi(ctx) {
             requirePhoneAvailable();
             kernel.guard();
             if (ctx.floorGate?.(threadId)) throw new LiveError('rejected', '同层下失败的消息仍留在草稿里，请直接再点发送');
+            if (bondReason(store.getPhoneState()?.threads[threadId]?.bond)) await assertCanChat(ctx, threadId);
             const thread = getComposedState().threads[threadId];
             const msg = thread?.hotMessages.find(m => m.id === msgId);
             if (!msg || msg.from !== 'me') throw new LiveError('unknown', '找不到这条消息');

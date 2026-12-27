@@ -1,7 +1,7 @@
 import { FLOOR_KEY } from '../../storage/floor-replay.js';
 import { isStoryRow } from './floor-state.js';
 
-export function createFloorLifecycle(floor, position, drafts) {
+export function createFloorLifecycle(floor, position, drafts, announceStoryRequests) {
     const { ctx, host, kernel, bus, session, state, changed, release } = floor;
     const { latestStory, locate } = position;
     const { saveRetainedDrafts, draftChatKey, draftFloorOf, settleDrafts } = drafts;
@@ -50,6 +50,7 @@ export function createFloorLifecycle(floor, position, drafts) {
             delete row.extra[FLOOR_KEY];
         }
         invalidate();
+        announceStoryRequests(floorIndex);
     }
     function onChat() {
         state.enteredChat = null;
@@ -122,7 +123,11 @@ export function createFloorLifecycle(floor, position, drafts) {
                 if (type) off.push(host.on(type, handler));
             }
             if (t.MESSAGE_RECEIVED) off.push(host.on(t.MESSAGE_RECEIVED, onReceived, { first: true }));
-            if (t.CHARACTER_MESSAGE_RENDERED) off.push(host.on(t.CHARACTER_MESSAGE_RENDERED, onRendered));
+            if (t.MESSAGE_RECEIVED) off.push(host.on(t.MESSAGE_RECEIVED, announceStoryRequests));
+            if (t.CHARACTER_MESSAGE_RENDERED) off.push(host.on(t.CHARACTER_MESSAGE_RENDERED, index => {
+                onRendered(index);
+                announceStoryRequests(index);
+            }));
             if (t.GENERATION_ENDED) off.push(host.on(t.GENERATION_ENDED, () => {
                 const generation = state.gen;
                 if (!generation) return;

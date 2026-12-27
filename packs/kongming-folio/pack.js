@@ -1,3 +1,4 @@
+import { showVisitArrival } from './screens/bond/visit-arrival.js';
 // 空明手札 · 版式包定义（kongming-folio）。按 界面\版式包接口草案 §三 注册：只给长相，不碰存档与请求。
 import { openWorkshop } from './screens/prompt-workshop.js';
 import { isApiDetour } from '../../src/apps/life-view.js';
@@ -119,7 +120,7 @@ function renderShell(el) {
 
 export const kongmingFolio = {
     id: 'kongming-folio', name: '空明手札', version: '1.0.0', apiVersion: 1, author: 'KKM', description: '蓝晒封面、银杏、纸页风格的小手机。',
-    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'my-info.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'link-card.css', 'feed-follow.css', 'chat-header.css', 'file-pick.css', 'opening.css'],
+    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'my-info.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'link-card.css', 'feed-follow.css', 'chat-header.css', 'file-pick.css', 'opening.css', 'bond.css'],
     capabilities: {
         palettes: ['fern', 'plum'].map(id => ({ id, name: id === 'fern' ? '月台青' : '梅子灰', kind: 'builtin', day: seedsFor(id, 'day'), night: seedsFor(id, 'night') })),
         bubbles: [{ id: 'soft', name: '柔墨' }, { id: 'line', name: '细线' }, { id: 'solid', name: '实色' }],
@@ -176,7 +177,7 @@ export const kongmingFolio = {
         photoCard: o => `<figure class="lv-text-photo"><figcaption>${esc(o.meta ?? '')}</figcaption><blockquote>${esc(o.caption ?? '')}</blockquote></figure>`,
         sticker, share, imageCard,
     },
-    layoutCodec,
+    layoutCodec, showVisitArrival,
 };
 
 /** 把版式包与它的表情登记进内核（由 index.js 调用；换版式包就换这一行）。 */

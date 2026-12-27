@@ -1,3 +1,4 @@
+import { knownMessage } from './bond/state.js';
 // 信箱：寄信与 TA 出门。请求只在用户寄出、送 TA 出门的那一刻发一次，走副 API；写好的内容封进 arrivals，到点才送。
 // 存档在 phone.mail：letters（到手的信、明信片和我寄出的信）、drafts（没寄成的）、trips（正在外面的）、past（去过哪）、wrote（TA 上次主动寄信）。
 import { MAX_ITEMS, SPANS, brief, letterSignal, parseLetter, parseTrip, tripSignal } from '../memory/mail-format.js';
@@ -94,6 +95,10 @@ export function createMail(ctx) {
         return { msgId: leave(phone, item.contactId, item.at, card({ type: kind, letterId: item.id, brief: brief(data.text), ...(kind === 'postcard' && { place: data.place, desc: data.desc }) })) };
     };
     arrivals.handle('letter', (phone, item) => receive(phone, item, 'letter'));
+    arrivals.handle('bond-letter', (phone, item) => {
+        delete item.data.bondPlan;
+        return receive(phone, item, 'letter');
+    });
     arrivals.handle('postcard', (phone, item) => receive(phone, item, 'postcard'));
     arrivals.handle('trip-home', (phone, item) => {
         const mail = box(phone), { tripId, says, place, used, gift, early } = item.data;
@@ -105,7 +110,7 @@ export function createMail(ctx) {
         item.openedAt = item.at;
         return { msgId };
     });
-    const KINDS = new Set(['letter-out', 'letter', 'postcard', 'trip-home']);
+    const KINDS = new Set(['letter-out', 'letter', 'postcard', 'trip-home', 'bond-letter']);
     bus.on('arrival:landed', ({ lifeId, kind, contactId, msgId }) => {
         if (!KINDS.has(kind)) return;
         if (msgId) bus.emit('message:added', { lifeId, threadId: contactId, msgId });
@@ -294,7 +299,7 @@ export function createMail(ctx) {
         /** 这一轮要不要告诉 TA 可以寄信：聊熟了、没有信在路上、一周内没寄过、人在家。 */
         canPost(phone, contactId) {
             const thread = phone?.threads?.[contactId];
-            return !!thread && (thread.hotMessages.length >= WRITE_AFTER || !!thread.archiveShards?.length) && !phone.mail?.trips?.[contactId]
+            return !!thread && (thread.hotMessages.filter(knownMessage).length >= WRITE_AFTER || !!thread.archiveShards?.length) && !phone.mail?.trips?.[contactId]
                 && !coming(phone, contactId, 'letter').length && clock.now() - (phone.mail?.wrote?.[contactId] ?? -Infinity) >= WRITE_EVERY;
         },
         /** 聊天回信里带的信：和那一轮一起落盘，同样过一阵才到。 */

@@ -11,7 +11,7 @@ export function createFloorView(floor, position) {
         const mine = m.from === 'me';
         return {
             ...m, from: mine ? 'me' : aliasOf(loc, m.from === 'peer' ? m.threadId : m.from), threadId: aliasOf(loc, m.threadId),
-            createdAt: m.createdAt ?? 0, displayTime: m.displayTime ?? '', deliveryState: 'sent',
+            createdAt: m.createdAt ?? 0, displayTime: m.displayTime ?? '', deliveryState: m.deliveryState ?? 'sent',
             visibility: m.visibility ?? 'private', markedForStory: false, origin: m.origin ?? 'live', seenByPeer: m.seenByPeer ?? true,
         };
     }

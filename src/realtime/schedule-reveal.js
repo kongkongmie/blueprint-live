@@ -1,3 +1,4 @@
+import { bondReason } from '../core/bond/state.js';
 import { labeled } from '../memory/prompts.js';
 // 实时引擎·冲突与揭晓：到点的预写消息若与最新聊天冲突（水印变了），按联系人合批请求一次改写，改不了就作废；通过后揭晓进未读。
 // 水印只因「用户发信 / 确认约定」递进（markConversationDirty），后台生成不会自我作废。
@@ -22,6 +23,7 @@ export async function revealDueMessages(d, run) {
         .filter(pm => {
             if (pm.scheduledAt > now) return false;
             if (pm.status !== 'pending' && pm.status !== 'needs_rewrite') return false;
+            if (bondReason(phonePreReveal.threads[pm.contactId]?.bond)) return false;
             const c = view.contacts[pm.contactId];
             if (!c || c.meetingSession?.active) return false;
             const wInfo = contactWorldInfo(c, view, curChatId, phonePreReveal);
@@ -110,7 +112,7 @@ export async function revealDueMessages(d, run) {
                 if (!dueIds.includes(pm.id) || deferred.has(pm.id)) continue;
                 if (pm.status !== 'pending' && pm.status !== 'needs_rewrite') continue;
                 // 出门在外时，按平常日子预写的消息对不上
-                if (voidIds.has(pm.id) || !readyIds.has(pm.id) || p.mail?.trips?.[pm.contactId]) {
+                if (voidIds.has(pm.id) || !readyIds.has(pm.id) || p.mail?.trips?.[pm.contactId] || bondReason(p.threads[pm.contactId]?.bond)) {
                     pm.status = 'voided';
                     summary.voided++;
                     continue;

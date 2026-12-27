@@ -1,3 +1,5 @@
+import { authorContact, visibleBondPost } from '../core/bond/feed.js';
+import { bondReason, knownMessage } from '../core/bond/state.js';
 import { LiveError } from '../core/errors.js';
 import { isContactHomeChat, sameStoryChat } from '../core/state-view.js';
 import { storyChatKey } from '../core/story-chat-key.js';
@@ -23,6 +25,13 @@ const findPost = (feed, id) => feed.posts.find(p => p.id === id) || reject('找�
 export function createFeedService(ctx) {
     const { host, store, clock, bus, kernel, getSettings, getComposedState, subApi, storyNow, search } = ctx;
     // 同层接管时动态读写当前楼层路径，否则读写这段人生自己的 feed。
+    const publicPosts = feed => (feed?.posts ?? []).map(post => visibleBondPost(getComposedState().threads, post, { hidden: true })).filter(Boolean);
+    const guardPost = (post, reply) => {
+        const threads = getComposedState().threads;
+        for (const author of [post.author, post.original?.author, reply?.author]) {
+            if (bondReason(threads[authorContact(author)]?.bond, { channel: post.app, hidden: true })) reject('这条动态当前无法互动');
+        }
+    };
     const floor = () => (store.getLifeId() == null && ctx.floor?.feed.active() ? ctx.floor.feed : null);
     const user = () => ({ kind: 'me', name: ctx.me().name || '用户' });
     const userHandle = () => { const me = user(); return { ...me, handle: me.name }; };
@@ -57,11 +66,11 @@ export function createFeedService(ctx) {
     async function receive(plan, lines, source, kind = 'gen') {
         const { chatId, ids, limits, actionIds, userName, altKeys } = plan;
         const scope = store.scoped(plan.lifeId ?? null);
-        const contacts = scope.getPhoneState()?.contacts;
+        const { contacts, threads } = scope.getPhoneState() ?? {};
         if (!contacts) return;
         const changeFeed = plan.lifeId == null ? change : (_op, fn) => scope.mutateChat(s => fn(s.feed));
         const landed = await changeFeed(source, feed => {
-            const result = applyFeed(feed, lines, { contacts, ids, userName, limits, source, at: clock.now(), altKeys });
+            const result = applyFeed(feed, lines, { contacts, threads, ids, userName, limits, source, at: clock.now(), altKeys });
             feed.actions = feed.actions.filter(a => !actionIds.includes(a.id));
             return result;
         }, chatId, { kind });
@@ -72,6 +81,7 @@ export function createFeedService(ctx) {
     function comment(postId, text, replyTo, asAlt) {
         return change(replyTo ? 'reply' : 'comment', feed => {
             const p = findPost(feed, postId);
+            guardPost(p, p.comments.find(c => c.id === replyTo));
             if (replyTo && !p.comments.some(c => c.id === replyTo)) reject('找不到要回复的评论');
             const c = addComment(feed, p, asAlt ? poster(feed, p.app, true) : user(), required(text), replyTo, clock.now());
             if (!asAlt) rememberAction(feed, p, replyTo ? '回复' : '评论', c.id);
@@ -116,7 +126,7 @@ export function createFeedService(ctx) {
         of(contactId) {
             const feed = read(), alt = altsOf(feed)[contactId];
             return alt && contactId !== MY_ALT ? { altId: alt.id, seed: alt.seed, handle: alt.handle, bio: alt.bio, history: [...alt.history],
-                posts: feed.posts.filter(p => p.author.kind === 'alt' && p.author.key === contactId).slice(-20).reverse()
+                posts: publicPosts(feed).filter(p => p.author.kind === 'alt' && p.author.key === contactId).slice(-20).reverse()
                     .map(p => publicPost(feed, structuredClone(p))) } : null;
         },
         discover: contactId => unmask(contactId, alt => { if (alt.discovered === 'no') alt.discovered = 'quiet'; }),
@@ -137,7 +147,7 @@ export function createFeedService(ctx) {
         list(app, { contactId } = {}) {
             const state = contactId ? getComposedState() : null;
             const feed = read();
-            const posts = state ? visiblePosts(state, feedAudience(state, contactId)) : feed?.posts ?? [];
+            const posts = state ? visiblePosts(state, feedAudience(state, contactId)) : publicPosts(feed);
             return structuredClone(posts.filter(p => !app || p.app === app).reverse().map(p => publicPost(feed, p)));
         },
         unread(app) {
@@ -186,6 +196,7 @@ export function createFeedService(ctx) {
         },
         like: (id, liked) => change('like', feed => {
             const p = findPost(feed, id);
+            guardPost(p);
             const next = liked == null ? !p.mine.liked : !!liked;
             if (p.mine.liked === next) return p;
             const name = user().name;
@@ -200,6 +211,7 @@ export function createFeedService(ctx) {
         reply: (id, commentId, text, { asAlt } = {}) => comment(id, text, required(commentId), asAlt),
         repost: (id, text = '', { asAlt } = {}) => change('repost', feed => {
             const p = findPost(feed, id);
+            guardPost(p);
             if (p.app !== 'weibo') reject('仅微博支持转发');
             p.reposts++;
             const original = { id, author: p.author, text: p.text, images: p.images, topic: p.topic, ...(p.real && { real: p.real }) };
@@ -232,7 +244,7 @@ export function createFeedService(ctx) {
                 const userName = user().name;
                 const story = lifeId !== 'brain' && (!contact || isContactHomeChat(contact, home)) ? storyNow() : null;
                 // 同层动态所有人都可能看到：私聊原文与可能混有手机内容的大总结都不送。
-                const recent = layer ? [] : view.threads[contact?.id]?.hotMessages ?? [];
+                const recent = layer ? [] : (view.threads[contact?.id]?.hotMessages ?? []).filter(knownMessage);
                 const publicText = text => (layer ? String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】/g, '') : text);
                 const archive = [
                     '用户：' + userName, contact && '当前联系人：' + contact.name,

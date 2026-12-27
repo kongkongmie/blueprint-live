@@ -1,3 +1,5 @@
+import { createBondApi } from './bond/api.js';
+import { bondReason, publicBondPhone } from './bond/state.js';
 import { PROMPT_LABELS } from '../../prompts/templates.js';
 import { notebookOptions } from '../memory/notebook-ranking.js';
 import { validateLayout } from '../memory/prompt-layout.js';
@@ -62,6 +64,7 @@ import { createVisionCaption } from './vision-caption.js';
 import { createLinkCards } from './link-cards.js';
 import { createFloorApi } from './api-floor.js';
 import { createExperiencesApi } from './api-experiences.js';
+import { createLifeVisits } from './bond/life-visits.js';
 import { createLifeMeet, sameChat } from './life-meet.js';
 import { createCall } from './call.js';
 import { createMail } from './mail.js';
@@ -85,11 +88,11 @@ import { createPowerSwitch } from './power-switch/index.js';
 import { createPowerSaveApi } from './power-switch/save-api.js';
 import { LINE_TEST_LIMIT } from '../transport/reply-limits.js';
 
-export const EVENTS = ['ready', 'feats:did', 'feats:changed', 'feats:news', 'brain:changed', 'brain:knowledge', 'enabled:changed', 'chat:switched', 'message:queued', 'message:added', 'message:updated', 'message:typing', 'call:changed', 'call:incoming', 'draw:changed', 'arrival:landed', 'mail:changed', 'stay:changed', 'diary:changed', 'morning:changed', 'daily:changed',
+export const EVENTS = ['bond:changed', 'bond:request', 'bond:visit', 'ready', 'feats:did', 'feats:changed', 'feats:news', 'brain:changed', 'brain:knowledge', 'enabled:changed', 'chat:switched', 'message:queued', 'message:added', 'message:updated', 'message:typing', 'call:changed', 'call:incoming', 'draw:changed', 'arrival:landed', 'mail:changed', 'stay:changed', 'diary:changed', 'morning:changed', 'daily:changed',
     'turn:debouncing', 'turn:status', 'agreement:changed', 'chronicle:changed', 'contact:changed', 'meet:requesting', 'meet:started', 'meet:ended', 'meet:failed', 'transport:progress', 'storage:error', 'storage:saved', 'image:missed', 'theme:changed', 'pack:changed', 'story:guard',
     'realtime:tick', 'world:changed', 'weather:changed', 'prompt:changed', 'summary:created', 'draft:changed', 'stickers:changed', 'story-import:changed', 'archive:created', 'profile-deck:changed', 'peek:changed', 'privacy-lock:changed', 'floor:changed', 'context:changed', 'lives:changed', 'save:notice', 'session:frozen', 'lifeMeet:started', 'lifeMeet:text', 'lifeMeet:committed', 'lifeMeet:stopped', 'lifeMeet:failed', 'lifeMeet:recovered', 'lifeStory:clean'];
 
-export function createLive({ host, version = '', clock = createRealClock(), logger: baseLogger = console, maxTokens, budgetTokens = null, fetchImpl = null, offsetMinutes, peekRandom, dailyRandom, drawOptions, updates = null, crypto = host?.window?.crypto ?? globalThis.crypto } = {}) {
+export function createLive({ host, version = '', clock = createRealClock(), logger: baseLogger = console, maxTokens, budgetTokens = null, fetchImpl = null, offsetMinutes, peekRandom, dailyRandom, bondRandom, drawOptions, updates = null, crypto = host?.window?.crypto ?? globalThis.crypto } = {}) {
     const { rows: errors, logger } = rememberErrors(baseLogger, () => clock.now());
     const kernel = createKernel({ clock, logger });
     const bus = kernel.bus;
@@ -161,7 +164,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     });
     const storyGuard = createStoryGuard({ kernel, host, store: storyStore, getState: getStoryState, clock, bus, isStoryChat });
     const bridge = createBridge({ kernel, host, store: storyStore, getState: getStoryState, getSettings,
-        isStoryChat, getNamePrompt: args => ctx.api?.storyNamePrompt?.(args) ?? '', onGenerationStart: type => { storyGuard.noteGenerationStart(type); floorApi?.noteGeneration(type); } });
+        isStoryChat, getNamePrompt: args => [ctx.api?.storyNamePrompt?.(args), floorApi?.bond.storyPrompt(args), floorApi?.visits.storyPrompt(args)].filter(Boolean).join('\n\n'), onGenerationStart: type => { storyGuard.noteGenerationStart(type); floorApi?.noteGeneration(type); } });
     const storyNow = () => {
         const chatId = host.getChatId?.();
         const rows = store.getLifeId() == null ? host.getChat?.() ?? [] : [];
@@ -193,12 +196,12 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         host, fetchImpl, store, kernel, clock, bus, logger, registry, subApi, ledger, weather, scheduler, meetFlow, stickers, search,
         getSettings, getComposedState, getBaseState, inStoryPhone: () => store.getLifeId() == null, floorGate: threadId => store.getLifeId() == null && !!floorApi?.gate(threadId), floorAdjust: (story, rows) => (floorApi ? floorApi.adjustStory(story, rows) : story), storyNow, offsetMinutes, maxTokens, budgetTokens, api: null,
     };
-    lifeMeet = ctx.lifeMeet = createLifeMeet({ ...ctx, stopPhone: async id => { await call.end(id); await stay.end(id); await ctx.cadence.cancelLife(id); } });
     ctx.arrivals = createArrivals({ ...ctx, paused: id => lifeMeet.paused(id) });
+    ctx.bond = createBondApi({ ...ctx, bondRandom, getFloor: () => floorApi?.bond });
+    lifeMeet = ctx.lifeMeet = createLifeMeet({ ...ctx, stopPhone: async id => { await call.end(id); await stay.end(id); await ctx.cadence.cancelLife(id); } });
     const call = createCall(ctx);
     const mail = ctx.mail = createMail(ctx);
-    const diary = ctx.diary = createDiary(ctx);
-    const lifeStage = createLifeStage(ctx, lifeMeet);
+    const diary = ctx.diary = createDiary(ctx), lifeStage = createLifeStage(ctx, lifeMeet);
     lifeMeet.setHelpers({ localNovel: lifeStage.novel, digest: lifeStage.digest, ensureCard: createLifeCard(ctx) });
     const retractions = ctx.retractions = createRetractions(ctx);
     ctx.links = createLinkCards(ctx);
@@ -216,7 +219,6 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
     const cadence = createCadenceModule(ctx);
     ctx.cadence = cadence;
     const archive = createArchiveModule(ctx);
-
     const storyCtx = { ...ctx, store: storyStore, getBaseState: getStoryBase, getComposedState: getStoryState, isStoryChat };
     const floor = createFloorApi(storyCtx);
     floorApi = floor;
@@ -294,7 +296,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         if (!subApi.status({ manual: false }).backgroundAllowed) return;
         const view = getComposedState();
         for (const tid of Object.keys(view.threads ?? {})) {
-            if (!view.contacts[tid]) continue;
+            if (!view.contacts[tid] || bondReason(view.threads[tid]?.bond)) continue;
             if (getUnsummarizedMessages(view.threads[tid]).length < 4) continue;
             try {
                 await summarizeThread({
@@ -310,12 +312,10 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         const active = getSettings().activeLifeId;
         if (getSettings().lives?.[active]) store.selectLife(active);
     }
-
     const power = createPowerSwitch({ kernel, store, save: host.save, logger, onEnabled: async () => {
         await prepareActiveContext();
         try { await api.recoverStale(); } catch (e) { logger.warn?.('[蓝图Live] recoverStale 失败', e); }
     } });
-
     const api = {
         ...lifeApi, imageCleanup: createImageCleanup({ host, store }),
         ...(host.capabilities && { capabilities: host.capabilities }),
@@ -361,7 +361,6 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         isFrozen: kernel.isFrozen,
         getSettings: () => visibleSettings(getSettings()),
         ...createVisionApi({ ctx, kernel, getSettings, subApi, update: patch => api.updateSettings(patch), mutate: store.mutateSettings, settings: store.getSettings }),
-        /** 发一句最短的话试试回信线路通不通；没通就抛出原因。 */
         async testReplyLine() {
             kernel.guard();
             const at = clock.now();
@@ -375,7 +374,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             return prepareBackground(file, host, () => kernel.guard());
         },
         uploadAvatar: file => prepareAvatar(file, host),
-        getPhoneState: () => ctx.arrivals.sealed(store.getPhoneState()),
+        getPhoneState: () => publicBondPhone(ctx.arrivals.sealed(store.getPhoneState())),
         getCurrentHomeChat: () => host.getHomeChatRef?.() ?? null,
         getTransportStatus: () => subApi.status(),
         getTransportDiagnostics: () => subApi.getDiagnostics(),
@@ -412,7 +411,6 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             ? registry.listStickers()
             : stickers.sample(getComposedState().contacts[opts.contactId] ?? null),
         listConnectionProfiles: () => host.getConnectionProfiles?.() ?? [],
-        // —— 按职责组合的子模块
         floor: {
             ...floor.api, focus: lifeApi.context.enterFloor, previewStoryPhone: bridge.previewStoryPhone,
             status: () => store.getLifeId() == null ? floor.status() : { active: false, enabled: kernel.isEnabled(), unsupportedGroup: false },
@@ -439,6 +437,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         brain: ctx.brain.api,
         account: account.api,
         feats: feats.api,
+        bond: ctx.bond.api,
         call: call.api,
         mail: mail.api,
         stay: stay.api,
@@ -454,18 +453,15 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         ...(updates && { updates: Object.fromEntries(Object.entries(updates).map(([name, fn]) => [name, (...args) => { kernel.guardSession(); return fn(...args); }])) }),
         diagnostics: createDiagnostics({ version, host, store, kernel, subApi, clock, errors }),
         rounds: createRoundsApi({ ...ctx, getFloor: () => floorApi }),
-        // —— 事件
         on: (event, handler) => bus.on(event, handler),
         scope: () => bus.scope(),
-        // —— 注册表（版式包 / App）
         registerApp: registry.registerApp, registerWidget: registry.registerWidget, registerLayoutPack: registry.registerLayoutPack, registerSticker: registry.registerSticker,
     };
     ctx.api = storyCtx.api = api;
-
     const offSave = watchSaveSession({ save: host.save, kernel, store, bridge, power, context: lifeApi.context });
 
     return {
-        lifeMeet, kernel, store, registry, stickers, subApi, cadence, bridge, storyGuard, ledger, weather, scheduler, api, adapters,
+        floorVisits: floor.visits, lifeVisits: createLifeVisits(ctx, lifeStage), lifeMeet, kernel, store, registry, stickers, subApi, cadence, bridge, storyGuard, ledger, weather, scheduler, api, adapters,
         /** 读开关并进入对应状态。开着的话顺手收拾上次残留的 pending。 */
         async start() {
             if (kernel.isFrozen()) return;

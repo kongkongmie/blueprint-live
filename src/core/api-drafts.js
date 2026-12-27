@@ -1,3 +1,4 @@
+import { bondReason, bondText } from './bond/state.js';
 import { requireSameSave } from './api-saves.js';
 import { brainUserSpoke } from './brain.js';
 // api 子模块：手动发送（咩咩 2026-12-15 拍板「发送只留手动」）。
@@ -119,7 +120,7 @@ export function createDraftsApi(ctx) {
             const queued = getComposedState().threads[threadId]?.draftMessages ?? [];
             if (!queued.length && !extra) throw new LiveError('rejected', '没有要发送的消息');
             const curChatId = host.getChatId?.(), storyKey = store.getChatKey(null);
-            const preparing = !contact.isBrain && contact.kind !== 'group' && ctx.api.prepareFirstCardMessage(threadId, { message: extra ? { kind: 'text', text: extra, quoteId, feedPostId, peekRef } : null });
+            const preparing = !bondReason(scope.getPhoneState()?.threads[threadId]?.bond) && !contact.isBrain && contact.kind !== 'group' && ctx.api.prepareFirstCardMessage(threadId, { message: extra ? { kind: 'text', text: extra, quoteId, feedPostId, peekRef } : null });
             if (preparing) {
                 await preparing;
                 kernel.guard();
@@ -139,6 +140,7 @@ export function createDraftsApi(ctx) {
                 ...(stamp ? { storyTime: stamp } : {}),
             });
 
+            let refusal = '';
             const msgs = await scope.mutatePhone(p => {
                 if (!p.contacts[threadId] && !p.groups?.[threadId] && lifeId != null) return;
                 const t = (p.threads[threadId] ??= createThread(threadId));
@@ -149,7 +151,14 @@ export function createDraftsApi(ctx) {
                 }
                 if (!batch.length) return [];
                 const out = batch.map(toMsg);
+                refusal = bondReason(t.bond);
+                if (refusal) {
+                    if (t.bond.theirs !== 'ok') t.bond.found = true;
+                    for (const msg of out) msg.deliveryState = 'refused';
+                }
                 t.hotMessages.push(...out);
+                if (refusal) t.hotMessages.push({ id: makeId('msg', now), from: 'system', kind: 'system_note',
+                    text: bondText(refusal), bondNote: refusal, createdAt: now, deliveryState: 'sent', visibility: 'private' });
                 if (contact.isBrain) brainUserSpoke(p);
                 t.draftMessages = [];
                 return out;
@@ -157,6 +166,11 @@ export function createDraftsApi(ctx) {
             if (!msgs?.length) throw new LiveError('rejected', '没有要发送的消息');
             if (lifeId !== store.getLifeId()) throw new LiveError('rejected', '人生已切换，请回原档继续');
             requireSameSave(store, contact);
+            if (refusal) {
+                bus.emit('bond:changed', { contactId: threadId });
+                bus.emit('draft:changed', { threadId, op: 'committed', count: msgs.length });
+                return { msgIds: msgs.map(m => m.id), deliveryState: 'refused', done: Promise.resolve() };
+            }
             if (contact.isBrain) ctx.brain.arm();
             else if (contact.kind !== 'group') await scheduler.markConversationDirty(threadId);
             if (lifeId !== store.getLifeId()) throw new LiveError('rejected', '人生已切换，请回原档继续');

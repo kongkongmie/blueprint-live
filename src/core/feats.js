@@ -1,3 +1,4 @@
+import { knownMessage } from './bond/state.js';
 // 手机成就：事情发生时顺手记一笔，够数了就拿到。名单在 feat-list.js。
 // 账本 settings.feats 只有次数和日期：
 //   { counts: { 项: 次数 }, people: { 联系人指纹: { n, last, cleared } }, lastDay, got: { 编号: 日期 }, fresh: [还没告诉主脑的], worn }
@@ -107,7 +108,7 @@ function countPast(settings, zoneOf) {
         for (const [id, current] of Object.entries(phone?.threads ?? {})) {
             const contact = phone.contacts?.[id];
             const branches = (phone.chatBranches?.[id]?.list ?? []).map(branch => branch.thread);
-            const all = new Map([current, ...branches].flatMap(thread => thread?.hotMessages ?? []).map(msg => [msg.id, msg]));
+            const all = new Map([current, ...branches].flatMap(thread => thread?.hotMessages ?? []).filter(knownMessage).map(msg => [msg.id, msg]));
             const person = contact && !contact.isBrain && !isGroup(phone, id, current) ? personKey(id) : '';
             let mine = 0;
             for (const msg of [...all.values()].sort((a, b) => a.createdAt - b.createdAt)) {
@@ -281,7 +282,7 @@ export function createFeats(ctx) {
         const all = places.flatMap(([phone, life, lifeId]) => Object.entries(phone?.contacts ?? {}).flatMap(([id, contact]) => {
             const thread = phone.threads?.[id];
             if (contact.isBrain || !thread || contact.kind === 'group' || isGroup(phone, id, thread)) return [];
-            const msgs = (thread.hotMessages ?? []).filter(m => !SILENT.has(m.kind) && Number.isFinite(m.createdAt) && (!m.origin || m.origin === 'live'));
+            const msgs = (thread.hotMessages ?? []).filter(m => knownMessage(m) && !SILENT.has(m.kind) && Number.isFinite(m.createdAt) && (!m.origin || m.origin === 'live'));
             const stored = (thread.archiveShards ?? []).reduce((sum, shard) => sum + whole(shard.count), 0);
             if (!msgs.length && !stored) return [];
             let opens = 0, before = -Infinity, late = -1, lateAt = '';

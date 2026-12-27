@@ -26,6 +26,8 @@ const listed = v => Array.isArray(v) && v.every(item => plain(item) && typeof it
 
 /** 逐项三方合并。两边各加各的都留下；同一处两边都改了听线上的，文字和说不清的列表记一笔 clash。 */
 function merge3(b, m, t, note, strict, path = '') {
+    // 关系记录只随所属线程删除，旧客户端的缺字段不等于恢复好友。
+    if (path.endsWith('.bond') && (m === undefined || t === undefined)) return m ?? t;
     if (same(m, b) || same(m, t)) return t;
     if (same(t, b)) return m;
     if (path === 'main.visionLines.item' || path === 'main.api.vision') { note(); return t; }
@@ -35,6 +37,12 @@ function merge3(b, m, t, note, strict, path = '') {
         for (const key of new Set([...Object.keys(t), ...Object.keys(m)])) {
             const next = merge3(plain(b) ? b[key] : undefined, m[key], t[key], note, strict, path + '.' + key);
             if (next !== undefined) out[key] = next;
+        }
+        if (path.endsWith('.bond')) {
+            const direction = value => [value?.theirs, value?.until, value?.found];
+            const [base, mine, remote] = [b, m, t].map(direction);
+            const [theirs, until, found] = same(remote, base) ? mine : remote;
+            Object.assign(out, { theirs, until, found });
         }
         return out;
     }

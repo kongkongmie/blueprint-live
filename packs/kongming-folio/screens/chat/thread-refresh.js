@@ -1,3 +1,5 @@
+import { composerBond } from '../bond/chat.js';
+import { watchBond } from '../bond/state.js';
 import { wallBar } from '../chat-tools.js';
 import { restoreThreadScroll } from './archive-reader.js';
 
@@ -18,6 +20,7 @@ export function bindThreadRefresh(page, v0, bodyHTML, composer, observe) {
         const opened = new Set(Array.from(bodyEl.querySelectorAll?.('.lv-audio[open], .lv-inner-voice[open]') ?? [], foldKey));
         bodyEl.innerHTML = bodyHTML(v);
         if (opened.size) for (const node of bodyEl.querySelectorAll('.lv-audio, .lv-inner-voice')) node.open = opened.has(foldKey(node));
+        composerBond(page, v);
         composer.refreshNote(v);
         if (id === 'brain') el.querySelector('[data-region=wall]').innerHTML = wallBar(ctx, !!el.querySelector('.lv-brain-welcome'));
         composer.refreshQuoteAndSend(v);
@@ -31,6 +34,8 @@ export function bindThreadRefresh(page, v0, bodyHTML, composer, observe) {
     };
 
     const { refreshBody } = page;
+    composerBond(page, v0);
+    watchBond(ctx, () => refreshBody(), id);
     ui.refreshChat = why => refreshBody(why);
     ui.onLeave(data.on?.('draw:changed', () => refreshBody()) ?? (() => {}));
     ui.onLeave(() => { ui.refreshChat = null; });

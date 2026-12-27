@@ -5,8 +5,8 @@ import { resolveZoneParts } from '../realtime/clocks.js';
 const KEEP_DAYS = 30;
 export const USAGE_GROUPS = { chat: '聊天回信', meet: '线下模式和通话', social: '动态、信和日记', background: '后台日程和小结', setup: '整理设定和配图', vision: '识图', other: '试线路' };
 const GROUP = {
-    'live-chat': 'chat', 'life-stage': 'meet', 'life-novel': 'meet', 'life-call': 'meet', 'life-stay': 'meet',
-    feed: 'social', peek: 'social', 'life-mail': 'social', 'life-diary': 'social',
+    'live-chat': 'chat', 'bond-answer': 'chat', 'life-stage': 'meet', 'life-novel': 'meet', 'life-call': 'meet', 'life-stay': 'meet',
+    feed: 'social', peek: 'social', 'life-mail': 'social', 'life-diary': 'social', 'bond-plan': 'social',
     'live-bg': 'background', 'live-morning': 'background', 'live-daily': 'background', 'live-clean': 'setup', 'live-draw': 'setup',
     vision: 'vision', 'vision-test': 'other', 'line-test': 'other', 'chat-vision-test': 'other',
 };

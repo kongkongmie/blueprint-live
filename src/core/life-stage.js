@@ -3,11 +3,13 @@ import { dropTaskHeads } from '../memory/reply-blocks.js';
 import { brainFeaturePersona } from './brain-feature.js';
 import { buildStageMessages } from '../memory/stage-prompt.js';
 import { parseMeowFM } from '../memory/context-reader.js';
+import { takeBond } from '../memory/bond-lines.js';
+import { visibleBondStream } from '../memory/bond-context.js';
 import { splitNovel } from '../memory/novel-format.js';
 import { buildTask, estimateTokens } from '../memory/request.js';
 import { parseSoftSummaryReply } from '../memory/soft-summary.js';
 import { STAGE_KEY, readStage, scrubStage, serializeBeats, splitStageReply, stageText } from '../memory/stage-format.js';
-import { resolvePrompt } from '../memory/prompts.js';
+import { renderTemplate, resolvePrompt } from '../memory/prompts.js';
 import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
 import { resolvePhoneClock } from '../realtime/clocks.js';
 import { lifeMeetError } from './life-meet.js';
@@ -38,7 +40,7 @@ export function createLifeStage(ctx, lifeMeet) {
         return { digest: rows()[floors[at]]?.extra[DIGEST] ?? '', rounds: floors.slice(at + 1).map(floor => {
             const row = rows()[floor], user = rows()[floor - 1];
             const stage = readStage(row);
-            const userText = user?.is_system || automaticOpening(user) ? '' : readStage(user)?.mes ?? splitNovel(user?.mes).body;
+            const userText = !user?.is_user || user?.is_system || automaticOpening(user) ? '' : readStage(user)?.mes ?? splitNovel(user?.mes).body;
             return { floor, user: userText, ...(stage
                 ? { kind: 'stage', reply: stage.mes, capsule: '' }
                 : { kind: 'novel', reply: splitNovel(row.mes).body, capsule: lifeMeet.capsuleOf(row) }) };
@@ -87,7 +89,8 @@ export function createLifeStage(ctx, lifeMeet) {
         if (!contact) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
         const who = me(session.lifeId), userLabel = who.name || '用户';
         const opening = startsMeet(rows(), session.start, index);
-        const generatedInput = rows()[index] ? automaticOpening(rows()[index]) : !session.pending?.text?.trim();
+        const generatedInput = session.visit && index === session.start || (rows()[index] ? automaticOpening(rows()[index]) : !session.pending?.text?.trim());
+        if (session.visit && index === session.start) input = renderTemplate(resolvePrompt('bond_visit_open', settings).text, { ...session, charName: contact.name });
         const { messages } = buildStageMessages({
             storyOpening: lifeMeet.openingContext?.(), place: opening ? session.place : '',
             intent: opening && !generatedInput ? session.intent : '', sky: session.weather || session.sky, length: session.length, mode,
@@ -112,13 +115,15 @@ export function createLifeStage(ctx, lifeMeet) {
             throw lifeMeetError(CODES[error.kind] ?? 'UPSTREAM_ERROR', error.message);
         }
         if (/^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '')) throw lifeMeetError('UPSTREAM_ERROR', '回复没写完就被截断，未保存');
-        const reply = splitStageReply(result.text, { speaker: contact.name, selfNames: [userLabel] });
+        const relation = takeBond(result.text);
+        const reply = splitStageReply(relation.text, { speaker: contact.name, selfNames: [userLabel] });
         if (!reply.mes) throw lifeMeetError('EMPTY_REPLY', '没有收到可用的对戏内容');
-        return { mes: reply.mes, extra: { [STAGE_KEY]: { v: 1, raw: reply.raw, mes: reply.mes } } };
+        return { mes: reply.mes, extra: { blueprintLiveBondRestore: relation.act?.kind === 'restore', [STAGE_KEY]: { v: 1, raw: reply.raw, mes: reply.mes } } };
     }
 
     async function sendStage({ sessionId, beats, text }) {
         requireSubApi();
+        if (lifeMeet.current()?.visit && rows().length === lifeMeet.current().start) return openStageVisit({ sessionId });
         const original = beats ? serializeBeats(beats) : String(text ?? '');
         const name = me(lifeMeet.current()?.lifeId).name || '你';
         const input = stageText(original, { self: true, names: [name] });
@@ -133,12 +138,15 @@ export function createLifeStage(ctx, lifeMeet) {
         });
     }
 
+    const openStageVisit = ({ sessionId }) => lifeMeet.openVisit({ sessionId, produce: (signal, index) => produce({ input: '', index, signal }) });
+
     async function changeStage({ sessionId, action }) {
         if (action !== 'add') return lifeMeet.api.change({ sessionId, action });
         requireSubApi();
         const index = rows().length - 1;
         if (!readStage(rows()[index])) throw lifeMeetError('STALE_REPLY', '最后一段不是对戏');
         return lifeMeet.api.change({ sessionId, action, produce: signal => {
+            if (lifeMeet.current().visit && index === lifeMeet.current().start) return produce({ input: '', index, signal });
             const user = rows()[index - 1];
             const input = readStage(user)?.mes;
             if (!input) throw lifeMeetError('STALE_REPLY', '找不到这一段对应的用户原文');
@@ -148,6 +156,7 @@ export function createLifeStage(ctx, lifeMeet) {
 
     let off = null;
     return {
+        openStageVisit,
         novel: {
             requireRoute: requireSubApi,
             async produce({ text, index, signal, onText }) {
@@ -155,17 +164,18 @@ export function createLifeStage(ctx, lifeMeet) {
                 let result;
                 const stream = raw => {
                     const body = raw.match(/<live>([\s\S]*?)(?:<\/live>|$)/i)?.[1];
-                    if (body !== undefined) onText?.(dropTaskHeads(body).replace(/^\s*【[^】\n]{0,4}$/, '').replace(/\[LOAD:\]|\[(?:L(?:O(?:A(?:D(?::?)?)?)?)?)?$/gi, ''));
+                    if (body !== undefined) onText?.(dropTaskHeads(visibleBondStream(body)).replace(/^\s*【[^】\n]{0,4}$/, '').replace(/\[LOAD:\]|\[(?:L(?:O(?:A(?:D(?::?)?)?)?)?)?$/gi, ''));
                 };
                 try { result = await subApi.request({ messages, signal, onText: stream, purpose: 'life-novel', manual: false, priority: 'interactive' }); }
                 catch (error) { throw lifeMeetError(CODES[error.kind] ?? 'UPSTREAM_ERROR', error.message); }
                 if (/^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '')) {
                     throw lifeMeetError('UPSTREAM_ERROR', '回复未写完，请调高最大回复长度');
                 }
-                const source = dropTaskHeads(result.text.match(/<live>([\s\S]*?)(?:<\/live>|$)/i)?.[1] ?? result.text);
+                const relation = takeBond(result.text);
+                const source = dropTaskHeads(relation.text.match(/<live>([\s\S]*?)(?:<\/live>|$)/i)?.[1] ?? relation.text);
                 const mes = splitNovel(source).body, summary = parseMeowFM(source);
                 if (!mes) throw lifeMeetError('EMPTY_REPLY', '没有收到可用正文');
-                return { mes, extra: { blueprintLiveMeetCapsule: summary?.plot ?? summary?.scene ?? '' } };
+                return { mes, extra: { blueprintLiveBondRestore: relation.act?.kind === 'restore', blueprintLiveMeetCapsule: summary?.plot ?? summary?.scene ?? '' } };
             },
         },
         /** 散场用：把这次见面整个压成一则总结。 */

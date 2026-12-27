@@ -1,3 +1,4 @@
+import { chatBondHandlers } from './bond/chat.js';
 import { isBatching } from '../../../src/apps/chat-flow.js';
 import { createChatController } from '../../../src/apps/chat-controller.js';
 import { empty, go, heading } from '../parts.js';
@@ -87,6 +88,7 @@ function createChatScreen() {
         const messageActions = bindMessageActions(page, composer);
         page.flow = createComposerFlow(page, composer);
         const handlers = {
+            ...chatBondHandlers(page),
             ...photoActions(ctx),
             ...messageActions,
             ...headerHandlers(page),

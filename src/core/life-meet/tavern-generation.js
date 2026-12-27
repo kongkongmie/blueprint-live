@@ -1,3 +1,4 @@
+import { bondRelationship, visibleBondStream } from '../../memory/bond-context.js';
 import { meetLife } from '../../storage/life-chats.js';
 import { selectVisibleContext } from '../visibility.js';
 import { composeState } from '../state-view.js';
@@ -44,7 +45,10 @@ export function createTavernGeneration({ me, host, st, store, kernel, clock, sta
         const notes = rankNotes(thread?.notebook, [stripThinking(user?.mes), ...phoneLines].join('\n'), RECALL_LIMIT,
             { now: clock.now(), options: settings.notebook });
         const block = (id, value) => value && renderTemplate(resolvePrompt(id, settings).text, { content: value, charName: contact.name });
+        const relationship = bondRelationship(thread?.bond, contact.name);
         const content = [
+            relationship && renderTemplate(resolvePrompt('bond_context', settings).text, { relationship }),
+            state.session.visit && index === state.session.start && renderTemplate(resolvePrompt('bond_visit_open', settings).text, { ...state.session, charName: contact.name }),
             block('life_meet_world_contact', contact.cardOriginName && contact.cardOriginName !== contact.name && state.session.chatKey?.avatar === contact.cardAvatar),
             opening && labeled(settings, 'place', state.session.place),
             opening && !automaticOpening(user) && labeled(settings, 'intent', state.session.intent),
@@ -74,7 +78,7 @@ export function createTavernGeneration({ me, host, st, store, kernel, clock, sta
         const listeners = [
             host.on(host.eventTypes.STREAM_TOKEN_RECEIVED, text => {
                 tag();
-                if (same()) emit('text', { text: splitNovel(text).body });
+                if (same()) emit('text', { text: splitNovel(visibleBondStream(text)).body });
             }),
             host.on(host.eventTypes.MESSAGE_RECEIVED, floor => { if (floor === index) tag(); }),
             host.on(host.eventTypes.GENERATION_STOPPED, () => { if (same()) state.job.upstreamStopped = true; }),

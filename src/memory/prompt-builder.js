@@ -1,3 +1,4 @@
+import { knownMessage } from '../core/bond/state.js';
 import { cardMaterial } from './card-import.js';
 // 私聊与群聊的请求：把看得见的资料逐条交给 request.js，顺序和开关由词条表决定。
 // 默认不设 token 上限，设定卡与近聊窗口完整保留；4000 只是轻快参考线，超出时给温和引导。
@@ -172,10 +173,10 @@ export function buildChatMessages(opts) {
     const userLabel = [explicitUser, stateUser].find(name => name && name !== '我') || '用户';
     const isGroup = thread?.kind === 'group';
     const batchSet = new Set(userBatchIds);
-    const all = (thread?.hotMessages ?? []).filter(m => !batchSet.has(m.id) && m.deliveryState !== 'failed' && m.deliveryState !== 'pending');
-    const batch = (thread?.hotMessages ?? []).filter(m => batchSet.has(m.id));
+    const all = (thread?.hotMessages ?? []).filter(knownMessage).filter(m => !batchSet.has(m.id) && m.deliveryState !== 'failed' && m.deliveryState !== 'pending');
+    const batch = (thread?.hotMessages ?? []).filter(knownMessage).filter(m => batchSet.has(m.id));
     // 被引用的消息可能早于原文窗口，单独给一份只供查引用。
-    const lookup = new Map([...(thread?.hotMessages ?? []), ...(opts.quotePool ?? [])].map(m => [m.id, m]));
+    const lookup = new Map([...(thread?.hotMessages ?? []), ...(opts.quotePool ?? [])].filter(knownMessage).map(m => [m.id, m]));
     const ctx = { mode, now, storyNowText: story?.time ?? '', offsetMinutes };
 
     const historySettings = normalizeStoryHistory(settings.rules.storyHistory);
@@ -233,7 +234,7 @@ export function buildChatMessages(opts) {
             : '';
         const status = [
             contact.doing && labeled(settings, 'doing', contact.doing),
-            opts.mailNote,
+            opts.mailNote, opts.bondChat,
             !isGroup && chatState.stayNow?.contactId === contactId && promptLabel(settings, 'staying', { what: STAY_KINDS[chatState.stayNow.what] }),
             chatState.user?.status && labeled(settings, 'userStatus', chatState.user.status),
             nowLine,
