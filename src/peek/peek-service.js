@@ -2,7 +2,7 @@
 // 人生和纯手机好友的记录存在联系人上，正文里的手机存在楼层里（src/core/floor-peek.js），两边同一份结构。
 import { LiveError } from '../core/errors.js';
 import { clockText } from '../memory/relative-time.js';
-import { describeMessagePlain } from '../memory/message-format.js';
+import { describeMessagePlain, quoteText } from '../memory/message-format.js';
 import { createThread, makeId } from '../storage/schema.js';
 import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
 import { appOf, appsOf, sameName } from './peek-apps.js';
@@ -70,12 +70,21 @@ export function createPeekService(ctx, random = Math.random) {
         if (!record) return null;
         const { spots: _spots, leads: _leads, traces: _traces, place, ...view } = structuredClone(record);
         const talk = talkOf(t);
+        const visible = talk.filter(m => !m.displayHidden && !m.draft).slice(-40);
+        const byId = new Map(visible.map(m => [m.id, m]));
         return {
             ...view, apps: appsOf(record).map(({ key, name, form }) => ({ key, name, form })),
             stale: isStale(record, { now: clock.now(), talked: talk.length, place: t.layer?.signature() ?? '' }),
             readOnly: !!t.layer?.readOnly(),
-            messages: talk.slice(-40).map(msg => ({ id: msg.id, mine: msg.from === 'me', text: describeMessagePlain(msg), byUser: !!msg.byUser,
-                time: msg.displayTime || msg.storyTime || (msg.createdAt != null ? clockText(msg.createdAt, offsetMinutes) : '') })),
+            messages: visible.map(source => {
+                const { innerVoice, vision, ...msg } = structuredClone(source);
+                if (msg.kind === 'retracted') {
+                    msg.retracted = {};
+                    delete msg.text;
+                }
+                return { msg, quote: quoteText(byId.get(msg.quoteId)), id: msg.id, mine: msg.from === 'me', text: describeMessagePlain(msg), byUser: !!msg.byUser,
+                time: msg.displayTime || msg.storyTime || (msg.createdAt != null ? clockText(msg.createdAt, offsetMinutes) : '') };
+            }),
         };
     }
 
@@ -137,7 +146,7 @@ export function createPeekService(ctx, random = Math.random) {
             /** 打开手机。没有新事就直接看上次的；fresh = 特意再看一眼有没有新动静。 */
             async enter(contactId, { fresh = false } = {}) {
                 const t = target(contactId), now = snapshot(contactId);
-                if (now?.readOnly || now && !fresh && !now.stale) return now;
+                if (t.layer?.readOnly() || now && !fresh && !now.stale) return now;
                 await once(JSON.stringify([contactId, t.key, t.place]), () => visit(t));
                 return snapshot(contactId);
             },

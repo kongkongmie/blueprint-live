@@ -1,5 +1,5 @@
 export default {
-    module: 'plaza', title: '蓝图广场',
+    module: 'plaza', title: '蓝图live广场',
     templates: {
         plaza_source: {
             name: '发言身份', stage: '广场评论', purpose: '按本名和口吻扮演选中的联系人。', variables: ['charName','content'],

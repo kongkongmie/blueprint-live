@@ -12,6 +12,7 @@ import { createInputEvents } from './shell/input-events.js';
 import { createLockEvents } from './shell/lock-events.js';
 import { createDisplay } from './shell/display.js';
 import { createChime } from './chime/index.js';
+import { createOutsideLinks } from './outside-link.js';
 
 export { SHELL_OPS } from './shell/input-events.js';
 export { parsePath } from './shell/routing.js';
@@ -47,6 +48,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
     const appearance = createAppearance(ctx, () => routing.render());
     const overlay = createOverlay(ctx);
     const notices = createNotices(ctx);
+    const outside = createOutsideLinks(ctx);
     const routing = createRouting(ctx, { appearance, overlay, notices, getDisplay });
     const handset = createHandset(ctx);
     const capsule = createCapsule(ctx, { handset, overlay, notices, getRouting: () => routing, getDisplay });
@@ -114,6 +116,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
         }
         state.root.addEventListener('click', onCapsuleClick, true);
         state.root.addEventListener('click', onClick);
+        state.root.addEventListener('click', outside.onClick);
         state.root.addEventListener('error', onImageError, true);
         state.root.addEventListener('keydown', onKeydown);
         state.root.addEventListener('contextmenu', onCapsuleContext);
@@ -201,6 +204,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
     function unmount() {
         if (!state.root) return;
         closeSheet(false);
+        outside.dismiss();
         chime.stop();
         pip.close();
         cancelHold();

@@ -42,7 +42,7 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
     return {
         /** localNovel：独立版自己写长文；digest：把这次见面压成总结；ensureCard：没有角色卡就建一张。 */
         setHelpers(helpers) { Object.assign(state, helpers); },
-        api: { active, dedicatedChat, isDedicatedChat, contactName, route, enter, send, change, stop, leave, recover, status, readMeet, updateMeet },
+        api: { image: view.image, pages: view.pages, active, dedicatedChat, isDedicatedChat, contactName, route, enter, send, change, stop, leave, recover, status, readMeet, updateMeet },
         appendPair, openVisit, idle: () => st?.idle(), capsuleOf, openingContext, rows, current: () => state.session,
         replyFloors: () => rows().flatMap((row, index) => row.extra?.[MARK]?.role === 'reply' ? [index] : []),
         paused, frozen, hasSession: () => state.ownerPending || !!controls.observed(), ownsChat: () => sameChat(current(), controls.observed()?.chatKey),

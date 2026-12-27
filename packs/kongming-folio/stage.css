@@ -1,0 +1,83 @@
+/* 对戏整页：窗景铺满，字和气泡直接落在景上。
+   深浅看景也看外观：夜间外观，或画面本身偏暗，都用浅字。模糊只在窗景上做一层，气泡自己不做，滚动才不卡。 */
+#bp-live-root{
+ --lv-sg-ink:#1b2532;--lv-sg-mix:34%;--lv-sg-soft:#273241;--lv-sg-tint:#f3f7fc;--lv-sg-edge:#ffffffc4;--lv-sg-line:#2b3a4e73;
+ --lv-sg-glass:color-mix(in srgb,var(--lv-sg-tint) 22%,var(--lv-clear));
+ --lv-sg-veil:color-mix(in srgb,var(--lv-sg-tint) 46%,var(--lv-clear));--lv-sg-foot:color-mix(in srgb,var(--lv-sg-tint) 88%,var(--lv-clear));
+ --lv-sg-mine:#27466eb8;--lv-sg-mine-edge:#dfeaf8a6;--lv-sg-mine-ink:#fff;--lv-sg-shadow:0 0 10px #f3f7fce6;
+ --lv-sg-chip:#1d2632a8;--lv-sg-chip-ink:#f4f7fb;--lv-sg-on:#9cc1f0;--lv-sg-on-ink:#15202e;
+}
+#bp-live-root[data-mode=night],#bp-live-root:has(.lv-stage>.lv-scene[data-shade=night]){
+ --lv-sg-ink:#f0f3f8;--lv-sg-soft:#d5dde8;--lv-sg-tint:#0d131c;--lv-sg-edge:#dce8f84d;--lv-sg-line:#d5e2f35c;
+ --lv-sg-glass:color-mix(in srgb,var(--lv-sg-tint) 18%,var(--lv-clear));
+ --lv-sg-veil:color-mix(in srgb,var(--lv-sg-tint) 52%,var(--lv-clear));--lv-sg-foot:color-mix(in srgb,var(--lv-sg-tint) 86%,var(--lv-clear));
+ --lv-sg-mine:#34557c80;--lv-sg-mine-edge:#a9cbf28c;--lv-sg-shadow:0 0 10px #0d131ce6}
+#bp-live-root .lv-meet-ui .lv-stage{color:var(--lv-sg-ink)}
+#bp-live-root:not([data-mode=night]):has(.lv-stage>.lv-scene[data-shade=night]){--lv-sg-mix:16%}
+/* 状态栏和底边跟着窗景走，不留白条 */
+#bp-live-root:has(.lv-mpage.lv-stage) .lv-screen,#bp-live-root:has(.lv-mpage.lv-stage) .lv-chin{background:color-mix(in srgb,var(--lv-sg-tint) 88%,var(--lv-sg-on))}
+#bp-live-root:has(.lv-mpage.lv-stage) .lv-status,#bp-live-root:has(.lv-mpage.lv-stage) .lv-status :is(span,button,a,b){color:var(--lv-sg-ink)}
+
+#bp-live-root .lv-meet-ui .lv-stage .lv-scene::after{content:"";position:absolute;inset:0;
+ -webkit-backdrop-filter:blur(6px) contrast(.72);backdrop-filter:blur(6px) contrast(.72);
+ background:linear-gradient(var(--lv-sg-veil),var(--lv-sg-veil) 72%,var(--lv-sg-foot));
+ -webkit-mask:linear-gradient(var(--lv-clear) 30px,var(--lv-ink) 112px);mask:linear-gradient(var(--lv-clear) 30px,var(--lv-ink) 112px)}
+
+/* 顶栏 */
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar{gap:8px;padding-inline:12px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar button{background:var(--lv-sg-chip);color:var(--lv-sg-chip-ink)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar [data-m=eye][aria-pressed=false]{color:color-mix(in srgb,var(--lv-sg-chip-ink) 55%,var(--lv-clear))}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style{position:static;transform:none;margin:auto;background:var(--lv-sg-chip)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style button{padding-inline:12px;background:none}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-style [aria-pressed=true]{background:var(--lv-sg-on);color:var(--lv-sg-on-ink)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-part{margin:0;padding:0 14px}
+
+/* 场景 */
+#bp-live-root .lv-meet-ui .lv-play{position:relative;z-index:1;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:96px 18px 18px;
+ -webkit-mask:linear-gradient(var(--lv-clear) 58px,var(--lv-ink) 92px,var(--lv-ink) calc(100% - 16px),var(--lv-clear));mask:linear-gradient(var(--lv-clear) 58px,var(--lv-ink) 92px,var(--lv-ink) calc(100% - 16px),var(--lv-clear))}
+#bp-live-root .lv-meet-ui .lv-stage .lv-slate{width:auto;margin:14px 0 18px;padding:0;border-radius:0;background:none;color:var(--lv-sg-ink);text-shadow:var(--lv-sg-shadow);font-size:calc(14px*var(--lv-fs)*var(--lv-reading));line-height:1.8}
+#bp-live-root .lv-meet-ui .lv-stage .lv-slate span{display:block;margin:0}
+#bp-live-root .lv-meet-ui .lv-stage .lv-slate .lv-when{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--lv-sg-ink);font-size:1.12em;letter-spacing:.05em}
+#bp-live-root .lv-meet-ui .lv-stage .lv-when::before,#bp-live-root .lv-meet-ui .lv-stage .lv-when::after{content:"";width:48px;height:1px;flex:none;background:linear-gradient(90deg,var(--lv-clear),var(--lv-sg-line))}
+#bp-live-root .lv-meet-ui .lv-stage .lv-when::after{transform:scaleX(-1)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-env{position:relative;width:auto;max-width:none;margin:4px 14px 20px;padding:2px 0 14px 18px;border-radius:0;text-align:left;text-wrap:pretty;font-style:italic;font-synthesis:style;color:var(--lv-sg-ink);text-shadow:var(--lv-sg-shadow);
+ background:linear-gradient(90deg,var(--lv-clear),var(--lv-sg-line) 30%,var(--lv-sg-line) 70%,var(--lv-clear)) 0 100%/100% 1px no-repeat}
+#bp-live-root .lv-meet-ui .lv-stage .lv-env::before{content:"";position:absolute;left:4px;top:7px;bottom:19px;width:1px;background:var(--lv-sg-soft);transform:skewX(-9deg)}
+
+/* 气泡 */
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn{--lv-bub:var(--lv-sg-glass);--lv-rim:var(--lv-sg-edge);position:relative;width:fit-content;max-width:90%;margin:0 0 16px 4px;padding:9px 15px 12px;border:0;border-radius:12px 12px 12px 0;background:var(--lv-bub);box-shadow:none}
+/* 边线画在 ::before，尖角那一截断开，两边连成一条 */
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn::before{content:"";position:absolute;inset:0;border:1px solid var(--lv-rim);border-radius:inherit;pointer-events:none;
+ -webkit-mask:linear-gradient(var(--lv-ink) 0 0) 0 0/100% calc(100% - 8px) no-repeat,linear-gradient(var(--lv-ink) 0 0) 100% 100%/calc(100% - 1px) 8px no-repeat;mask:linear-gradient(var(--lv-ink) 0 0) 0 0/100% calc(100% - 8px) no-repeat,linear-gradient(var(--lv-ink) 0 0) 100% 100%/calc(100% - 1px) 8px no-repeat}
+#bp-live-root .lv-meet-ui .lv-stage .lv-me::before{border-radius:12px 12px 12px 0;transform:scaleX(-1)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn::after{content:"";position:absolute;left:-7px;bottom:0;width:7px;height:8px;box-sizing:border-box;border-bottom:1px solid var(--lv-rim);background:linear-gradient(to bottom right,var(--lv-clear) 46%,var(--lv-rim) 46% 56%,var(--lv-bub) 56%)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-me::after{left:auto;right:-7px;transform:scaleX(-1)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn h2{margin:0 0 5px;padding:0 10px 2px 0;border-radius:0;color:color-mix(in srgb,var(--lv-who) var(--lv-sg-mix),var(--lv-sg-ink));background:linear-gradient(90deg,color-mix(in srgb,var(--lv-who) 60%,var(--lv-sg-ink)),var(--lv-clear)) 0 100%/100% 1px no-repeat;font-size:calc(13px*var(--lv-fs)*var(--lv-reading))}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn p{line-height:1.75}
+#bp-live-root .lv-meet-ui .lv-stage .lv-say{color:var(--lv-sg-ink)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-act{color:var(--lv-sg-soft)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-think{color:color-mix(in srgb,var(--lv-gold-ink) var(--lv-sg-mix),var(--lv-sg-ink))}
+#bp-live-root .lv-meet-ui .lv-stage .lv-musing::before{border-style:dashed}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn.lv-me{--lv-bub:var(--lv-sg-mine);--lv-rim:var(--lv-sg-mine-edge);--lv-who:var(--lv-sg-on);max-width:86%;margin:0 4px 16px auto;padding:9px 15px 12px;border-radius:12px 12px 0 12px;background:var(--lv-bub)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-me :is(.lv-say,h2){color:var(--lv-sg-mine-ink)}
+
+/* 其它落在景上的东西 */
+#bp-live-root .lv-meet-ui .lv-stage :is(.lv-prose,.lv-excerpt,.lv-mbrief,.lv-mcap){margin:12px 0;border:1px solid var(--lv-sg-edge);border-radius:12px;background:var(--lv-sg-glass);color:var(--lv-sg-ink);max-width:none}
+#bp-live-root .lv-meet-ui .lv-stage :is(.lv-prose,.lv-excerpt,.lv-mbrief){padding:10px 16px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-stream{width:fit-content;max-width:90%}
+#bp-live-root .lv-meet-ui .lv-stage :is(.lv-mcap,.lv-mbrief,.lv-excerpt) :is(p,small,summary){color:var(--lv-sg-ink)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-versions{padding:0;color:var(--lv-sg-ink);text-shadow:var(--lv-sg-shadow)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-versions .lv-again{color:inherit}
+
+/* 输入 */
+#bp-live-root .lv-meet-ui .lv-stage .lv-pen{border:0;background:none;color:var(--lv-sg-ink);padding-inline:14px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-pen :is(.lv-mnote,.lv-mtools,.lv-mtools button){color:inherit}
+#bp-live-root .lv-meet-ui .lv-stage .lv-penrow{gap:10px}
+#bp-live-root .lv-meet-ui .lv-stage .lv-pen textarea{height:44px;padding:9px 18px;border:1px solid var(--lv-sg-edge);border-radius:23px;background:var(--lv-sg-glass);color:var(--lv-sg-ink)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-pen textarea::placeholder{color:var(--lv-sg-soft)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-msend{border:1px solid var(--lv-sg-edge);background:var(--lv-sg-glass)!important;color:var(--lv-sg-ink)!important}
+#bp-live-root .lv-meet-ui .lv-stage .lv-msend svg{fill:currentColor;stroke-width:.8;width:21px;transform:translate(-1px,1px)}
+#bp-live-root .lv-meet-ui .lv-stage .lv-broken{border-block:1px solid var(--lv-sg-line);padding:4px 0;margin:0}
+#bp-live-root .lv-meet-ui .lv-stage .lv-broken span{font-style:italic;font-synthesis:style}
+#bp-live-root .lv-meet-ui .lv-stage .lv-broken button+button{position:relative}
+#bp-live-root .lv-meet-ui .lv-stage .lv-broken button+button::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:1px;background:var(--lv-sg-line)}

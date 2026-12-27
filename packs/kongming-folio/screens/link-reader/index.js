@@ -1,23 +1,7 @@
 import { safeHttpUrl, safeImageSrc } from '../../../../src/apps/kit.js';
+import { copyLink } from '../../../../src/ui/outside-link.js';
 import { btn, esc, icon } from '../../parts.js';
 import { wire } from '../shared.js';
-
-async function copyLink(el, url, status) {
-    const doc = el.ownerDocument;
-    try {
-        await doc.defaultView.navigator.clipboard.writeText(url);
-    } catch {
-        const field = doc.createElement('textarea');
-        field.value = url;
-        field.readOnly = true;
-        field.setAttribute('aria-label', '原文链接');
-        status.replaceChildren(field);
-        field.focus();
-        field.select();
-        try { if (!doc.execCommand('copy')) return; } catch { return; }
-    }
-    status.textContent = '链接已复制';
-}
 
 export function openArticle(ctx, card) {
     const url = safeHttpUrl(card?.url);
@@ -28,12 +12,12 @@ export function openArticle(ctx, card) {
         el.classList.add('lv-sheet-reader', 'lv-article');
         el.innerHTML = `<header>${btn('return', icon('back', 16) + '返回', 'lv-paperbtn')}<b>${esc(site)}</b></header>
             <article class="lv-reader-body" aria-live="polite"></article>
-            <small role="status"></small>
-            <footer>${btn('copy', '复制链接', 'lv-paperbtn')}<a class="lv-btn lv-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">去外面读${icon('link', 14)}</a></footer>`;
+            <small class="lv-outstatus" role="status"></small>
+            <footer>${btn('copy', '复制链接', 'lv-paperbtn')}<a class="lv-btn lv-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-outside="own">去外面读${icon('link', 14)}</a></footer>`;
         const body = el.querySelector('article');
         const status = el.querySelector('[role=status]');
         wire(el, { return: () => close(), copy: () => copyLink(el, url, status) });
-        el.querySelector('a').onclick = () => { status.textContent = '已请求打开原文，若未跳转可复制链接'; };
+        el.querySelector('a').onclick = () => { status.textContent = '没弹出来的话，复制链接去浏览器打开'; };
         function show(page) {
             if (ctrl.signal.aborted) return;
             const cover = page && ctx.isEnabled() && ctx.theme.prefs.onlineAssets !== false && safeImageSrc(page.cover || card.cover);

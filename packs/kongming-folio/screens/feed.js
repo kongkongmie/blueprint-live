@@ -1,3 +1,4 @@
+import { openShare } from './share-card/index.js';
 import { backdrop } from './backgrounds.js';
 import { audience, authorKey, buildFeedView, feedNotice, isSelf, isVerified, realTipDue } from '../../../src/apps/feed-view.js';
 import { chatImageSrc, shownName } from '../../../src/apps/kit.js';
@@ -69,7 +70,7 @@ function entry(p, album, avatarHTML, contacts, readOnly, draw, following) {
     const follow = wb && !album && !readOnly && !isSelf(a) && !(following && a.kind === 'contact') ? followButton('follow:' + p.id, following, a.name) : '';
     return `<article class="lv-feed-post" data-post="${esc(p.id)}">${album && !wb ? `<time>${when(p).split('　')[0]}</time>` : avatar}
         <div><header><b>${esc(a.name)}</b>${handle}${follow}</header>${content(p, draw)}${source(p, p.id)}${p.original ? original(p.original, draw, p.id) : ''}
-        <footer>${ops}</footer>${readOnly ? '' : `<div class="lv-feed-menu" hidden>${wb ? '' : like + comment}${btn('pz-feed:' + p.id,'分享到广场')}</div>`}${interactions(p, wb, readOnly)}</div></article>`;
+        <footer>${ops}</footer>${readOnly ? '' : `<div class="lv-feed-menu" hidden>${wb ? '' : like + comment}${btn('pz-feed:' + p.id,'分享')}</div>`}${interactions(p, wb, readOnly)}</div></article>`;
 }
 
 function editor(ctx, app, done, post, reply, repost) {
@@ -199,7 +200,7 @@ export function feedScreen(el, ctx, route) {
         follow: write(id => { const { author } = find(id); return feed.follows.set(author, !feed.follows.has(author)); }),
         'follow-home': write(() => feed.follows.set(album, !feed.follows.has(album))),
         trend: i => { topic = topic === trends[i] ? null : trends[i]; draw(true); },
-        'pz-feed': id => ui.navigate('plaza/' + app + '/' + encodeURIComponent(id)),
+        'pz-feed': id => openShare(el,ctx,app,id),
         more: (_, b) => { const menu = b.closest('footer').nextElementSibling; menu.hidden = !menu.hidden; },
         publish: write(() => editor(ctx, app, done)),
         like: write(id => feed.like(id)),

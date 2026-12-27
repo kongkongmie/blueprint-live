@@ -1,5 +1,4 @@
 import { composer } from './composer.js';
-import { publish } from './publish.js';
 import { esc } from '../../parts.js';
 import { account, gate } from './access.js';
 import { box, row, stamp, view } from './view.js';
@@ -10,8 +9,6 @@ export function plaza(el, ctx) {
     const v = view(el,ctx);
     void v.run(() => gate(v, ({ me, inbox }) => {
         Object.assign(v, { me, inbox });
-        const [,type,key] = (ctx.ui.route.path || '').split('/');
-        if (key) return publish(v,type,decodeURIComponent(key),() => browse(v));
         return browse(v);
     }));
 }
@@ -37,7 +34,7 @@ async function browse(v) {
                 await like(api,p); y = v.top(); show();
             }) + button('评论 ' + Number(p.comments),open)));
         });
-        paint('蓝图广场', '<nav class="lv-pz-tabs">' + tabs + '</nav>' + (cards.join('') || box('这里还没有帖子')),null,top,y);
+        paint('蓝图live广场', '<nav class="lv-pz-tabs">' + tabs + '</nav>' + (cards.join('') || box('这里还没有帖子')),null,top,y);
         v.paginate(page.cursor && (async () => {
             const next = await api.posts(filter,page.cursor);
             page.items.push(...next.items); page.cursor = next.cursor;

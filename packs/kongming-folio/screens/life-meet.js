@@ -1,3 +1,4 @@
+import { fillBranch } from './life-meet/modules.js';
 import { buildWeatherView } from '../../../src/apps/weather-view.js';
 import { chooseSky } from './meet-sky.js';
 import { createMeetWeather } from './life-meet/meet-weather.js';
@@ -33,7 +34,7 @@ function createLifePage(weather) {
         const stage = () => s.way === 'stage';
         const context = {
             el, ctx, data, ui, api, id, lifeId, card, who, s, initial, drafts, key, back, stage, wx, win, agreements,
-            gone: false, places, frame: undefined, target: '', shown: '',
+            mine: data.getUserProfile?.()?.name || '', gone: false, places, frame: undefined, target: '', shown: '',
         };
         ui.onLeave(() => { context.gone = true; delete s.repaint; win.cancelAnimationFrame(context.frame); });
         ui.onRefresh(() => {});
@@ -73,6 +74,7 @@ function createLifePage(weather) {
                 return;
             }
             if (s.busy) return;
+            if (a === 'branch') return fillBranch(find('.lv-pen textarea'), e.target.textContent);
             if (a === 'skies') {
                 const box = find('.lv-beforebody');
                 box.scrollTop = box.scrollHeight;
@@ -87,7 +89,7 @@ function createLifePage(weather) {
                 }
                 s.way = v;
             }
-            else if (a === 'size') s.large = !s.large;
+            else if (a === 'size') return view.resize();
             else if (a === 'eye') s.think = !s.think;
             else if (card) return;
             else if (a === 'card-choice') s.cardChoice = v;

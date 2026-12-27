@@ -37,7 +37,6 @@
 #bp-live-root .lv-meet-ui .lv-mbrief{margin:0 30px;padding:0 0 16px;font-size:calc(16px*var(--lv-fs));line-height:1.65}
 #bp-live-root .lv-meet-ui .lv-mbrief small{color:var(--lv-accent-ink)}
 #bp-live-root .lv-meet-ui .lv-mbrief p{white-space:pre-wrap;text-wrap:pretty;margin-top:4px}
-#bp-live-root .lv-meet-ui .lv-play .lv-mbrief{margin:16px 0 0;padding:12px 16px;background:var(--lv-surface);border-radius:var(--lv-r-m)}
 #bp-live-root .lv-meet-ui .lv-prose{position:relative;padding:4px 30px 6px;font-size:calc(17px*var(--lv-fs));line-height:1.95;letter-spacing:.012em;text-align:justify;text-wrap:pretty}
 #bp-live-root .lv-meet-ui .lv-prose p{text-indent:2em}
 #bp-live-root .lv-meet-ui .lv-prose p+p{margin-top:.42em}
@@ -51,12 +50,6 @@
 #bp-live-root .lv-meet-ui .lv-prose hr{width:72px;margin:1.3em auto;border:0;border-top:1px solid var(--lv-border)}
 #bp-live-root .lv-meet-ui .lv-prose .lv-nphone{width:fit-content;max-width:88%;margin:9px 0;padding:8px 14px 9px;border-radius:5px 14px 14px;background:var(--lv-meet-me);font-size:.92em;line-height:1.65;text-align:left;text-indent:0}
 #bp-live-root .lv-meet-ui .lv-nphone small{display:block;font-size:calc(12px*var(--lv-fs));color:var(--lv-ink-muted)}
-#bp-live-root .lv-meet-ui .lv-nextras{margin:12px 30px 6px;border-top:1px solid var(--lv-border)}
-#bp-live-root .lv-meet-ui .lv-nextras details{border-bottom:1px solid var(--lv-border)}
-#bp-live-root .lv-meet-ui .lv-nextras summary{display:flex;align-items:center;min-height:44px;font-size:calc(15px*var(--lv-fs));color:var(--lv-ink-2);cursor:pointer;list-style:none}
-#bp-live-root .lv-meet-ui .lv-nextras svg{width:14px;height:14px;margin-left:auto;flex:none;color:var(--lv-ink-muted);transition:transform .2s}
-#bp-live-root .lv-meet-ui .lv-nextras details[open] svg{transform:rotate(90deg)}
-#bp-live-root .lv-meet-ui .lv-nextras p{padding:0 0 14px;font-size:calc(14px*var(--lv-fs));line-height:1.8;color:var(--lv-ink-2);white-space:pre-line}
 #bp-live-root .lv-meet-ui .lv-mwait{padding:4px 6px 0;font-size:calc(13px*var(--lv-fs));line-height:1.6;color:var(--lv-ink-muted);text-wrap:balance}
 
 /* 胶囊 = 这一段的摘要 */
@@ -81,8 +74,7 @@
 #bp-live-root .lv-meet-ui .lv-mtools{display:flex;align-items:center;gap:4px;margin-bottom:2px;font-size:calc(14px*var(--lv-fs));color:var(--lv-ink-muted)}
 #bp-live-root .lv-meet-ui .lv-mtools>button{height:36px;padding:0 11px;border-radius:var(--lv-r-pill)}
 
-/* ---------- 对戏 ---------- */
-#bp-live-root .lv-meet-ui .lv-play{position:relative;z-index:1;flex:1;margin-top:150px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:44px 18px 14px;-webkit-mask:linear-gradient(var(--lv-clear),var(--lv-ink) 52px);mask:linear-gradient(var(--lv-clear),var(--lv-ink) 52px)}
+/* ---------- 对戏的段落（在长文里；整页的对戏在 stage.css） ---------- */
 #bp-live-root .lv-meet-ui .lv-slate{text-wrap:balance;width:fit-content;margin:0 auto;padding:7px 17px;border-radius:var(--lv-r-pill);background:var(--lv-surface);font-size:calc(13px*var(--lv-fs));color:var(--lv-ink-2);text-align:center}
 #bp-live-root .lv-meet-ui .lv-env{width:fit-content;max-width:250px;margin:12px auto 20px;padding:3px 12px;border-radius:var(--lv-r-m);background:color-mix(in srgb,var(--lv-surface) 86%,var(--lv-clear));font-size:calc(14px*var(--lv-fs));line-height:1.75;text-align:center;text-wrap:balance;color:var(--lv-ink-2)}
 #bp-live-root .lv-meet-ui .lv-turn{--lv-who:var(--lv-accent);margin:0 0 18px;padding:13px 16px 15px;border:1px solid color-mix(in srgb,var(--lv-who) 30%,var(--lv-border));border-radius:18px;background:var(--lv-meet-card);box-shadow:var(--lv-mshadow)}
@@ -95,11 +87,9 @@
 #bp-live-root .lv-meet-ui .lv-turn p{font-size:calc(17px*var(--lv-fs));line-height:1.85;text-wrap:pretty}
 #bp-live-root .lv-meet-ui .lv-act{color:var(--lv-ink-muted);font-size:.92em}
 #bp-live-root .lv-meet-ui .lv-think{color:var(--lv-gold-ink);font-style:italic;font-size:.94em}
-#bp-live-root .lv-meet-ui[data-think=off] :is(.lv-turn:not(.lv-me) .lv-think,.lv-quiet){display:none}
+#bp-live-root .lv-meet-ui[data-think=off] :is(.lv-turn:not(.lv-me) .lv-think,.lv-musing){display:none}
 #bp-live-root .lv-meet-ui .lv-turn.lv-me{width:fit-content;max-width:86%;margin-left:auto;padding:11px 16px 12px;border-color:var(--lv-clear);border-radius:18px 18px 5px 18px;background:var(--lv-meet-me);box-shadow:none}
 #bp-live-root .lv-meet-ui .lv-me .lv-say{white-space:pre-wrap;color:var(--lv-accent-ink)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-mcap{max-width:none;background:var(--lv-surface)}
-#bp-live-root .lv-meet-ui .lv-stage .lv-versions{margin:10px 0 0;padding:0 4px;border-radius:var(--lv-r-pill);background:color-mix(in srgb,var(--lv-surface) 90%,var(--lv-clear))}
 
 /* ---------- 见面前 ---------- */
 #bp-live-root .lv-meet-ui .lv-before .lv-scene :is(img,video){translate:0 -10%}
@@ -151,21 +141,18 @@
 #bp-live-root .lv-meet-ui .lv-mnote{font-size:calc(15px*var(--lv-fs));text-align:center;padding:6px;color:var(--lv-accent-ink)}
 #bp-live-root .lv-meet-ui .lv-mcap p{padding:10px 16px;font-size:calc(15px*var(--lv-fs))}
 #bp-live-root .lv-meet-ui .lv-mtools button:last-child{margin-left:auto;color:var(--lv-accent-ink)}
-#bp-live-root .lv-meet-ui .lv-play .lv-prose{margin:8px auto;padding:10px 16px;background:var(--lv-surface);border-radius:var(--lv-r-m)}
-#bp-live-root .lv-meet-ui .lv-play .lv-nextras{margin:8px 0;padding:0 16px;border:0;background:var(--lv-surface);border-radius:var(--lv-r-m)}
-#bp-live-root .lv-meet-ui .lv-play .lv-nextras details:last-child{border-bottom:0}
 #bp-live-root .lv-meet-ui .lv-mpaper .lv-turn:not(.lv-me){margin:14px 20px}
 #bp-live-root .lv-meet-ui .lv-mpaper .lv-me{margin:14px 20px 14px auto}
 #bp-live-root .lv-meet-ui .lv-stream{white-space:pre-wrap}
 #bp-live-root .lv-meet-ui .lv-stream:empty{display:none}
 #bp-live-root .lv-meet-ui .lv-pen textarea{font-size:calc(17px*var(--lv-fs))}
-#bp-live-root .lv-meet-ui[data-large=yes] :is(.lv-prose,.lv-pen textarea){font-size:calc(19px*var(--lv-fs))}
+#bp-live-root .lv-meet-ui .lv-mpage :is(.lv-prose,.lv-turn p,.lv-pen textarea,.lv-module){font-size:calc(17px*var(--lv-fs)*var(--lv-reading))}
+#bp-live-root .lv-meet-ui .lv-mpage :is(.lv-env,.lv-turn h2){font-size:calc(14px*var(--lv-fs)*var(--lv-reading))}
 #bp-live-root .lv-meet-ui button:disabled{opacity:.42}
 #bp-live-root .lv-memory{font:inherit;color:var(--lv-ink);border:0;padding:0;cursor:pointer;flex:none}
 #bp-live-root .lv-composewrap[hidden]{display:none}
 @container (height < 780px){
  #bp-live-root .lv-meet-ui .lv-go,#bp-live-root .lv-meet-ui .lv-pen{padding-bottom:10px}
- #bp-live-root .lv-meet-ui .lv-play{margin-top:12cqh}
 }
 @media(pointer:coarse){
  #bp-live-root .lv-meet-ui .lv-pen textarea,#bp-live-root .lv-meet-ui .lv-prose{font-size:calc(16px*var(--lv-fs))}
@@ -174,7 +161,6 @@
 #bp-live-root .lv-memory small{display:block;margin-top:2px;font-size:calc(12px*var(--lv-fs));color:var(--lv-ink-muted)}
 #bp-live-root .lv-meet-ui .lv-excerpt{margin:16px 30px 20px;font-size:calc(15px*var(--lv-fs));line-height:1.75;color:var(--lv-ink-2);text-wrap:pretty}
 #bp-live-root .lv-meet-ui .lv-excerpt small{display:block;font-size:calc(13px*var(--lv-fs));color:var(--lv-ink-muted)}
-#bp-live-root .lv-meet-ui .lv-play .lv-excerpt{margin:12px 0;padding:10px 16px;background:var(--lv-surface);border-radius:var(--lv-r-m)}
 
 
 #bp-live-root .lv-meet-ui .lv-midea{display:block;color:var(--lv-accent-ink);font-size:calc(17px*var(--lv-fs))}
@@ -206,3 +192,28 @@
 #bp-live-root .lv-meetfields [data-act="addline"]{margin-top:8px;min-height:36px}
 #bp-live-root .lv-meetfields~.lv-sheetactions{flex:none;margin-top:8px}
 #bp-live-root .lv-meetfields~.lv-sheetactions button{padding-inline:4px;min-height:44px;white-space:nowrap}
+#bp-live-root .lv-meet-ui .lv-read .lv-mchapter:has(>small:only-child){padding:clamp(82px,16cqh,140px) 30px 12px;background:linear-gradient(var(--lv-clear),var(--lv-surface) 86%)}
+#bp-live-root .lv-meet-ui .lv-module{margin:12px 18px;padding:0 12px;border-block:1px solid var(--lv-border);background:var(--lv-surface);overflow-wrap:anywhere;line-height:1.75}
+#bp-live-root .lv-meet-ui .lv-module summary{cursor:pointer;color:var(--lv-accent-ink);padding:9px 0;font-size:.86em;letter-spacing:.06em}
+#bp-live-root .lv-meet-ui .lv-module iframe{position:absolute;visibility:hidden;width:100%;height:1px;border:0;display:block;border-radius:var(--lv-r-m);margin-bottom:10px;background:var(--lv-surface);zoom:calc(var(--lv-reading)*var(--lv-fs))}
+#bp-live-root .lv-meet-ui .lv-module [data-slot]{position:relative}
+#bp-live-root .lv-meet-ui .lv-native{font-size:.92em;padding-bottom:10px}
+#bp-live-root .lv-meet-ui .lv-native h3{font:inherit;text-align:center;color:var(--lv-gold-ink);margin:.4em 0}
+#bp-live-root .lv-meet-ui .lv-native dl{margin:0;display:flex;flex-wrap:wrap;gap:8px 18px}
+#bp-live-root .lv-meet-ui .lv-native dt{font-size:.78em;color:var(--lv-ink-muted)}
+#bp-live-root .lv-meet-ui .lv-native dd{margin:0}
+#bp-live-root .lv-meet-ui .lv-entry{border-left:2px solid var(--lv-border);padding-left:12px;margin:6px 0;display:grid}
+#bp-live-root .lv-meet-ui .lv-entry span:first-child{color:var(--lv-accent-ink)}
+#bp-live-root .lv-meet-ui .lv-native .lv-choice{display:block;width:100%;text-align:left;background:var(--lv-meet-me);border-radius:var(--lv-r-m);padding:10px 14px;margin:6px 0}
+#bp-live-root .lv-meet-ui .lv-illustration{margin:12px 30px;background:linear-gradient(120deg,var(--lv-accent-soft),var(--lv-sheet));border-radius:var(--lv-r-m);display:flex;align-items:center;justify-content:space-between;overflow:hidden;color:var(--lv-accent-ink)}
+#bp-live-root .lv-meet-ui .lv-illustration :is(span,small){padding:18px 12px}
+#bp-live-root .lv-meet-ui .lv-illustration button:not(:only-child){margin-right:12px;background:var(--lv-accent);color:var(--lv-on-accent);padding:7px 14px;border-radius:var(--lv-r-pill)}
+#bp-live-root .lv-meet-ui .lv-illustration img{display:block;width:100%;height:auto}
+#bp-live-root .lv-meet-ui .lv-artzoom{padding:0;border:0;background:var(--lv-clear)}
+#bp-live-root .lv-meet-ui .lv-artzoom::backdrop{background:var(--lv-veil)}
+#bp-live-root .lv-meet-ui .lv-artzoom img{display:block;max-width:92vw;max-height:90dvh;object-fit:contain}
+#bp-live-root[data-mode=day] .lv-meet-ui .lv-module iframe[data-dark=yes]{background:var(--lv-ink)}
+#bp-live-root[data-mode=night] .lv-meet-ui .lv-module iframe[data-dark=no]{background:var(--lv-ink)}
+#bp-live-root .lv-meet-ui .lv-mpaper .lv-me h2{display:none}
+#bp-live-root .lv-meet-ui .lv-slate span+span{margin-left:1em}
+#bp-live-root .lv-meet-ui .lv-broken span{flex:1;min-width:9em}

@@ -1,6 +1,8 @@
 // TA 的手机 · 点开一个 App。五种版式：对话、条目、便笺、照片、时间线，专属 App 也落在其中一种。
 import { fakePhoto } from '../../fake-photo.js';
-import { btn, esc, icon } from '../../parts.js';
+import { btn, esc, icon, messageBubble, portrait, timeSeparator } from '../../parts.js';
+
+import { groupMessages } from '../../../../src/apps/chat-controller/message-list.js';
 
 const nothing = text => `<p class="lv-peek-empty">${text}</p>`;
 const fresh = (phone, row) => (phone.visits > 1 && row.visit === phone.visits ? '<i class="lv-peek-new" aria-label="新的"></i>' : '');
@@ -12,9 +14,9 @@ const picture = (desc, draw) => {
 export { picture };
 
 /** 会话列表。你们俩的那个永远在最上面，内容是真的。 */
-function threads(phone) {
+function threads(phone, rows, { userFace }) {
     const last = phone.messages.at(-1), half = phone.draft && !phone.draft.sent;
-    const line = (act, name, preview, time, more = '') => btn(act, `${face(name)}<span><b>${esc(name)}</b><small>${preview}</small></span>${time ? `<time>${esc(time)}</time>` : ''}${more}`, 'lv-peek-line');
+    const line = (act, name, preview, time, more = '') => btn(act, `${act === 'mine' && userFace || face(name)}<span><b>${esc(name)}</b><small>${preview}</small></span>${time ? `<time>${esc(time)}</time>` : ''}${more}`, 'lv-peek-line');
     return line('mine', phone.remark.text || '你', half ? `<em>[草稿]</em> ${esc(phone.draft.text)}` : esc(last?.text ?? '还没说过话'), last?.time)
         + phone.pages.messages.rows.map(row => line('thread:' + row.id, row.name, `${esc(row.lines.at(-1).from === row.name ? '' : row.lines.at(-1).from + '：')}${esc(row.lines.at(-1).text)}`, '',
             row.unread ? `<em class="lv-peek-count" aria-label="${row.unread} 条未读">${row.unread}</em>` : fresh(phone, row))).join('');
@@ -24,9 +26,10 @@ function threads(phone) {
 const item = (row, cls, inner) => btn('item:' + row.id, inner, cls);
 const FORMS = {
     messages: threads,
-    list: (phone, rows) => rows.map(row => item(row, 'lv-peek-row', `<span><b>${esc(row.text)}</b>${row.note ? `<small>${esc(row.note)}</small>` : ''}</span><time>${esc(row.time)}</time>${fresh(phone, row)}`)).join(''),
-    notes: (phone, rows) => rows.map(row => item(row, 'lv-peek-note' + (row.done ? ' lv-done' : ''), `${fresh(phone, row)}${row.title ? `<b>${esc(row.title)}</b>` : ''}<p>${esc(row.text)}</p>`
-        + (row.adds ?? []).map(add => `<p class="${add.by === 'me' ? 'lv-peek-hand' : ''}">${esc(add.text)}${add.by === 'me' ? '<small>你添的</small>' : ''}</p>`).join(''))).join(''),
+    ledger: (phone, rows) => rows.map(row => item(row, 'lv-peek-row lv-peek-bill', `${icon('wallet', 20)}<span><b>${esc(row.text)}</b><small>${esc(row.place || row.note)}</small></span><time>${esc(row.time)}</time>`)).join(''),
+    list: (phone, rows, { app }) => rows.map(row => item(row, 'lv-peek-row', `${icon(/搜索|浏览/.test(app.name) ? 'search' : 'archive', 16)}<span><b>${esc(row.text)}</b>${row.note ? `<small>${esc(row.note)}</small>` : ''}</span><time>${esc(row.time)}</time>${fresh(phone, row)}`)).join(''),
+    notes: (phone, rows) => rows.map(row => '<section class="lv-peek-memo">' + item(row, 'lv-peek-note' + (row.done ? ' lv-done' : ''), `${fresh(phone, row)}${row.title ? `<b>${esc(row.title)}</b>` : ''}<p>${esc(row.text)}</p>`
+        + (row.adds ?? []).map(add => `<p class="${add.by === 'me' ? 'lv-peek-hand' : ''}">${esc(add.text)}${add.by === 'me' ? '<small>你添的</small>' : ''}</p>`).join('')) + (phone.readOnly ? '' : btn('ask-line:' + row.id, icon('pen', 14) + '添一行', 'lv-peek-append')) + '</section>').join(''),
     photos: (phone, rows, { draw, hidden }) => {
         const shown = rows.filter(row => !!row.hidden === hidden), count = rows.filter(row => row.hidden).length;
         return (!hidden && count ? btn('hidden', `${icon('lock', 18)}<span><b>隐藏相册</b><small>${count} 张</small></span>${icon('right', 14)}`, 'lv-peek-line') : '')
@@ -38,29 +41,44 @@ const FORMS = {
 export function appPage(phone, app, options) {
     const page = phone.pages[app.key];
     if (!page) return nothing('那时候没点开过这里');
-    return page.rows.length || app.key === 'messages' ? FORMS[app.form](phone, page.rows, options) : nothing('空空的');
+    return page.rows.length || app.key === 'messages' ? FORMS[/账|消费|钱包/.test(app.name) && ['timeline','list'].includes(app.form) ? 'ledger' : app.form](phone, page.rows, { ...options, app }) : nothing('空空的');
 }
 
-const bubble = ({ ref, mine, name, text, note }) => `<div class="lv-peek-bubble${mine ? ' lv-outgoing' : ''}">${face(name)}<div>${ref ? btn('item:' + ref, esc(text)) : `<p>${esc(text)}</p>`}${note ? `<small>${note}</small>` : ''}</div></div>`;
+const bubble = ({ ref, mine, name, text, note, ownerFace }) => `<div class="lv-peek-bubble${mine ? ' lv-outgoing' : ''}">${mine && ownerFace || face(name)}<div>${ref ? btn('item:' + ref, esc(text)) : `<p>${esc(text)}</p>`}${note ? `<small>${note}</small>` : ''}</div></div>`;
 
-export function threadPage(row, owner, shown = owner) {
+export function threadPage(row, owner, shown = owner, ownerFace) {
     const group = new Set(row.lines.filter(line => line.from !== owner).map(line => line.from)).size > 1;
-    return row.lines.map(line => bubble({ ref: line.id, mine: [owner, '我', 'TA'].includes(line.from), name: [owner, 'TA'].includes(line.from) ? shown : line.from, text: line.text, note: group && line.from !== owner ? esc(line.from) : '' })).join('');
+    return row.lines.map(line => bubble({ ownerFace, ref: line.id, mine: [owner, '我', 'TA'].includes(line.from), name: [owner, 'TA'].includes(line.from) ? shown : line.from, text: line.text, note: group && line.from !== owner ? esc(line.from) : '' })).join('');
 }
 
 /** 从 TA 那边看你们俩：TA 的话在右边。没发的话躺在输入框里。 */
-export function minePage(phone, owner) {
+export function minePage(phone, { contact, userAvatar, contactAvatar, draw, resolveSticker }) {
     const { draft, remark, readOnly } = phone, half = draft && !draft.sent;
-    const rows = phone.messages.map(msg => bubble({ mine: !msg.mine, name: msg.mine ? remark.text : owner, text: msg.text, note: msg.byUser ? '这句是你替 TA 发的' : '' })).join('') || nothing('你们还没在手机上说过话');
-    const act = (op, glyph, title, note) => btn(op, `${icon(glyph, 20)}<span><b>${title}</b><small>${note}</small></span>${icon('right', 14)}`, 'lv-peek-act');
-    return { body: rows, foot: `<div class="lv-peek-input"><p>${half ? esc(draft.text) + '<i class="lv-peek-caret"></i>' : '<span>没有写到一半的话</span>'}</p>${icon('send', 17)}</div>`
-        + (readOnly ? '' : `<div class="lv-peek-hands"><p>动过的地方，TA 会看见。</p>${half ? act('send-draft', 'send', '替 TA 发出去', '真的会出现在你们的聊天里') : ''}
-            ${act('ask-remark', 'pen', '改掉给你的备注', 'TA 下次打开就会看见')}${half ? act('ask:draft', 'hand', '拿去问 TA', '截下来，放进你的输入框') : ''}</div>`) };
+    const messages = phone.messages.map(({ msg, mine, time, quote }) => ({
+        ...msg, quote,
+        ...(msg.kind === 'sticker' && { resolvedSticker: resolveSticker?.(msg, contact.id) }),
+        from: mine ? 'peer' : 'me', speaker: mine ? remark.text : contact.name, displayTime: time,
+    }));
+    const byId = new Map(messages.map(msg => [msg.id, msg]));
+    const context = {
+        readOnly: true, mineFace: portrait(contact, '', contactAvatar),
+        peerFace: portrait('me', '', userAvatar),
+        draw: draw?.available && { available: true, of: desc => ({ src: draw.of(desc).src }) },
+    };
+    const rows = groupMessages(messages).map(item => {
+        if (!item.msg) return timeSeparator(item.label);
+        const quoted = byId.get(item.msg.quoteId);
+        const quote = item.msg.quote;
+        // 共用卡片内的链接、引用和图片只展示内容，不能把动作传回自己的聊天。
+        return messageBubble({ ...item, quote, quoteFrom: quoted?.speaker, quoteGone: item.msg.quoteId && !quote }, context)
+            .replace(/<button[^>]* class="([^"]*)"[^>]*>/g, '<span class="$1">').replaceAll('</button>', '</span>');
+    }).join('') || nothing('你们还没在手机上说过话');
+    const send = half && !readOnly ? btn('confirm-send', icon('send', 19), 'lv-peek-send', '替 TA 发送草稿') : '';
+    return { body: rows, foot: half ? `<div class="lv-peek-input"><p>${esc(draft.text)}${send ? '<i class="lv-peek-caret"></i>' : ''}</p>${send}</div>` : '' };
 }
 
 export function mineTitle({ remark }) {
-    const { text, by, was } = remark;
-    return { title: text || '你', note: by === 'me' ? 'TA 给你的备注，刚被你改过' : was ? `TA 给你的备注，${was.by === 'me' ? '你改成' : '以前是'}「${was.text}」` + (was.by === 'me' ? '，又被改了' : '') : 'TA 给你的备注' };
+    return { title: remark.text || '你', note: remark.by === 'me' ? '你改过的备注' : '' };
 }
 
 /** 微博不用另外生成：直接是 TA 发过的那些，和登录着的小号。 */

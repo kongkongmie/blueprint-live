@@ -1,7 +1,8 @@
+import { copyLink } from '../../../../src/ui/outside-link.js';
 import { esc, go, icon } from '../../parts.js';
 import { box, check, field, row, stamp } from './view.js';
 export function plazaSettings({ ctx: { data: { plaza }, ui }, el }) {
-    return { pages: { plaza: { title: '蓝图广场', note: '服务地址与绑定页', html() {
+    return { pages: { plaza: { title: '蓝图live广场', note: '服务地址与绑定页', html() {
         const { url, connect } = plaza.state();
         return box(field('广场服务地址','plazaUrl',url) + field('蓝乐园绑定页（可留空）','connect',connect) +
             '<p class="lv-note">平时不用改，地址留空就用官方广场。短码会交给这里填的服务，别填不认识的地址。</p>' +
@@ -18,9 +19,9 @@ export function gate(v, enter) {
     const { connect, agreed, bound } = api.state();
     reset();
     const settings = go('settings/plaza','设置地址','lv-link');
-    if (!ctx.isEnabled()) return paint('蓝图广场', box('蓝图 Live 已关闭。' + go('settings','去开启','lv-link')));
+    if (!ctx.isEnabled()) return paint('蓝图live广场', box('蓝图 Live 已关闭。' + go('settings','去开启','lv-link')));
     if (!agreed) {
-        paint('蓝图广场', `<div class="lv-pz-intro">${icon('plaza',30)}<h2>进入广场前</h2></div>` + box(
+        paint('蓝图live广场', `<div class="lv-pz-intro">${icon('plaza',30)}<h2>进入广场前</h2></div>` + box(
             check('sharing','我分享的内容，其他成员都能看到，删除前可能已被截图。匿名只对其他成员隐藏身份，站长仍能查到我是谁。') +
             check('adult','我已成年，知道这里有成人内容。我不发布真人隐私和任何涉及未成年人的色情内容。') +
             button('同意并继续', () => { api.agree(get('sharing').checked,get('adult').checked); return gate(v,enter); },'lv-primary lv-pz-wide')) + settings);
@@ -28,14 +29,22 @@ export function gate(v, enter) {
         for (const key of ['sharing','adult']) get(key).onchange = () => { next.disabled = !(get('sharing').checked && get('adult').checked); };
         return;
     }
-    if (!bound) return paint('绑定 Discord', box(`<h2>领取短码</h2><p>用 Discord 登录蓝乐园。确认是喵喵电波的成年成员后，把短码填回这里，五分钟内有效。</p>
-        <a class="lv-btn lv-paperbtn" href="${esc(connect)}" target="_blank" rel="noopener noreferrer">去绑定</a>` + field('短码','code','',8) +
+    if (!bound) {
+        paint('绑定 Discord', box(`<h2>领取短码</h2><p>用 Discord 登录蓝乐园。确认是喵喵电波的成年成员后，把短码填回这里，五分钟内有效。</p>
+        <div class="lv-options"><a class="lv-btn lv-paperbtn" href="${esc(connect)}" target="_blank" rel="noopener noreferrer" data-outside="own">去绑定</a>` +
+        button('复制链接', () => copyLink(v.el,connect,v.el.querySelector('.lv-outstatus')),'lv-paperbtn') +
+        `</div><p class="lv-outurl">${esc(connect)}</p><p class="lv-note lv-outstatus" role="status"></p>` + field('短码','code','',8) +
         button('完成绑定', async () => { await api.bind(get('code').value); if (v.active()) return gate(v,enter); },'lv-primary lv-pz-wide')) + settings);
-    paint('蓝图广场', box('正在打开广场…'));
+        // 套壳酒馆不开外部浏览器，点了没反应时给一句话。
+        const open = v.el.querySelector('a[data-outside]');
+        if (open) open.onclick = () => v.ui.toast('没弹出来就复制链接');
+        return;
+    }
+    paint('蓝图live广场', box('正在打开广场…'));
     return api.open().then(result => v.active() && enter(result)).catch(e => {
         if (!v.active()) return;
         if (!api.state().bound || !api.state().agreed) { v.ui.toast(e.message); return gate(v,enter); }
-        paint('蓝图广场', box(`<p>${esc(e.message)}</p>` + button('重试', () => gate(v,enter),'lv-paperbtn')) + settings);
+        paint('蓝图live广场', box(`<p>${esc(e.message)}</p>` + button('重试', () => gate(v,enter),'lv-paperbtn')) + settings);
     });
 }
 export async function account(v, me, back) {

@@ -63,8 +63,8 @@ export function createMeetSession(context, paint) {
         s.writing = sending || s.rewrite;
         const text = stage() ? s.stage : s.novel.trim();
         const last = s.segments.at(-1);
-        s.pending = s.rewrite ? (last.stage ? userTurns(last.stage.user) : prose(last.userText, true))
-            : !text.trim() ? '' : stage() ? userTurns([{ text }]) : prose(text, true);
+        s.pending = s.rewrite ? (last.stage ? userTurns(last.stage.user, context.mine) : prose(last.userText, true))
+            : !text.trim() ? '' : stage() ? userTurns([{ text }], context.mine) : prose(text, true);
         context.target = context.shown = '';
         paint(s.writing ? 'end' : '');
         try {

@@ -1,3 +1,4 @@
+import { openShare } from './share-card/index.js';
 // 聊天的多选。同层：仅隐藏、回退到这之前、撤销；历史楼、正文生成中不出现。人生和主脑：删除、从这里分支、撤销。
 import { describeMessagePlain, nameBook, shownMessage } from '../../../src/apps/kit.js';
 import { btn, esc, icon } from '../parts.js';
@@ -63,8 +64,9 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
         if (selecting) {
             const off = picked.size && !working ? '' : ' disabled';
             const action = (op, title, note) => `<button type="button" class="lv-btn lv-paperbtn lv-pickaction" data-act="${op}"${off}><b>${title}</b><small>${note}</small></button>`;
-            if (inLife()) return `<div class="lv-pickbar" role="group" aria-label="所选消息操作">${action('sel-delete', '删除', '只删聊天原文，<wbr>TA 记下的事还在')}${(picked.size === 1 ? action : (op, title, note) => action(op, title, note).replace(/( disabled)?>/, ' disabled>'))('sel-branch', '从这里分支', '只选一条，<wbr>从这句往后重新聊')}</div>`;
-            return `<div class="lv-pickbar" role="group" aria-label="所选消息操作">${action('sel-hide', '仅隐藏', '只在手机里不显示，<wbr>剧情仍然记得')}${action('sel-rollback', '回退到这之前', '从最早所选那一轮起<wbr>撤掉之后的记录')}</div>`;
+            const share = data.plaza && !data.getContact?.(id)?.isBrain ? action("sel-share","分享","最多 12 条") : "";
+            if (inLife()) return `<div class="lv-pickbar" role="group" aria-label="所选消息操作">${share}${action('sel-delete', '删除', '只删聊天原文，<wbr>TA 记下的事还在')}${(picked.size === 1 ? action : (op, title, note) => action(op, title, note).replace(/( disabled)?>/, ' disabled>'))('sel-branch', '从这里分支', '只选一条，<wbr>从这句往后重新聊')}</div>`;
+            return `<div class="lv-pickbar" role="group" aria-label="所选消息操作">${share}${action('sel-hide', '仅隐藏', '只在手机里不显示，<wbr>剧情仍然记得')}${action('sel-rollback', '回退到这之前', '从最早所选那一轮起<wbr>撤掉之后的记录')}</div>`;
         }
         const strip = (text, op) => `<div class="lv-undobar lv-chatnote" role="status"><span>${text}</span>${btn(op, '撤销', 'lv-link')}</div>`;
         const st = available();
@@ -118,7 +120,7 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
 
     const moreHTML = () => {
         const share = data.plaza && data.isEnabled() && !data.getContact?.(id)?.isBrain
-            ? btn('pz-chat','分享到广场','lv-paperbtn') : '';
+            ? btn('pz-chat','分享','lv-paperbtn') : '';
         if (!available()) return share;
         const n = hiddenIds().length;
         return share + (messages().length ? btn('sel-start', '多选消息', 'lv-paperbtn') : '')
@@ -126,7 +128,7 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
     };
     /** 「更多」弹层里这几项的处理。 */
     const moreHandlers = {
-        'pz-chat': () => { ui.closeSheet(); ui.navigate('plaza/chat/' + encodeURIComponent(id)); },
+        'pz-chat': () => { ui.closeSheet(); openShare(el,ctx,'chat',id); },
         'sel-start': () => { ui.closeSheet(); enter(); },
         'sel-restore': async () => {
             ui.closeSheet();
@@ -208,6 +210,7 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
             await data.chatEdit.restoreMessages(ticket);
             dropHidden();
         }),
+        'sel-share': () => openShare(el,ctx,'chat',id,picked),
         'sel-branch': () => { if (picked.size === 1 && !working) return branchFrom(ctx, id, [...picked][0]); },
         // 勾选只改这一个节点，键盘焦点不丢。
         'sel-pick': (msgId, button) => {

@@ -191,7 +191,7 @@ export function readStage(row) {
 }
 
 export function stageItems(row) {
-    if (row?.is_user) return [{ text: row.mes }];
+    if (row?.is_user) return row.mes?.trim() ? [{ text: row.mes }] : [];
     const value = readStage(row);
     return value ? parseStage(value.raw, { speaker: row.name }) : [];
 }

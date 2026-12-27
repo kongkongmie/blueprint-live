@@ -140,7 +140,7 @@ export function messageBubble(item, ctx = {}) {
         ? '<details class="lv-inner-voice"><summary aria-label="看 TA 的心声">' + icon('eye', 16) + '<span>心声</span></summary><p>' + esc(msg.innerVoice) + '</p></details>' : '';
     if (msg.kind === 'retracted') {
         const label = mine ? '你撤回了一条消息' : `${esc(msg.speaker || 'TA ')}撤回了一条消息`;
-        const content = mine ? label + ' ' + btn('reedit:' + msg.id, '重新编辑', 'lv-link')
+        const content = ctx.readOnly ? label : mine ? label + ' ' + btn('reedit:' + msg.id, '重新编辑', 'lv-link')
             : msg.retracted?.seenByUser ? btn('review-retraction:' + msg.id, label + ' · 你看到了', 'lv-link') : label;
         return '<div class="lv-retraction" data-msg="' + esc(msg.id) + '">' + content + voice + '</div>';
     }
@@ -152,10 +152,10 @@ export function messageBubble(item, ctx = {}) {
             : `${msg.visibility === 'group' && msg.speaker ? msg.speaker : 'TA '}拍了拍你`;
         return `<div class="lv-event" data-msg="${esc(msg.id)}">${esc(text)}${voice}${draftMeta}</div>`;
     }
-    const face = continued ? '' : !mine && ctx.peerFace ? ctx.peerFace : portrait(mine ? 'me' : (ctx.contact ?? msg.from), '', mine ? (ctx.userAvatar ?? '') : (ctx.contactAvatar ?? ''));
+    const face = continued ? '' : mine && ctx.mineFace ? ctx.mineFace : !mine && ctx.peerFace ? ctx.peerFace : portrait(mine ? 'me' : (ctx.contact ?? msg.from), '', mine ? (ctx.userAvatar ?? '') : (ctx.contactAvatar ?? ''));
     const speaker = !mine && !continued && msg.visibility === 'group' && msg.speaker
         ? `<small class="lv-delivery">${esc(msg.speaker)}</small>` : '';
-    const rich = richBody(msg, !mine && !isDraft, !!ctx.canCall, { draw: isDraft ? null : ctx.draw, from: mine ? 'me' : msg.from });
+    const rich = richBody(msg, !ctx.readOnly && !mine && !isDraft, !!ctx.canCall, { draw: isDraft ? null : ctx.draw, from: mine ? 'me' : msg.from });
     const body = rich || renderMessageBody(msg, { sticker, share, imageCard }, { ...ctx, msgId: msg.id });
     const said = msg.linkCard?.said ? `<div class="lv-bubble">${esc(msg.linkCard.said)}</div>` : '';
     const byUser = msg.byUser ? '<small class="lv-delivery">这句是你替 TA 发的</small>' : '';
