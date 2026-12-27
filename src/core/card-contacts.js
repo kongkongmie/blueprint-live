@@ -25,8 +25,11 @@ export function publicCardPhone(phone, store, host) {
 export function withoutCardHolders(state, hidden) {
     if (!state || !hidden.size) return state;
     const keep = id => !hidden.has(id);
-    const entries = (obj, map = item => item) => Object.fromEntries(Object.entries(obj ?? {})
-        .filter(([id]) => keep(id)).map(([id, item]) => [id, map(item)]));
+    // 还没取的那几位接着推迟，不然每读一次都把所有人的消息复制一遍。
+    const entries = (obj, map = item => item) => {
+        const rest = Object.keys(obj ?? {}).filter(keep);
+        return lazyCopy(obj ?? {}, Object.fromEntries(rest.map(id => [id, map])), rest);
+    };
     const members = item => item.kind === 'group' && item.participantIds?.some(id => !keep(id))
         ? { ...item, participantIds: item.participantIds.filter(keep) } : item;
     const thread = item => {

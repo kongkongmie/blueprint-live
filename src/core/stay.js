@@ -8,6 +8,7 @@ import { createThread, makeId } from '../storage/schema.js';
 import { BRAIN } from './brain.js';
 import { stageRequest } from './call.js';
 import { LiveError } from './errors.js';
+import { createStayTalk } from './stay/talk.js';
 
 const LOOK = 5000; // 锁屏时定时器会停，隔几秒看一眼钟，醒来就能对上
 const STIRS = {
@@ -21,13 +22,15 @@ export function settleStay(phone, stay, at, offsetMinutes, parted = false) {
     const ms = stayElapsed(stay, at);
     if (!phone.contacts[stay.contactId] || ms < MINUTE) return null;
     const { script, minutes } = stay, full = ms >= minutes * MINUTE;
-    const lines = [...script.beats.filter(beat => beat.kind === 'say' && beat.at <= ms), ...stay.heard].sort((a, b) => a.at - b.at).map(({ at, text }) => ({ at, text }));
+    const talk = (stay.talk ?? []).filter(line => line.at <= ms);
+    const lines = [...script.beats.filter(beat => beat.kind === 'say' && beat.at <= ms), ...stay.heard, ...talk].sort((a, b) => a.at - b.at)
+        .map(({ at, text, who }) => ({ at, text, ...(who === 'me' && { who }) }));
     const bye = full ? script.end : parted ? script.early : '';
     if (bye) lines.push({ at: ms, text: bye });
     const card = { what: stay.what, goal: stay.goal, minutes, duration: stayTime(ms), full,
-        doing: script.beats[latest(script.beats, 'do', ms)]?.text ?? '', last: lines.at(-1)?.text ?? '' };
+        doing: script.beats[latest(script.beats, 'do', ms)]?.text ?? '', last: lines.findLast(line => line.who !== 'me')?.text ?? '' };
     const thread = phone.threads[stay.contactId] ??= createThread(stay.contactId);
-    const msg = { id: stay.id, from: 'me', kind: 'stay', ...card, text: describeStay(card), lines, createdAt: at, displayTime: clockText(at, offsetMinutes),
+    const msg = { id: stay.id, from: 'me', kind: 'stay', ...card, text: describeStay({ ...card, talk }), lines, createdAt: at, displayTime: clockText(at, offsetMinutes),
         deliveryState: 'sent', visibility: 'private', markedForStory: false, origin: 'live' };
     const index = thread.hotMessages.findIndex(m => m.id === stay.id);
     if (index < 0) thread.hotMessages.push(msg); else thread.hotMessages[index] = msg;
@@ -43,17 +46,19 @@ export function createStay(ctx) {
     const running = () => stay?.phase === 'running';
     const changed = () => bus.emit('stay:changed', { threadId: stay?.contactId, phase: stay?.phase });
     const quietly = promise => void promise.catch(error => logger.warn?.('[蓝图Live] 一起待着没存上', error));
-    const record = () => { const { id, contactId, what, goal, minutes, startedAt, pausedAt, pausedMs, script, poked, heard } = stay;
-        return structuredClone({ id, contactId, what, goal, minutes, startedAt, pausedAt, pausedMs, script, poked, heard, lastAt: clock.now() }); };
+    const record = () => { const { id, contactId, what, goal, minutes, startedAt, pausedAt, pausedMs, script, poked, heard, talk } = stay;
+        return structuredClone({ id, contactId, what, goal, minutes, startedAt, pausedAt, pausedMs, script, poked, heard, talk, lastAt: clock.now() }); };
 
     function snapshot() {
         if (!stay) return null;
         const { id, lifeId, contactId, what, goal, minutes, phase, error, busy, script, pausedAt, msg } = stay;
         const base = { id, lifeId, contactId, what, goal, minutes, total: minutes * MINUTE, phase, error, busy: !!busy, paused: !!pausedAt && phase === 'running' };
         if (!script) return { ...base, elapsed: 0, doing: '', line: null };
-        const elapsed = stayElapsed(stay, stay.endedAt ?? clock.now()), said = latest(script.beats, 'say', elapsed);
+        const elapsed = stayElapsed(stay, stay.endedAt ?? clock.now());
+        const said = [...script.beats.filter(beat => beat.kind === 'say'), ...stay.talk.filter(line => line.who === 'ta')]
+            .filter(line => line.at <= elapsed).sort((a, b) => a.at - b.at).at(-1);
         return { ...base, elapsed, doing: script.beats[latest(script.beats, 'do', elapsed)]?.text ?? '',
-            line: said < 0 ? null : { n: said, text: script.beats[said].text, ago: elapsed - script.beats[said].at },
+            line: said ? { at: said.at, text: said.text, ago: elapsed - said.at } : null, talk: talking.view(stay),
             ...(phase === 'ended' && { full: elapsed >= base.total, last: msg?.last ?? '', kept: !!msg }) };
     }
     const save = () => {
@@ -73,10 +78,12 @@ export function createStay(ctx) {
         if (!running()) return;
         const elapsed = stayElapsed(stay, clock.now());
         if (elapsed >= stay.minutes * MINUTE) return quietly(finish());
-        const now = stay.script.beats.filter(beat => beat.at <= elapsed).length;
+        const now = [...stay.script.beats, ...stay.talk].filter(line => line.at <= elapsed).length;
         if (now !== passed) { passed = now; quietly(save()); changed(); }
         arm();
     }
+
+    const talking = createStayTalk(ctx, { current: () => stay, running, save, changed });
 
     async function write() {
         const mine = stay, controller = new AbortController(), untrack = kernel.requests.track(controller);
@@ -91,7 +98,7 @@ export function createStay(ctx) {
             if (stay !== mine || turn !== controller) return;
             const script = parseStay(result.text, { minutes, speaker: contact.name, selfNames: [userLabel] });
             if (script.beats.filter(beat => beat.kind === 'say').length < 3) throw new LiveError('unknown', '没有收到内容，再试一次');
-            Object.assign(mine, { phase: 'running', busy: false, script, startedAt: clock.now(), pausedAt: 0, pausedMs: 0, poked: 0, stirred: 0, heard: [] });
+            Object.assign(mine, { phase: 'running', busy: false, script, startedAt: clock.now(), pausedAt: 0, pausedMs: 0, poked: 0, stirred: 0, heard: [], ...talking.fresh() });
             passed = 0;
             arm();
             quietly(save());
@@ -110,6 +117,7 @@ export function createStay(ctx) {
         const was = stay, waiting = turn;
         stop();
         turn = null;
+        talking.cancel();
         const now = clock.now(), began = was.phase === 'running';
         // 锁屏睡过了头，也按说好的那一刻结束
         was.endedAt = was.pausedAt || (began ? Math.min(now, was.startedAt + was.pausedMs + was.minutes * MINUTE) : now);
@@ -189,6 +197,17 @@ export function createStay(ctx) {
                 stay.heard.push({ at: elapsed, text });
                 await save();
                 return { stir: false, text };
+            },
+            /** 打字说一句；立刻返回，回话到了按时刻浮出来。暂停时不说。 */
+            async say(text) {
+                live();
+                if (!stay.pausedAt) talking.say(text);
+                return snapshot();
+            },
+            async resend() {
+                live();
+                if (!stay.pausedAt) talking.resend();
+                return snapshot();
             },
             async pause() {
                 live();

@@ -31,7 +31,7 @@ export default {
         },
         head_mission: {
             name: '核心任务', stage: '所有请求', purpose: '一句话交代这次要做什么。', variables: [],
-            text: '[核心任务]\n按本轮任务补全手机里的生活。',
+            text: '[核心任务]\n以“活人感”运转蓝图Live系统，回复以手机内容呈现。',
         },
         archive_open: {
             name: '档案载入', stage: '所有请求', purpose: '打开档案，说明资料怎么读。', variables: [],
@@ -50,7 +50,7 @@ export default {
                 '默认简体中文。',
                 '各人只知道自己经历过、听说过的事。',
                 '不替<user>说话、做决定，也不写<user>的心理。',
-                '用平常话，直接说事。',
+                '用日常说话的词句，直接说事；少用比喻、排比和总结式的漂亮话。',
             ].join('\n'),
         },
         bilingual: {
@@ -80,6 +80,7 @@ export default {
                 '{{getvar::心声卡片}}',
                 '{{getvar::打电话}}',
                 '{{getvar::陪伴}}',
+                '{{getvar::陪伴回话}}',
                 '{{getvar::对戏}}',
                 '{{getvar::长文}}',
                 '{{getvar::回信}}',

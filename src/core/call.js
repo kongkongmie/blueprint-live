@@ -123,6 +123,8 @@ export function createCall(ctx) {
     }
     const quietly = promise => void promise.catch(error => logger.warn?.('[蓝图Live] 通话记录没存上', error));
 
+    bus.on('contact:changed', ({ contactId, deleted } = {}) => { if (deleted && live(call?.id) && call.contactId === contactId) quietly(finish()); });
+
     const missedBy = (thread, msgId) => { const last = thread?.hotMessages.at(-1); return last?.id === msgId && last.kind === 'call' && last.missed && last.from !== 'me'; };
     function silence() {
         kernel.timers.clearTimeout(ringTimer);

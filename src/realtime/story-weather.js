@@ -55,7 +55,7 @@ export function createStoryWeather({ store, kernel, clock, bus, getSettings, sub
     const pending = new Map();
     const cached = key => store.getPhoneState().storyWeather?.[key];
     async function generate(spec) {
-        const settings = getSettings();
+        const settings = getSettings(), scope = store.scoped(store.getLifeId()); // 等回信时可能换了人生，仍记回原来那段
         const budget = await reserveBudget({ store, kernel, getSettings, subApi, dateStr: spec.realDate });
         if (!budget.ok || !kernel.isEnabled()) return null;
         const story = spec.story;
@@ -71,7 +71,7 @@ export function createStoryWeather({ store, kernel, clock, bus, getSettings, sub
         } catch { /* 当日留空；可以手动补写当天的天气。 */ }
         if (!kernel.isEnabled()) return null;
         const record = current ? { city: spec.city, source: 'story', storyDay: spec.day, current, hourly: [], fetchedAt: clock.now() } : null;
-        await store.mutatePhone(p => { (p.storyWeather ??= {})[spec.key] = record; });
+        await scope.mutatePhone(p => { (p.storyWeather ??= {})[spec.key] = record; });
         if (record) bus?.emit('weather:changed', { city: spec.city });
         return record;
     }

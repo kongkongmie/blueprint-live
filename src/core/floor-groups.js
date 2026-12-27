@@ -1,6 +1,12 @@
 import { parseReply, stripThinking } from '../memory/line-protocol.js';
 
 const MEMBER_LINE = /^M([1-9]\d*)\s*[:：]\s*(.*)$/i;
+// 弱模型会给署名加粗、加列表号或写成【名字】，名字对得上才算署名。
+const DRESSED = /^(?:(?:[-+*•·]|\d+[.)、])\s*)?(?:\*\*|__)?\s*(?:[\[［【]\s*([^:：*\[\]［］【】]+?)\s*[\]］】]\s*(?:\*\*|__)?\s*[:：]?|([^:：*\[\]［］【】]+?)\s*(?:\*\*|__)?\s*[:：])\s*(?:\*\*|__)?\s*(.*)$/;
+function dressedHead(line, known) {
+    const [, boxed, plain, body] = DRESSED.exec(line) ?? [];
+    return known(boxed ?? plain) ? [line, boxed ?? plain, body] : null;
+}
 
 function memberNames(group, contacts) {
     const seen = new Map();
@@ -29,7 +35,9 @@ function memberBlocks(text, group, contacts, userName) {
         const line = raw.trim();
         if (!line) continue;
         const match = MEMBER_LINE.exec(line);
-        const head = /^([^:：]+?)\s*[:：]\s*(.*)$/.exec(line);
+        const plain = /^([^:：]+?)\s*[:：]\s*(.*)$/.exec(line);
+        const known = name => aliases.has(name) || mine.has(name) || outside.has(name);
+        const head = plain && known(plain[1]) ? plain : dressedHead(line, known) ?? plain;
         if (!match && head && (mine.has(head[1]) || outside.has(head[1]))) { current = null; continue; }
         const member = match ? Number(match[1]) : aliases.get(head?.[1]);
         if (member) {

@@ -51,13 +51,14 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
     function sleep(ms, turn) {
         return new Promise(resolve => {
             if (turn?.cancelled) return resolve(false);
-            const rec = { resolve };
+            const rec = { resolve, turn };
             const timer = kernel.timers.setTimeout(() => { sleepers.delete(rec); resolve(true); }, ms);
             rec.timer = timer;
             sleepers.add(rec);
         });
     }
-    function wakeAll() { for (const s of [...sleepers]) { sleepers.delete(s); s.resolve(false); } }
+    /** 只叫醒这一轮的等待；别人还在等的重试和气泡不动。 */
+    function wake(turn) { for (const s of [...sleepers]) if (!turn || s.turn === turn) { kernel.timers.clearTimeout(s.timer); sleepers.delete(s); s.resolve(false); } }
 
     async function playBubbles(turn, bubbles) {
         for (let i = 0; i < bubbles.length; i++) {
@@ -166,7 +167,12 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
         retry(threadId, spec) {
             kernel.guard();
             const t = pendingState(threadId);
-            if (t.running) return t.running;
+            if (t.running) {
+                // 正在回别的话：排到这一轮后面，不然这几条会一直停在「发送中」。
+                const busy = t.running.turnId === spec.turnId ? [] : spec.userMsgIds.filter(id => !t.running.userMsgIds.includes(id) && !t.pending.includes(id));
+                if (busy.length) { t.pending.push(...busy); t.poked ||= !!spec.poked; t.dirty = true; }
+                return t.running;
+            }
             const bindChatId = spec.bindChatId ?? deps.getBindChatId?.(threadId) ?? null;
             let turn = turns.get(spec.turnId);
             if (!turn) {
@@ -180,8 +186,7 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
         async cancel(threadId, reason, t = pendingState(threadId)) {
             kernel.timers.clearTimeout(t.timer); t.timer = null;
             t.poked = false;
-            if (t.running) { t.running.cancelled = true; t.running.cancelReason = reason; t.running.controller?.abort(reason); }
-            wakeAll();
+            if (t.running) { t.running.cancelled = true; t.running.cancelReason = reason; t.running.controller?.abort(reason); wake(t.running); }
             if (t.pending.length) {
                 const ids = t.pending.splice(0);
                 const turn = { turnId: makeId('turn', kernel.clock.now()), threadId, lifeId: t.lifeId, saveId: t.saveId, chatId: t.lifeId ?? deps.getChatId(), userMsgIds: ids };
@@ -214,7 +219,7 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
         id: 'cadence',
         async deactivate() {
             for (const t of threads.values()) { try { await this.cancel(t.id, new Error('Live 已关闭'), t); } catch (e) { kernel.logger.warn?.('[蓝图Live] 取消线程出错', e); } }
-            wakeAll();
+            wake();
         },
     };
 }

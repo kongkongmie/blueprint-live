@@ -4,6 +4,7 @@ import { btn, esc, icon, portrait } from '../parts.js';
 import { createSpeaker } from '../speak.js';
 import { voiceSheet } from './call.js';
 import { showError, wire } from './shared.js';
+import { stayTyping, typeForm, typeKey } from './stay-type.js';
 
 const VOICE_KEY = 'bp-live-stay-voice'; // 和电话分开记，默认都是关的
 const RECENT = 9000;   // 离开一下再回来，这么近的话还浮着
@@ -74,12 +75,12 @@ export function stayPage(el, ctx, id) {
     const name = shownName(contact), speaker = createSpeaker(win, VOICE_KEY);
     const voiceOn = () => speaker.voices().some(v => v.voiceURI === speaker.picked());
     const mine = () => { const s = data.stay.get(); return s?.contactId === id ? s : null; };
-    let sid = first.id, gone = false, fade = null, seen = first.line && first.line.ago > RECENT ? first.line.n : (first.line?.n ?? 0) - 1, poked = 0, drawn = '', bye = false, touched = false;
+    let sid = first.id, gone = false, fade = null, seen = first.line ? first.line.at - (first.line.ago > RECENT ? 0 : 1) : 0, poked = 0, drawn = '', bye = false, touched = false;
 
     el.innerHTML = `<div class="lv-staypage"><header>${btn('leave', icon('down', 20), 'lv-iconbtn', '先回聊天，不会中断')}<span></span>${speaker.supported ? btn('voice', '', 'lv-callvoice') : ''}</header>
         <main><p class="lv-stayask"></p><div class="lv-stayclock" role="timer"></div>
         <button type="button" class="lv-btn lv-stayface" data-act="poke" aria-label="点一下 ${esc(name)}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="57"/><circle class="lv-staygone" cx="60" cy="60" r="57" pathLength="100"/></svg>${portrait(contact, 'lv-stayportrait', data.getContactAvatar?.(id) ?? '')}</button>
-        <p class="lv-staydoing"></p><div class="lv-staysay" aria-live="polite"></div></main><footer></footer></div>`;
+        <p class="lv-staydoing"></p><div class="lv-staysay" aria-live="polite"></div></main>${typeForm}<footer></footer></div>`;
     const $ = selector => el.querySelector(selector), page = $('.lv-staypage');
     const rootStyle = el.closest?.('#bp-live-root')?.style; // 提示条让开底下的按钮
     rootStyle?.setProperty('--lv-toast-lift', '112px');
@@ -105,7 +106,7 @@ export function stayPage(el, ctx, id) {
         if (!s) return back();
         if (s.id !== sid) { // 在这一页又开了一段
             Object.assign(page.dataset, { phase: '' });
-            [sid, seen, drawn, bye, touched] = [s.id, -1, '', false, false];
+            [sid, seen, drawn, bye, touched] = [s.id, 0, '', false, false];
             win.clearTimeout(fade);
             $('.lv-staysay').replaceChildren();
         }
@@ -122,12 +123,13 @@ export function stayPage(el, ctx, id) {
             drawn = state;
             const act = (op, glyph, text) => btn(op, icon(glyph, 18) + text, 'lv-stayact');
             $('footer').innerHTML = { waiting: act('stop', 'close', '算了'), error: act('retry', 'refresh', '再试一次') + act('stop', 'close', '算了'),
-                paused: act('resume', 'play', '继续') + act('stop', 'check', '结束'), running: act('pause', 'pause', '暂停') + act('stop', 'check', '结束'),
+                paused: act('resume', 'play', '继续') + act('stop', 'check', '结束'), running: act('pause', 'pause', '暂停') + typeKey + act('stop', 'check', '结束'),
                 ended: act('again', 'refresh', '再待一会儿') + act('leave', 'chat', '回聊天') }[state];
             $('.lv-stayface').disabled = state !== 'running';
             void awake.sync();
         }
-        if (state === 'running' && s.line && s.line.n > seen) { seen = s.line.n; say(s.line.text); }
+        typing.paint();
+        if (state === 'running' && s.line && s.line.at > seen) { seen = s.line.at; say(s.line.text); }
         else if (state === 'running' && !s.line && !touched && !$('.lv-staysay p')) $('.lv-staysay').innerHTML = '<p data-stir>想听 TA 说话，就点一下 TA</p>';
         if (ended && !bye) {
             bye = true;
@@ -136,6 +138,7 @@ export function stayPage(el, ctx, id) {
     }
     const attempt = async job => { try { await job(); } catch (error) { if (!gone) { showError(ctx, error); paint(); } } };
 
+    const typing = stayTyping(el, data.stay, { current: mine, fail: error => { if (!gone) { showError(ctx, error); paint(); } } });
     ui.onLeave(data.on('stay:changed', paint));
     ui.onRefresh?.(paint);
     const timer = win.setInterval(paint, 500);
@@ -155,7 +158,8 @@ export function stayPage(el, ctx, id) {
         retry: () => attempt(() => data.stay.retry()),
         stop: () => attempt(async () => { const s = mine(); await data.stay.end(); if (s?.phase === 'preparing') back(); }),
         again: () => openStayForm(ctx, id),
-    });
+        ...typing.handlers,
+    }, { submit: typing.submit });
     paintVoice();
     paint();
     if (speaker.supported) win.speechSynthesis.onvoiceschanged = () => { if (!gone) paintVoice(); };
@@ -170,7 +174,7 @@ export function stayCard(msg) {
 export function openStayRecord(ctx, msg, again) {
     const { ui } = ctx;
     ui.sheet(`<h2>${esc(askedAs(msg))}</h2><p class="lv-note">${esc(msg.duration)}${msg.full ? '，待满了' : `，说好的是 ${esc(msg.minutes)} 分钟`}${msg.doing ? `。TA ${esc(msg.doing)}` : ''}</p>
-        <ol class="lv-staylines">${(msg.lines ?? []).map(({ at, text }) => `<li><time>${clock(at)}</time><p>${esc(text)}</p></li>`).join('')}</ol>
+        <ol class="lv-staylines">${(msg.lines ?? []).map(({ at, text, who }) => `<li ${who === 'me' ? 'data-me' : ''}><time>${clock(at)}</time><p>${who === 'me' ? '我：' : ''}${esc(text)}</p></li>`).join('')}</ol>
         <div class="lv-sheetactions">${btn('close', '关上', 'lv-paperbtn')}${again ? btn('again', '再待一会儿', 'lv-primary') : ''}</div>`, {
         ariaLabel: '一起待着的记录', wire: sheet => wire(sheet, { again: () => { ui.closeSheet(); again?.(); } }),
     });

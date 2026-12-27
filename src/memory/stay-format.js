@@ -1,5 +1,6 @@
 // 一起待着的整段稿子：模型一次写完 → { beats:[{at, kind:'say'|'do', text}], end, early, pokes }，at 是从开始算起的毫秒。纯函数。
 // 每行都要有行首关键词；认不出的行丢掉，没写时刻的按前后均匀摊开，写超了整体压回这一段里。
+import { parseCallReply } from './call-format.js';
 import { stripThinking } from './output-protocol.js';
 
 export const STAY_KINDS = Object.freeze({ work: '工作', study: '学习', read: '看书', tidy: '收拾', sleep: '睡前', any: '随便' });
@@ -52,13 +53,25 @@ export function parseStay(raw, { minutes, speaker = '', selfNames = [] }) {
     return out;
 }
 
+/** 打字后的回话：一到三句。名字、引号、替用户说的照打电话那样处理；括号里的动静不要。 */
+export const parseStayReply = (raw, who) => parseCallReply(String(raw ?? '').replace(/^[ \t]*(?:[-*•][ \t]*)?说[ \t]*\d{0,3}[ \t]*[:：]/gm, ''), who)
+    .lines.filter(line => line.who === 'ta').slice(0, 3).map(line => line.text.slice(0, 300));
+
+const HOLD = 8000; // 一句话至少浮这么久
+/** 回话放在哪一刻：不早于 from，和别的话前后都隔开。 */
+export function freeSlot(taken, from) {
+    for (const at of [...taken].sort((a, b) => a - b)) if (Math.abs(at - from) < HOLD) from = at + HOLD;
+    return from;
+}
+
 /** 走了多久。暂停的时间不算，最多到整段。 */
 export const stayElapsed = (stay, now) => Math.max(0, Math.min(stay.minutes * MINUTE, (stay.pausedAt || now) - stay.startedAt - (stay.pausedMs || 0)));
 export const latest = (beats, kind, elapsed) => beats.findLastIndex(beat => beat.kind === kind && beat.at <= elapsed);
 export const stayTime = ms => `${Math.max(1, Math.round(ms / MINUTE))} 分钟`;
 
 /** 记录写成一句话：聊天、见面、打电话的提示词都读这一句。 */
-export function describeStay({ what, goal, minutes, duration, full, doing, last }) {
+export function describeStay({ what, goal, minutes, duration, full, doing, last, talk = [] }) {
+    const chat = talk.slice(-8).map(({ who, text }) => `${who === 'me' ? '我' : '对方'}「${text.slice(0, 80)}」`).join('');
     return `隔着手机连线，一起待了 ${duration}（${[STAY_KINDS[what] ?? STAY_KINDS.any, goal && `想弄完「${goal}」`,
-        full ? '待满了' : `说好 ${minutes} 分钟，提前结束`, doing && `对方那边：${doing}`, last && `对方最后说：${last}`].filter(Boolean).join('；')}）`;
+        full ? '待满了' : `说好 ${minutes} 分钟，提前结束`, doing && `对方那边：${doing}`, chat && `中间我打字、对方回话：${chat}`, last && `对方最后说：${last}`].filter(Boolean).join('；')}）`;
 }

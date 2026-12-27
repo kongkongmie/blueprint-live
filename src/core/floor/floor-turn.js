@@ -168,7 +168,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                         bond: currentBond, request, settings: getSettings(), storyAt: bond.storyAt(s, index), id, now: clock.now(),
                     });
                     const groupResult = s.group ? splitFeed(stripThinking(result.text)) : null;
-                    const parsed = s.group ? parseGroupReply(groupResult.text, s.group, getBaseState(s.chatId).contacts, names, prompt.meta.userLabel)
+                    const parsed = s.group ? parseGroupReply(groupResult.text, prompt.group, getBaseState(s.chatId).contacts, names, prompt.meta.userLabel)
                         : parseReply(relationship.text, { speaker: s.contact?.name, stickers: names, innerVoice: prompt.meta.innerVoiceRuleTokens > 0 });
                     const swapped = webShares(parsed.bubbles, feeds), bubbles = swapped.bubbles;
                     sharedUrl = swapped.sharedUrl;

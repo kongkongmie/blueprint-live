@@ -29,7 +29,7 @@ import { bondRelationship } from './bond-context.js';
  * rounds：[{ kind:'novel'|'stage', user, reply, capsule }]，本次见面从早到晚，长文和对戏排在一起。digest：更早那些轮压成的总结。input：用户这一段。
  * 打电话时 rounds 是逐句的 { who, text }，input 是 dial / answer / say / listen。
  * 心声卡片可带 story（正文进展）和 whenText（剧情时间）。
- * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。写信、出门、日记时 mail = { past:[行], vars }。心声不带以前写过的：那些只给用户看。
+ * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。中途打字时再加 stay.reply = { minute, plan, doing, said, texts }。写信、出门、日记时 mail = { past:[行], vars }。心声不带以前写过的：那些只给用户看。
  * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，人设保留。
  */
 export function buildStageMessages({ settings, chatState, contactId, rounds = [], digest = '', input, bondTask, generatedInput = false, clockInfo, now, offsetMinutes,
@@ -92,15 +92,17 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
             line && contact.presence === 'asleep' && 'TA 这个钟点多半睡着了。',
             place && labeled(settings, 'place', place), sky && labeled(settings, 'weather', sky)].filter(Boolean).join('\n'), '\n'),
         transcript: bondTask ? () => '' : transcript,
-        task: tpl => tpl(describeBlock({ id: 'task' }, mode).template, { length: '约 ' + length + ' 字', ...mail.vars, ...(stay && stayVars(tpl)),
-            amount: novel || ['heart', 'stage'].includes(mode) ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
+        task: tpl => tpl(stay?.reply ? 'life_stay_reply' : describeBlock({ id: 'task' }, mode).template, { length: '约 ' + length + ' 字', ...mail.vars, ...(stay && stayVars(tpl)),
+            amount: novel || ['heart', 'stage'].includes(mode) ? '' : stay?.reply ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
         input: () => bondTask && !input ? promptLabel(settings, 'taskStart')
             : [labeled(settings, 'intent', intent), promptLabel(settings, 'signalOpen'), signal(), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n'),
     };
     const mine = `【${userLabel}】\n`;
 
     const stayVars = tpl => ({ what: { sleep: '准备睡觉', any: '自己待一会儿' }[stay.what] ?? STAY_KINDS[stay.what], minutes: stay.minutes,
-        mood: tpl(stay.what === 'sleep' ? 'life_stay_sleep' : 'life_stay_mood') });
+        mood: tpl(stay.what === 'sleep' ? 'life_stay_sleep' : 'life_stay_mood'), ...(stay.reply && replyVars(stay.reply)) });
+    const replyVars = ({ minute, plan, doing, said }) => ({ minute, doing: doing || '没写', goal: stay.goal ? `，想弄完「${stay.goal}」` : '',
+        plan: plan.map(row => `第${row.minute}分钟 ${row.text}`).join('\n') || '各做各的', said: callLines(said, { charName, userLabel }).join('\n') || '还没开口' });
     const stayCount = () => Math.round((STAY_LINES[stay.minutes] ?? 14) * (STAY_SHARE[settings.rules.promptProfile.amount] ?? 1) * (stay.what === 'sleep' ? 0.7 : 1));
 
     // 电话里 TA 说完之后、还没回应的那几句才算最新信号。
@@ -109,6 +111,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
     const names = { charName, userLabel };
     function signal() {
         if (call) return cues[input] ?? callLines(last(rounds, spoken), names).join('\n');
+        if (stay?.reply) return callLines(stay.reply.texts.map(text => ({ who: 'me', text })), names).join('\n');
         if (stay) return `（${userLabel}把手机立好，连上了线。接下来 ${stay.minutes} 分钟：${STAY_KINDS[stay.what]}${stay.goal ? `，想弄完「${stay.goal}」` : ''}）`;
         if (mode === 'heart') return `（${userLabel}不在旁边，${charName}一个人想着。）`;
         return mailing || generatedInput ? input : mine + input;

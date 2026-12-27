@@ -103,7 +103,9 @@ export function createStoryGuard({ kernel, host, store, getState, clock, bus, is
         try {
             const chat = host.getChat?.() ?? [];
             const read = id => (getState ? getState(id) : store.getChatState(id));
-            const probe = structuredClone(read(chatId));
+            const state = read(chatId);
+            if (!hasStoryRefs(state)) return null;
+            const probe = structuredClone(state);
             const now = clock.now();
             const probeRes = reconcileStoryRefs(probe, chat, { ...opts, now, currentChatId: chatId });
             if (!touched(probeRes)) return null;

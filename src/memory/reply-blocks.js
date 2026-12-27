@@ -2,9 +2,10 @@
 // 漏写标题时照旧按行首的词认；写了标题的，漏掉行首的词也能归对地方。
 
 // 一次只写一件事的任务，标题只给模型看，读的时候直接去掉。这些名字不能和行首关键词重名。
-const TASK = '广场短评|早晨一页|每日一读|心声卡片|对戏|长文|打电话|陪伴|回信|出门一趟|交换日记|作息|聊天小结|群聊小结|好友计划|申请答复|断开联系|剧情总结|核对关系|整理设定|手机内容|剧情天气|写画面|整理长相';
+const TASK = '广场短评|早晨一页|每日一读|心声卡片|对戏|长文|打电话|陪伴回话|陪伴|回信|出门一趟|交换日记|作息|聊天小结|群聊小结|好友计划|申请答复|断开联系|剧情总结|核对关系|整理设定|手机内容|剧情天气|写画面|整理长相';
 const CHAT = '私聊|群聊|透视|心声|小本本|动态|寄信|晚点想起';
-const pattern = names => new RegExp(`^[ \\t]*(?:#{1,3}[ \\t]*)?(?:\\*\\*)?[\\[［【][ \\t]*(?:[^\\]］】\\n]{1,60}的[ \\t]*)?(${names})[ \\t]*[\\]］】](?:\\*\\*)?[ \\t]*[:：]?[ \\t]*`, 'gm');
+// 前面多了列表号、引用号，加粗写在括号里，或写到一半断掉（只剩左括号），都还算标题。
+const pattern = names => new RegExp(`^[ \\t]*(?:(?:[-+*•·>]|\\d+[.)、])[ \\t]*)?(?:[#＃]{1,3}[ \\t]*)?(?:\\*\\*)?[\\[［【]+[ \\t]*(?:\\*\\*)?(?:[^\\]］】\\n]{1,60}的[ \\t]*)?(${names})[ \\t]*(?:\\*\\*)?(?:[\\]］】]+(?:\\*\\*)?[ \\t]*[:：]?[ \\t]*|[ \\t]*$)`, 'gm');
 const TASK_HEAD = pattern(TASK), CHAT_HEAD = new RegExp(pattern(CHAT).source);
 
 const ANY_HEAD = new RegExp(pattern(`${CHAT}|${TASK}`).source);
@@ -46,7 +47,12 @@ export function unfoldBlocks(text) {
         switch (block) {
             case '私聊': return [FEED.test(line) && !FEED_LINE.test(line) ? '消息：' + line.trim() : line];
             case '透视': case '心声': return [KEYED.test(line) ? line : '心声：' + line.trim()];
-            case '小本本': return KEYED.test(line) ? [line] : /[｜|]/.test(line) ? ['小本本+：' + line.trim()] : [];
+            case '小本本': {
+                if (KEYED.test(line) || !/[｜|]/.test(line)) return KEYED.test(line) ? [line] : [];
+                // 每行前面的列表号不是内容；只剩加减号的，照加减号算。
+                const [, sign, body] = /^\s*(?:([+＋-])\s*[:：]\s*|(?:[-+＋*•·]|\d+[.)、])\s*)?(.*)$/.exec(line);
+                return ['小本本' + (sign === '-' ? '-' : '+') + '：' + body.trim()];
+            }
             case '动态': return KEYED.test(line) ? [line] : [];
             case '晚点想起': return KEYED.test(line) ? [line] : /^\s*\d{1,2}[:：]\d{2}\s*[｜|]/.test(line) ? ['消息 ' + line.trim()] : [];
             case '寄信': return BLANK.test(line.trim()) ? [] : [line];

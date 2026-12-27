@@ -110,7 +110,7 @@ export async function generateSchedules(d, run) {
         if (store.getChatKey() !== run.storyKey) return;
         const parsed = parseScheduleReply(res.text, { dateStr: zone.dateStr, offsetMinutes: zone.offsetMinutes, now, compressed: isLongOffline });
         await store.mutatePhone(p => {
-            if (bondReason(p.threads[c.id]?.bond)) return;
+            if (!p.contacts[c.id] || bondReason(p.threads[c.id]?.bond)) return;
             p.schedules ??= {};
             p.schedules[c.id] = {
                 contactId: c.id,

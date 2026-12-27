@@ -242,7 +242,8 @@ function sceneRequest(scene, f, settings, id) {
         if (id.endsWith('_voice')) state.contacts[f.id].chatVoice ||= '句子短，熟了才开玩笑。';
         return buildStageMessages({ mode: scene, settings, chatState: state, contactId: f.id, input, userLabel, now, clockInfo, ...{
             call: { input: 'say', rounds: [{ who: 'ta', text: '喂？' }, { who: 'env', text: '翻书声停了' }, { who: 'me', text: input }] },
-            stay: { input: '第三章', stay: { what: id === 'life_stay_sleep' ? 'sleep' : 'study', goal: '第三章', minutes: 25 } },
+            stay: { input: '第三章', stay: { what: id === 'life_stay_sleep' ? 'sleep' : 'study', goal: '第三章', minutes: 25,
+                ...(id === 'life_stay_reply' && { reply: { minute: 9, doing: '起身去倒水', plan: [{ minute: 0, text: '补外套的扣子' }], said: [{ who: 'ta', text: '线头又找不着了。' }], texts: [input] } }) } },
             letter: { input: letterSignal({ userLabel, text: input }) },
             trip: { input: tripSignal({ userLabel, wish: '海边', items: ['旧相机', '一包糖'], span: 'day' }), mail: { past: ['- 山里的小站'], vars: { cards: 3, hours: 24 } } },
             heart: { story: { megaTail: '此前约在旧书店。', recent: [{ fm: { time: '傍晚', plot: '外面下起雨。' } }] } },

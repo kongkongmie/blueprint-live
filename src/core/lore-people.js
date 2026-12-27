@@ -1,4 +1,5 @@
 import { rememberStoryCardHolders } from './card-contacts.js';
+import { createCardHolderRecheck } from './card-holder-recheck.js';
 import { cardImportData, cardMaterial, forgetCardMaterial, readCardImport } from '../memory/card-import.js';
 // 从世界书认人：没人设的正文联系人自动补上「姓名：TA」那条；整理设定时把主要人物存成「还没加上」的灰头像。
 // 只管正文手机（store 是 store.story）。只读当前角色卡挂着、聊天绑定和全局启用的世界书；停用的条目不看。补过的人设随世界书更新，用户动过手就不再碰。
@@ -47,6 +48,7 @@ export function syncLorePersonas(contact, matches, now) {
 export function createLorePeople(ctx, rootStore) {
     const { host, store, kernel, clock, bus, logger = console } = ctx;
     let offs = [], cache = null, running = null, again = false;
+    const recheckHolders = createCardHolderRecheck(ctx);
 
     const inStory = () => ctx.isStoryChat() && host.getChatId?.() != null;
     async function readPeople() {
@@ -178,11 +180,13 @@ export function createLorePeople(ctx, rootStore) {
             activate() {
                 if (offs.length) return;
                 const run = () => { fill().catch(error => logger.warn?.('[蓝图Live] 世界书人设没补上', error)); };
-                const fresh = () => { cache = null; run(); };
+                const recheck = () => { recheckHolders().catch(error => logger.warn?.('[蓝图Live] 旧卡名没核对上', error)); };
+                const fresh = () => { cache = null; run(); recheck(); };
                 const t = host.eventTypes ?? {};
                 for (const ev of [t.CHAT_CHANGED, t.WORLDINFO_UPDATED, t.WORLDINFO_SETTINGS_UPDATED].filter(Boolean)) offs.push(host.on(ev, fresh));
                 offs.push(bus.on('contact:changed', run), bus.on('context:changed', fresh));
                 run();
+                recheck();
             },
             deactivate() { for (const off of offs) off?.(); offs = []; cache = null; },
             dispose() { this.deactivate(); },

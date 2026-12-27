@@ -44,6 +44,8 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
             c.id === thread.id || (thread.id === s.mainThreadId && home?.avatar && c.homeChat?.avatar === home.avatar && String(c.homeChat?.chatId) === String(chatId)));
         const base = getBaseState(chatId);
         const { contacts, hiddenCardIds } = ctx.getComposedState(chatId);
+        // 建群之后才认成卡名的成员，界面上已经不在群里，也不交给模型。
+        const group = s.group && { ...s.group, participantIds: s.group.participantIds.filter(id => !hiddenCardIds?.has(id)) };
         const imported = cardMaterial(base.appData?.cardImport);
         const cardImport = !s.group && thread.id === s.mainThreadId && raw && imported?.avatar === raw.avatar
             && imported.name === raw.charName ? imported : null;
@@ -56,7 +58,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
             const note = renderTemplate(resolvePrompt(c.altKnown ? 'story_alt_known' : 'story_alt_hidden', settings).text, { handle: c.name, real });
             return [note, owner && ownPersona(owner).replace(/\{\{char\}\}/gi, real), ownPersona(c)].filter(Boolean).join('\n');
         };
-        const personaCard = s.group ? groupRoster(s.group, contacts, personaOf) : thread.id === s.mainThreadId ? cardPersona : personaOf(saved ?? {});
+        const personaCard = s.group ? groupRoster(group, contacts, personaOf) : thread.id === s.mainThreadId ? cardPersona : personaOf(saved ?? {});
         const story = storyAt(rows, index, settings.rules.storyHistory);
         // 历史大总结可能混有不可拆分的手机内容。只给角色安全的正文素材。
         const withoutPhone = text => String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】|<!--\s*(?:手机名片|手机关系)[^\n]*?-->/g, '');
@@ -75,7 +77,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
         const social = { feed: feed.view(path, chatId), contacts, hiddenCardIds, threads: { [thread.id]: thread } };
         const peeked = pendingPeek(replay, thread.id, settings, clock.now());
         const faces = floorFaces(base, replay, s, aliasOf);
-        const avatarChoices = choicesFor(faces, thread.id, clock.now(), hotMessages, s.group);
+        const avatarChoices = choicesFor(faces, thread.id, clock.now(), hotMessages, group);
         const prompt = buildChatMessages({
             settings, ...bondOptions, floorPhone: true, allowSearch: feedCandidates.length > 0, feedCandidates, feedState: social, feedRound: turnIds.size + (beforeReply ? 0 : 1),
             avatarChoices,
@@ -91,11 +93,12 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
             quotePool: replay.messages.filter(m => knownMessage(m) && aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s)),
             now: clock.now(), userName: host.getUserName?.(), tavernPersona: host.getUserPersona?.(),
             budget: ctx.budgetTokens, offsetMinutes: ctx.offsetMinutes,
-            ...(s.group ? { groupTask: { name: s.group.name, roster: groupRoster(s.group, contacts, () => '') } } : {}),
+            ...(s.group ? { groupTask: { name: s.group.name, roster: groupRoster(group, contacts, () => '') } } : {}),
             peekNotice: peeked.text,
         });
         prompt.avatarChoices = avatarChoices;
         prompt.faceContext = faces;
+        prompt.group = group;
         return { prompt, social, caught: peeked.caught, firstSend: !replay.messages.some(m => m.roundId && m.from === 'me' && aliasOf(s, m.threadId) === thread.id) };
     }
 

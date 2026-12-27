@@ -11,9 +11,9 @@ export function lazyField(target, key, make) {
 }
 
 /** 浅拷贝一层：还没算的字段接着推迟，不像 {...source} 那样全部展开。patch 里的函数也是用到才算。 */
-export function lazyCopy(source, patch = {}) {
+export function lazyCopy(source, patch = {}, keys = Object.keys(source)) {
     const out = {};
-    for (const key of Object.keys(source)) {
+    for (const key of keys) {
         if (patch[key]) lazyField(out, key, () => patch[key](source[key]));
         else if (Object.getOwnPropertyDescriptor(source, key).get) lazyField(out, key, () => source[key]);
         else out[key] = source[key];

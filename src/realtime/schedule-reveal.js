@@ -82,6 +82,7 @@ export async function revealDueMessages(d, run) {
                 messages,
                 purpose: 'live-bg', priority: 'background', manual: false,
             });
+            if (!run.current()) { later(); continue; }
             if (watermarkOf(store.getPhoneState(), cid) !== requestedWm) {
                 for (const pm of list) voidIds.add(pm.id);
                 continue;
@@ -103,12 +104,13 @@ export async function revealDueMessages(d, run) {
             }
         } catch (e) {
             if (e?.notSent) await run.refund();
+            if (!run.current()) { later(); continue; }
             logger.warn?.('[蓝图Live] 预写改写失败', e);
             for (const pm of list) voidIds.add(pm.id);
         }
     }
 
-    if (store.getChatKey() !== run.storyKey) return;
+    if (!run.current()) return;
     for (const pm of dueItems) {
         const pick = picks.has(pm.id) ? picks.get(pm.id) : pm.facePick;
         if (!pick || !readyIds.has(pm.id) || !run.current()) continue;
