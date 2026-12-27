@@ -13,6 +13,7 @@ export const BUILTIN_APPS = [
     { id: 'moments', name: '朋友圈', iconName: 'moments', visibility: 'relationship', phase: 3 },
     { id: 'weibo', name: '微博', iconName: 'weibo', visibility: 'public', phase: 3 },
     { id: 'feats', name: '成就', iconName: 'feats', visibility: 'private', phase: 3 },
+    { id: 'plaza', name: '广场', iconName: 'plaza', visibility: 'private', phase: 3 },
     { id: 'group', name: '群聊', iconName: 'group', visibility: 'relationship', phase: 4, comingSoon: true },
     { id: 'music', name: '一起听', iconName: 'music', visibility: 'relationship', phase: 5, comingSoon: true },
     { id: 'wallet', name: '钱包', iconName: 'wallet', visibility: 'private', phase: 5, comingSoon: true },

@@ -1,4 +1,5 @@
 // 提示词工坊的内核：列出词条、检查改动、拿示例资料试拼任意一个场景。只读，不发请求。
+import { commentRequest } from '../plaza/comment-prompt.js';
 import { SCENES, normalizeLayouts, scenesOf } from './prompt-layout.js';
 import { buildRewriteRequest } from '../realtime/schedule-reveal.js';
 import { buildWeatherRequest } from '../realtime/story-weather.js';
@@ -116,6 +117,7 @@ function fixture(view, contactId) {
 /** 这条词条在哪个场景里能看到。 */
 function sceneOf(id) {
     if (id.startsWith('brain_')) return 'brain';
+    if (id.startsWith('plaza_')) return 'plaza';
     if (id.startsWith('morning_')) return id === 'morning_told' ? 'brain' : 'morning';
     if (id.startsWith('daily_')) return id === 'daily_told' ? 'brain' : 'daily';
     if (id.startsWith('heart_')) return 'heart';
@@ -238,6 +240,7 @@ function sceneRequest(scene, f, settings, id) {
             heart: { story: { megaTail: '此前约在旧书店。', recent: [{ fm: { time: '傍晚', plot: '外面下起雨。' } }] } },
             diary: { input: diarySignal({ userLabel, mood: '有点累', weather: '小雨', text: input }) },
         }[scene] });
+    case 'plaza': return commentRequest(settings,contact,{ card:{ author:'林屿',text:'回来的路上捡了一片银杏。' } },[]);
     case 'peek': return previewPeek(id, settings, { user: userLabel, charName: contact.name, archive });
     case 'clean': return buildCleanPrompt({ settings, charName: contact.name, personaMode: 'cleaned', personaText: contact.personaCard || archive,
         extractSources: [{ title: '旧书店见闻', content: input }], userMemory: true, userPersona: '爱找旧地图。', roster: '林屿：旧书店隔壁花店的老板。' });

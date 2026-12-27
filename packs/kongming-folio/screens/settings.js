@@ -1,3 +1,4 @@
+import { plazaSettings } from './plaza/access.js';
 // 空明手札 · 设置：第一层只有常用五项，其余收进「高级」，每类一页（settings-model / settings-feed / settings-more）。
 import { buildSettingsView } from '../../../src/apps/settings-view.js';
 import { isApiDetour } from '../../../src/apps/life-view.js';
@@ -11,7 +12,7 @@ import { saveSettings } from './settings-save.js';
 import { soundSettings } from './settings-sound.js';
 import { intro, showError, sw, wire } from './shared.js';
 
-const ADVANCED = ['save', 'usage', 'me', 'time', 'chat', 'model', 'images', 'stickers', 'trouble'];
+const ADVANCED = ['plaza', 'save', 'usage', 'me', 'time', 'chat', 'model', 'images', 'stickers', 'trouble'];
 const choice = (act, rows, current) => `<div class="lv-setpick" role="group">${rows.map(([key, title, note]) => btn(`${act}:${key}`, `<b>${title}</b><small>${note}</small>`, current === key ? 'lv-selected' : '').replace('<button ', `<button aria-pressed="${current === key}" `)).join('')}</div>`;
 
 export function settings(el, ctx, route) {
@@ -37,7 +38,7 @@ export function settings(el, ctx, route) {
         } catch (e) { showError(ctx, e); }
     }
     const env = { ctx, v, local, el, saveSection, refreshInPlace };
-    const model = modelSettings(env), sound = soundSettings(env), parts = [model, sound, feedSettings(env), moreSettings(env), saveSettings(env)];
+    const model = modelSettings(env), sound = soundSettings(env), parts = [model, plazaSettings(env), sound, feedSettings(env), moreSettings(env), saveSettings(env)];
     const pages = Object.assign({}, ...parts.map(part => part.pages));
 
     // ———— 第一层

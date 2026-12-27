@@ -115,6 +115,7 @@ export function createTavernSave({ win, ctx }) {
             watch();
             return result;
         },
+        deviceOwner: () => account,
         current: () => files?.current(),
         set(value) {
             if (!files) throw new Error('存档还没读进来');

@@ -3,7 +3,7 @@
 export const SCENES = Object.freeze({
     dm: '私聊', group: '群聊', brain: '主脑', morning: '早晨一页', daily: '每日一读', stage: '对戏', novel: '长文',
     call: '打电话', stay: '一起待着', letter: '回信', trip: '出门', diary: '交换日记', heart: '心声卡片',
-    feed: '刷动态', peek: '查手机', schedule: '日程', summary: '小结', clean: '整理设定', weather: '剧情天气', draw: '生图',
+    feed: '刷动态', peek: '查手机', schedule: '日程', summary: '小结', clean: '整理设定', weather: '剧情天气', draw: '生图', plaza: '广场评论',
 });
 const ALL = Object.keys(SCENES);
 const MEET = ['stage', 'novel'];
@@ -56,7 +56,7 @@ const catalog = [
     row('daily_told', '今天放在主屏上的', '档案', '记忆 · 手机', ['brain'], { template: 'daily_told' }),
     row('past', '以前写过的（信 / 去处 / 日记 / 早晨页 / 卡片）', '档案', '记忆 · 手机', ['letter', 'trip', 'diary', 'morning', 'daily'], { template: { morning: 'morning_past', daily: 'daily_past' } }),
     row('recent_phone', '在这之前的手机聊天', '档案', '记忆 · 手机', PAIR),
-    row('source', '本次资料', '档案', '档案', TASKS),
+    row('source', '本次资料', '档案', '档案', TASKS, { template: { plaza: 'plaza_source' } }),
     row('now', '此刻（时间 / 天气 / 状态）', '档案', '档案', ['dm', 'group', 'brain', ...PAIR], { template: { dm: 'chat_poke_hint', brain: 'brain_now' } }),
     row('transcript', '聊天记录 / 到现在的经过', '档案', '聊天记录', ['dm', 'group', ...BRAIN, ...MEET, ...LINE]),
     row('archive_close', '档案结束', '档案', '档案', ALL, { template: 'archive_close', always: true, pin: 1 }),
@@ -67,7 +67,7 @@ const catalog = [
         dm: 'chat_reply_rules', group: 'group_task', brain: 'brain_task', morning: 'morning_task', daily: 'daily_task', heart: 'heart_task', stage: 'life_stage_task', novel: 'life_novel_task',
         call: 'life_call_task', stay: 'life_stay_task', letter: 'mail_letter_task', trip: 'mail_trip_task', diary: 'diary_task',
         feed: 'feed_refresh_task', peek: 'peek_phone', schedule: 'schedule_batch', summary: 'soft_summary', clean: 'card_clean',
-        weather: 'story_weather', draw: 'draw_task' }, always: true }),
+        weather: 'story_weather', draw: 'draw_task', plaza: 'plaza_task' }, always: true }),
     row('brain_wall', '破墙聊剧情', '任务', '任务', ['brain'], { template: 'brain_wall' }),
     row('group_actions', '群里的表情与动作', '任务', '任务', ['group'], { template: 'floor_group_rich' }),
     row('rich_rules', '图片、语音、转账、位置', '任务', '任务', ['dm', 'group', 'brain'], { template: 'chat_rich_rules' }),
@@ -85,7 +85,7 @@ const catalog = [
     row('voice', '口吻与风格总则', '风格', '风格', CAST, { template: {
         stage: 'life_stage_voice', novel: 'life_stage_voice', call: 'life_call_voice', stay: 'life_stay_voice', letter: 'mail_voice', trip: 'mail_voice', diary: 'mail_voice', heart: 'heart_voice' } }),
 
-    row('input', '最新输入', '尾部', '最新输入', ALL, { role: 'user', always: true, pin: -1, template: { group: 'group_watch', brain: 'brain_opener', morning: 'morning_page', daily: 'daily_page' } }),
+    row('input', '最新输入', '尾部', '最新输入', ALL, { role: 'user', always: true, pin: -1, template: { group: 'group_watch', brain: 'brain_opener', morning: 'morning_page', daily: 'daily_page', plaza: 'plaza_input' } }),
     row('confirm', '确认任务', '尾部', '头尾', ALL, { template: 'confirm', role: 'assistant' }),
     row('brain_persona', '主脑人格', '尾部', '风格', BRAIN, { template: 'brain_persona_yuansheng', always: true }),
     row('brain_custom', '你给主脑定的样子', '尾部', '风格', BRAIN, { template: 'brain_custom' }),

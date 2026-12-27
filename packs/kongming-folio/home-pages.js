@@ -10,7 +10,7 @@ const NEWCOMERS = [{ id: 'read', kind: 'read' }, { id: 'heart', kind: 'heart' }]
 export const DEFAULT_LAYOUT = {
     pages: [
         [{ id: 'today', kind: 'today' }, ...NEWCOMERS, app('my-info'), app('moments'), app('weibo'), app('settings')],
-        [{ id: 'calendar', kind: 'calendar' }, { id: 'days', kind: 'days' }, { id: 'weather', kind: 'weather' }, app('contacts'), act('peek'), app('mail'), app('diary'), act('meet'), app('schedule'), app('weather'), app('feats')],
+        [{ id: 'calendar', kind: 'calendar' }, { id: 'days', kind: 'days' }, { id: 'weather', kind: 'weather' }, app('contacts'), act('peek'), app('mail'), app('diary'), act('meet'), app('schedule'), app('weather'), app('feats'), app('plaza')],
     ],
     off: [],
     offered: NEWCOMERS.map(item => item.kind),

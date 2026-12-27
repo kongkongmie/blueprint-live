@@ -117,13 +117,16 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
     }
 
     const moreHTML = () => {
-        if (!available()) return '';
+        const share = data.plaza && data.isEnabled() && !data.getContact?.(id)?.isBrain
+            ? btn('pz-chat','分享到广场','lv-paperbtn') : '';
+        if (!available()) return share;
         const n = hiddenIds().length;
-        return (messages().length ? btn('sel-start', '多选消息', 'lv-paperbtn') : '')
+        return share + (messages().length ? btn('sel-start', '多选消息', 'lv-paperbtn') : '')
             + (n ? btn('sel-restore', `显示已隐藏的 ${n} 条`, 'lv-paperbtn') : '');
     };
     /** 「更多」弹层里这几项的处理。 */
     const moreHandlers = {
+        'pz-chat': () => { ui.closeSheet(); ui.navigate('plaza/chat/' + encodeURIComponent(id)); },
         'sel-start': () => { ui.closeSheet(); enter(); },
         'sel-restore': async () => {
             ui.closeSheet();

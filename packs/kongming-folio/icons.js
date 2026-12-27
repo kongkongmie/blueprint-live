@@ -59,6 +59,8 @@ const strokes = {
   phone: 'M6 3h12v18H6zM10 18h4', handset: 'M5 3h4l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v4q0 2-2 2A17 17 0 0 1 3 5q0-2 2-2Z', refresh: 'M20 10a8 8 0 1 0-1 6M20 4v6h-6',
   stay: 'M4 10h12v6q0 4-4 4H8q-4 0-4-4ZM16 11h2q3 0 3 2.500t-3 2.500h-2M8 3q-2 2 0 4m4-4q-2 2 0 4',
   feats: 'M5 3h14v18l-7-4-7 4ZM9 8h6M9 12h6',
+  plaza: 'M2 9l10-6 10 6H2Zm3 3v6m5-6v6m4-6v6m5-6v6M3 21h18',
+  leaf: 'M12 20Q11 14 5 14Q0 14 3 8Q6 2 11 4L12 7L13 4Q20 2 22 11Q23 14 19 14Q14 14 12 20ZM12 19L7 8M12 19L17 8',
   more: 'M5 12h.8M12 12h.8M19 12h.8',
 };
 export const folioIcons = Object.freeze({ ...strokes, list: strokes.chat, letters: strokes.envelope,

@@ -5,8 +5,7 @@ import { notebookOptions } from '../memory/notebook-ranking.js';
 import { validateLayout } from '../memory/prompt-layout.js';
 // 组合根：把内核、存储、记忆、传输、桥接接成一个 Live 实例，并给版式包 / App 一个 api（对应 界面\版式包接口草案 §5.3 的 P1 子集）。
 // 版式包只拿 live.api：读用 get*，写用意图动作（全部校验、走串行写队列、发事件）。不要绕过它直改存档。
-// api 按职责拆在同目录子模块：api-contacts（联系人）/ api-messages（聊天与约定）/ api-world（世界·钟·天气·预算）/ api-prompts（提示词管理）；
-// 手机聊天请求装配在 cadence-deps.js。本文件只负责装配与生命周期。
+import { createPlaza } from '../plaza/client.js';
 import { createBlueprintAdapter } from '../transport/adapters/blueprint-subapi.js';
 import { createConnectionAdapter, createMainApiAdapter } from '../transport/adapters/connection-manager.js';
 import { createSubApi } from '../transport/sub-api.js';
@@ -423,7 +422,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         ...createMessagesApi(ctx),
         ...createPaymentsApi(ctx),
         ...retractions.api,
-        feed: ctx.social.api,
+        plaza: createPlaza(ctx), feed: ctx.social.api,
         peek: ctx.peek.api,
         ...createDraftsApi(ctx),
         ...createStickersApi(ctx),

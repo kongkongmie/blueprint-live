@@ -8,6 +8,8 @@ const pair = (rule, scenes = PAIR) => Object.fromEntries(scenes.map(id => [id, r
 const card = { dm: '打开的卡片全带', group: '打开的卡片全带', ...pair('打开的卡片全带'), feed: '打开的卡片全带', peek: '打开的卡片全带' };
 const cardPlus = { ...card, schedule: '只带前 200 字' };
 export const MEMORY_MAP = Object.freeze([
+    { id: 'source', group: '设定卡', title: '广场发言身份', from: '选中的联系人', scenes: { plaza: '只带本名、人设和口吻前 1800 字' } },
+    { id: 'input', group: '手机', title: '广场帖子', from: '本次打开的帖子与回复', scenes: { plaza: '脱敏摘录、最多 6 条评论和回复对象，不写回记忆' } },
     { id: 'persona', group: '设定卡', title: '人设', from: '联系人 → 设定卡组', scenes: { ...card, schedule: '打开的卡片全带', draw: '还没写长相时，带前 3000 字' } },
     { id: 'world', group: '设定卡', title: '世界观', from: '联系人 → 设定卡组', scenes: cardPlus },
     { id: 'history', group: '设定卡', title: '历史故事', from: '联系人 → 设定卡组', scenes: card },

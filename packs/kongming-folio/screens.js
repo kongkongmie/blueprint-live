@@ -1,3 +1,4 @@
+import { plaza } from './screens/plaza/index.js';
 // 空明手札 · 屏幕聚合入口：按功能拆分的单屏模块均位于 screens/ 目录，这里统一聚合保持对外兼容。
 import { feedScreen } from './screens/feed.js';
 import { feats } from './screens/feats.js';
@@ -47,6 +48,7 @@ const pages = {
     'request-log': requestLog,
     diy,
     feats,
+    plaza,
     wizard,
     start,
     lives,

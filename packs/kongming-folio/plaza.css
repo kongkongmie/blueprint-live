@@ -1,0 +1,41 @@
+#bp-live-root .lv-pz {padding: 0 16px 32px; overflow-wrap:anywhere; line-height:1.55; text-wrap:pretty;}
+#bp-live-root .lv-pz-box {border:1px solid var(--lv-border-soft); background:var(--lv-raise); border-radius:var(--lv-r-m); padding:14px; margin:10px 0 14px; color:var(--lv-ink);}
+#bp-live-root .lv-pz small {color:var(--lv-ink-muted); font-size:calc(12px*var(--lv-fs));}
+#bp-live-root .lv-pz h2 {text-wrap:balance;font-size:calc(21px*var(--lv-fs));}
+#bp-live-root .lv-pz p {margin:8px 0; white-space:pre-wrap; text-wrap:pretty;}
+#bp-live-root .lv-pz-intro {display:flex; align-items:center; gap:12px; color:var(--lv-accent-ink); margin:28px 4px 12px;}
+#bp-live-root .lv-pz-check {display:flex; gap:12px; padding:14px 0; cursor:pointer;}
+#bp-live-root .lv-pz-box > .lv-pz-check + .lv-pz-check {border-top:1px solid var(--lv-border-soft);}
+#bp-live-root .lv-pz-check input {appearance:auto; accent-color:var(--lv-accent); margin:3px 0 0; width:19px; height:19px; flex:none;}
+#bp-live-root .lv-pz .lv-pz-wide {width:100%;margin-top:12px;}
+#bp-live-root .lv-pz .lv-pz-more {width:100%;}
+#bp-live-root .lv-pz-tabs {display:flex; justify-content:space-between; overflow-x:auto; margin-block:4px 14px; border-bottom:1px solid var(--lv-border);}
+#bp-live-root .lv-pz-tabs .lv-btn {padding:8px 4px; min-height:40px; min-width:40px; font-size:calc(14px*var(--lv-fs)); white-space:nowrap; color:var(--lv-ink-muted);}
+#bp-live-root .lv-pz-tabs .lv-selected {color:var(--lv-accent-ink); font-weight:bold; box-shadow:inset 0 -2px var(--lv-accent);}
+#bp-live-root .lv-pz .lv-pz-open {display:block; text-align:left; color:inherit; width:100%; line-height:inherit; padding:0; white-space:normal;}
+#bp-live-root .lv-pz-row {display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+#bp-live-root .lv-pz-row b {min-width:0; max-width:100%; overflow-wrap:anywhere;}
+#bp-live-root .lv-pz-row strong {color:var(--lv-gold-ink); font-size:calc(13px*var(--lv-fs)); margin-left:auto;}
+#bp-live-root .lv-pz-row .lv-btn {padding:5px 6px;font-size:calc(14px*var(--lv-fs));}
+#bp-live-root .lv-pz-row .lv-btn:first-child {margin-left:auto;}
+#bp-live-root .lv-pz-row .lv-primary {min-width:72px;margin-left:auto;}
+#bp-live-root .lv-pz-row .lv-pz-check {padding:6px 6px 6px 0;}
+#bp-live-root .lv-pz .lv-field {min-width:0;grid-template-columns:minmax(0,1fr);}
+#bp-live-root .lv-pz .lv-field select {max-width:100%;text-overflow:ellipsis;}
+#bp-live-root .lv-pz-avatar {background:var(--lv-accent-soft); color:var(--lv-accent-ink); display:grid;place-items:center; width:30px; height:30px; border-radius:50%;}
+#bp-live-root .lv-pz-cover {display:flex; align-items:center; justify-content:center; gap:8px; background:var(--lv-folio-plate); color:var(--lv-folio-leaf); padding:25px 6px; border-radius:var(--lv-r-s); margin-top:12px;}
+#bp-live-root .lv-pz-fragment {padding:12px; margin:10px 0 2px; background:var(--lv-sheet); border-radius:var(--lv-r-s); font-size:calc(15px*var(--lv-fs));}
+#bp-live-root .lv-pz-trim {max-height:210px; overflow:hidden; mask-image:linear-gradient(to bottom,var(--lv-ink) 92%,var(--lv-clear));}
+#bp-live-root .lv-pz-line {display:flex; flex-direction:column; align-items:flex-start;}
+#bp-live-root .lv-pz-line p {background:var(--lv-surface); color:var(--lv-bubble-ta-ink); border-radius:2px 12px 12px; padding:8px 12px; max-width:90%; margin:3px 0 6px;}
+#bp-live-root .lv-pz-self {align-items:flex-end;}
+#bp-live-root .lv-pz-self p {background:var(--lv-bubble-me); color:var(--lv-bubble-me-ink); border-radius:12px 2px 12px 12px;}
+#bp-live-root .lv-pz-moment {border-left:3px solid var(--lv-accent); padding-left:10px;}
+#bp-live-root .lv-pz-moment b {color:var(--lv-accent-ink);}
+#bp-live-root .lv-pz-weibo b {color:var(--lv-gold-ink);}
+#bp-live-root .lv-pz-photo {display:flex;gap:6px; align-items:center; padding:10px; background:var(--lv-gold-soft); color:var(--lv-ink-2); border-radius:var(--lv-r-s);}
+#bp-live-root .lv-pz-photo svg {flex:none;}
+#bp-live-root .lv-pz .lv-btn, #bp-live-root .lv-pz .lv-field :is(input,select), #bp-live-root .lv-pz-check, #bp-live-root .lv-pz summary, #bp-live-root :has(+ .lv-pz) .lv-iconbtn, #bp-live-root .lv-top:has(+ .lv-pz) .lv-topact:not(.lv-topact-muted), #bp-live-root .lv-sheet .lv-pz-reason {min-height:40px; min-width:40px;}
+#bp-live-root .lv-pz a.lv-btn, #bp-live-root .lv-pz .lv-link {display:inline-flex; align-items:center; justify-content:center;}
+#bp-live-root .lv-pz-row .lv-pz-check {align-items:center;}
+#bp-live-root .lv-sheet .lv-pz-reason {display:flex; justify-content:center; width:100%; margin-top:8px;}

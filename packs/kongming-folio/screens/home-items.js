@@ -10,7 +10,7 @@ const DAY = 86400000;
 const face = (data, id) => { const c = data.getContact(id); return c ? portrait(c, '', data.getContactAvatar?.(id) ?? '') : ''; };
 
 export const badge = (data, app) => {
-    const label = app === 'mail' ? data.mail?.unread() && '有信没拆' : app === 'diary' ? data.diary?.unread() && '日记还回来了' : feedUnread(data.feed, app) && '有新动态';
+    const label = app === 'plaza' ? data.plaza?.state().unread && '广场有新回复' : app === 'mail' ? data.mail?.unread() && '有信没拆' : app === 'diary' ? data.diary?.unread() && '日记还回来了' : feedUnread(data.feed, app) && '有新动态';
     return label ? `<i class="lv-feed-dot" aria-label="${label}"></i>` : '';
 };
 const link = (action, glyph, name) => btn(action, `<span>${glyph}</span><small>${esc(name)}</small>`, 'lv-app');
