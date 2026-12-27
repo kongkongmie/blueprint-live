@@ -234,7 +234,7 @@ export function buildChatMessages(opts) {
             : '';
         const status = [
             contact.doing && labeled(settings, 'doing', contact.doing),
-            opts.mailNote, opts.bondChat,
+            opts.mailNote,
             !isGroup && chatState.stayNow?.contactId === contactId && promptLabel(settings, 'staying', { what: STAY_KINDS[chatState.stayNow.what] }),
             chatState.user?.status && labeled(settings, 'userStatus', chatState.user.status),
             nowLine,
@@ -292,10 +292,9 @@ export function buildChatMessages(opts) {
             }),
             soft_summaries: () => list(promptLabel(settings, isGroup ? 'groupSummaries' : 'softSummaries'), summaries, s => `- ${s.diaryText}`),
             group_recent: () => rooms.text,
-            group_recent: () => rooms.text,
             feed_context: () => context?.text,
             peek_notice: () => opts.peekNotice,
-            now: renderNow,
+            now: renderNow, avatar_rules: opts.avatarChoices?.render ?? (() => false),
             transcript: () => {
                 // 先走历史、再走本轮，图片按时间先后收集。
                 const lines = history.length ? transcript(history, contact.name, ctx, userLabel, transcriptOptions) : '';
@@ -304,8 +303,9 @@ export function buildChatMessages(opts) {
             task: tpl => isGroup
                 ? tpl('group_task', { groupName: opts.groupTask?.name ?? thread.name ?? contact.name,
                     roster: opts.groupTask?.roster ?? opts.personaCard ?? '', amount: promptAmount(settings, 'group') })
-                : tpl('chat_reply_rules', { knownStickers: known ? `已知表情：${known}` : '当前没有可用表情', amount: promptAmount(settings, 'chat') }),
+                : tpl('chat_reply_rules', { knownStickers: known ? `已知表情：${known}` : '当前没有可用表情', amount: promptAmount(settings, 'chat') }) + (opts.bondChat ? '\n' + opts.bondChat : ''),
             group_actions: tpl => tpl('floor_group_rich', { stickers: known || '暂无' }),
+            rich_rules: tpl => tpl('chat_rich_rules', { web: !isGroup && allowSearch && feedCandidates.length }),
             share_rules: tpl => tpl('chat_share_rules', { searchLine: allowSearch && feedCandidates.length ? feedBlock(feedCandidates, settings) : '' }),
             inner_voice_rules: tpl => contact.perspective === true && tpl('chat_inner_voice_rules'),
             notebook_rules: tpl => notesOn(thread) && tpl('notebook_rules', { categories: categories.join('、') }),
@@ -327,7 +327,7 @@ export function buildChatMessages(opts) {
             chronicles: chronicles.length, soft_summaries: summaries.length, group_recent: rooms.count, feed_context: context?.count ?? 0,
             peek_notice: 1, story_opening: 1,
         };
-        const request = assembleRequest(settings, kind, render, { charName: contact.name, userName: userLabel });
+        const request = assembleRequest(settings, kind, render, { charName: contact.name, userName: userLabel, bondTask: opts.bondTask });
         const size = id => request.blocks.find(b => b.id === id)?.tokens ?? 0;
         const grouped = names => request.parts.filter(p => names.includes(p.group)).reduce((n, p) => n + size(p.id), 0);
         const breakdown = {

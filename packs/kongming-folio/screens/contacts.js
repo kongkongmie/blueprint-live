@@ -2,12 +2,11 @@
 import { mountInbox } from './bond/inbox.js';
 import { realNameLine, shownName } from '../../../src/apps/kit.js';
 import { floorTarget, sameTarget } from './nickname.js';
-import { openPersonHome, personFace } from './person-home.js';
 import { buildContactsView } from '../../../src/apps/contacts-view.js';
 import { btn, empty, esc, heading, icon, portrait } from '../parts.js';
 import { brainEntry } from './brain.js';
 import { identityRow } from './identity.js';
-import { openContactProfileSheet, openCreatePhoneContactSheet } from './contact-profile.js';
+import { openCreatePhoneContactSheet } from './contact-profile.js';
 import { openStoryImportSheet, storyImportNote } from './story-import.js';
 import { faceOf, groupForm, openCreateGroup } from './groups.js';
 import { offNote, openBrain, showError, socialNav, unreadOf, wire } from './shared.js';
@@ -15,7 +14,7 @@ import { offNote, openBrain, showError, socialNav, unreadOf, wire } from './shar
 export function contacts(el, ctx) {
     const { data, ui } = ctx;
     const floor = data.floor?.status?.();
-    const locked = floor?.historical || floor?.unsupportedGroup || (floor?.gated && floor.readOnly);
+    const locked = !ctx.isEnabled() || floor?.generating || floor?.historical || floor?.unsupportedGroup || (floor?.gated && floor.readOnly);
     const inLife = data.context?.get?.().type === 'life';
     let filter = '';
     const badgeOf = p => (p.phoneOnly
@@ -34,7 +33,7 @@ export function contacts(el, ctx) {
             v.empty = !v.groups.length;
         }
         if (v.empty) return brain || empty({ title: filter ? '没有匹配的联系人' : '通讯录还空着', desc: filter ? '换一个名字或首字母。' : `点上面「${data.capabilities?.localTools ? '从角色卡添加' : '新的朋友'}」或「新建手机好友」。` });
-        return brain + v.groups.map(g => `<section><h2 class="lv-section-label">${esc(g.initial)}</h2>${g.people.map(p => `<div class="lv-contactline">${floor?.gated && p.kind !== 'group' ? personFace(p, data.getContactAvatar?.(p.id)) : ''}${btn(`go:chat/${p.id}`, `${floor?.gated && p.kind !== 'group' ? '' : faceOf(data, p)}<span class="lv-rowtext"><b>${esc(shownName(p))}${p.city ? `<span class="lv-chip">${esc(p.city)}</span>` : ''}${badgeOf(p)}</b>${realNameLine(p) ? `<small class="lv-realname">${esc(realNameLine(p))}</small>` : ''}${p.subtitle ? `<small>${esc(p.subtitle)}</small>` : ''}</span><span class="lv-rowtail">${icon('right', 15)}</span>`, 'lv-entry')}${locked || p.kind === 'group' ? '' : btn(`profile:${p.id}`, icon('edit', 15), 'lv-iconbtn lv-citybtn', `编辑${shownName(p)}的档案与人设`)}</div>`).join('')}</section>`).join('');
+        return brain + v.groups.map(g => `<section><h2 class="lv-section-label">${esc(g.initial)}</h2>${g.people.map(p => `<div class="lv-contactline">${btn(`go:chat/${p.id}${p.kind === 'group' ? '/info' : '/profile'}`, `${faceOf(data, p)}<span class="lv-rowtext"><b>${esc(shownName(p))}${p.city ? `<span class="lv-chip">${esc(p.city)}</span>` : ''}${badgeOf(p)}</b>${realNameLine(p) ? `<small class="lv-realname">${esc(realNameLine(p))}</small>` : ''}${p.subtitle ? `<small>${esc(p.subtitle)}</small>` : ''}</span><span class="lv-rowtail">${icon('right', 15)}</span>`, 'lv-entry')}</div>`).join('')}</section>`).join('');
     };
     // 整理设定时认出来、还没加的人：灰头像，点开再决定
     const ghosts = () => {
@@ -66,7 +65,7 @@ export function contacts(el, ctx) {
             }, { submit: async e => { try { const c = await data.addContactByName(e.target.elements.name.value); ui.toast(`已添加 ${shownName(c)}`); close(); ctx.ui.refresh(); } catch (err) { showError(ctx, err); } } }); },
         });
     };
-    const openProfile = id => openContactProfileSheet(ctx, id, { onUpdated: () => ctx.ui.refresh() });
+    const openProfile = id => ui.navigate('chat/' + id + '/profile');
     const openNewPhone = () => openCreatePhoneContactSheet(ctx, { onCreated: () => ctx.ui.refresh() });
 
     const openGroup = () => {
@@ -86,7 +85,7 @@ export function contacts(el, ctx) {
 
     el.innerHTML = `${heading({ title: '通讯录', mode: ctx.theme.mode })}<div class="lv-folio lv-scroll"><label class="lv-search">${icon('search', 17)}<input type="search" data-contact-search aria-label="搜索联系人" placeholder="搜索联系人"></label>${data.getIdentity ? identityRow(data.getIdentity()) : ''}${locked ? '<p class="lv-note">通讯录只读</p>' : `<div class="lv-contact-actions">${data.bond ? btn('friends', '新的朋友 <span data-bond-count></span>', 'lv-invitations') : ''}${data.capabilities?.localTools ? '<button class="lv-btn lv-invitations" data-local-book="cards">从角色卡添加</button>' : data.bond ? '' : btn('friends', `新的朋友 <span>${pendingCount() ? `${pendingCount()} 位可添加` : '正文好友'} ${icon('right', 13)}</span>`, 'lv-invitations')}${btn('newphone', `<span>${icon('plus', 15)} 新建手机好友</span>`, 'lv-invitations')}</div>`}${canGroup() ? btn('newgroup', '发起群聊', 'lv-invitations') : ''}${floor?.unsupportedGroup ? '<p class="lv-note">同层手机暂不支持酒馆原生群聊</p>' : ''}${offNote(ctx)}${data.capabilities?.localTools ? '' : storyImportNote(ctx)}<div data-contact-results>${body()}${ghosts()}</div></div>${socialNav('contacts', unreadOf(ctx))}`;
     inbox.refresh?.();
-    wire(el, { brain: () => openBrain(ctx, 'contacts'), identity: () => ui.navigate('my-info'), person: id => openPersonHome(ctx, id), storyimport: () => openStoryImportSheet(ctx), friends, newgroup: openGroup, newphone: openNewPhone, ghost: openGhost, profile: openProfile, editcity: openProfile }, { input: e => { if (e.target.matches('[data-contact-search]')) { filter = e.target.value; el.querySelector('[data-contact-results]').innerHTML = body() + ghosts(); } } });
+    wire(el, { brain: () => openBrain(ctx, 'contacts'), identity: () => ui.navigate('my-info'), person: openProfile, storyimport: () => openStoryImportSheet(ctx), friends, newgroup: openGroup, newphone: openNewPhone, ghost: openGhost, profile: openProfile, editcity: openProfile }, { input: e => { if (e.target.matches('[data-contact-search]')) { filter = e.target.value; el.querySelector('[data-contact-results]').innerHTML = body() + ghosts(); } } });
     ui.onRefresh(() => {
         const next = data.floor?.status?.();
         if (['gated', 'historical', 'readOnly', 'generating', 'unsupportedGroup', 'chatId', 'floorIndex', 'swipeId']

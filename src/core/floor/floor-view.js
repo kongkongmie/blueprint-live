@@ -4,7 +4,7 @@ const publicMessage = ({ id, threadId, from, text, kind, speaker, roundId }) =>
     ({ id, threadId, from, text, kind, speaker, roundId });
 
 export function createFloorView(floor, position) {
-    const { session } = floor;
+    const { session, ctx } = floor;
     const { locate, aliasOf, groupsAt, status, scope, timeAt } = position;
 
     function toPhoneMessage(m, loc) {
@@ -26,11 +26,13 @@ export function createFloorView(floor, position) {
             ? { roundId: entry.id, selectedReplyId: entry.selectedReplyId, replyIds: entry.replies.map(r => r.id) }
             : null;
         const st = status();
+        const main = { ...(s.mainThreadId === thread.id ? thread : locate().thread) };
+        if (index === st.floorIndex && st.gated) main.avatar = ctx.getComposedState(chatId).contacts[main.id]?.avatar || main.avatar;
         return {
             chatId, floorIndex: index, swipeId: row.swipe_id ?? null,
             readOnly: st.floorIndex !== index || st.readOnly,
             time: timeAt(rows, index).text,
-            threads: [s.mainThreadId === thread.id ? thread : locate().thread, ...Object.values(groupsAt(index))], threadId: thread.id,
+            threads: [main, ...Object.values(groupsAt(index))], threadId: thread.id,
             messages: replay.messages.filter(m => !m.displayHidden && aliasOf(s, m.threadId) === thread.id).map(m => publicMessage({ ...m, threadId: thread.id })), lastRound,
             hiddenIds: replay.messages.filter(m => m.displayHidden && aliasOf(s, m.threadId) === thread.id).map(m => m.id),
         };

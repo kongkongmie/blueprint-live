@@ -71,10 +71,10 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
     function head() {
         box.classList.toggle('lv-w-detail', !!page);
         box.classList.toggle('lv-w-full', full);
-        const changed = all.filter(t => t.overridden).length;
+        const changed = all.filter(t => t.overridden).length, stale = all.filter(t => t.stale).length;
         const name = full ? esc(title(item)) : '提示词后台';
         find('header').innerHTML = (page ? btn('back', '返回', 'class="lv-w-back"') : '')
-            + `<strong>${name}${full ? '' : `<small>共 ${all.length} 条，${changed ? `改过 ${changed} 条` : '都是默认写法'}</small>`}</strong>`
+            + `<strong>${name}${full ? '' : `<small>共 ${all.length} 条，${changed ? `改过 ${changed} 条${stale ? `，${stale} 条的默认有更新` : ''}` : '都是默认写法'}</small>`}</strong>`
             + (full ? btn('full', '退出全屏') : btn('close', '关闭'));
     }
     function clear() {
@@ -97,7 +97,7 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
         return `<div class="lv-w-sheet lv-w-editor">
             <h2>${esc(title(item))}${item.overridden ? '<i>已改</i>' : ''}</h2>
             <p>${esc(item.purpose)}<small>${esc(item.stage)}</small></p>
-            ${item.locked ? '<blockquote>主脑人格由作者写定，这里只能看。想换一种，到「常用」或主脑资料里挑。</blockquote>' : ''}${item.tips ? `<blockquote>${esc(item.tips)}</blockquote>` : ''}
+            ${item.locked ? '<blockquote>主脑人格由作者写定，这里只能看。想换一种，到「常用」或主脑资料里挑。</blockquote>' : ''}${item.stale ? `<blockquote>你改过这条之后，默认写法又更新了，现在用的还是你的版本。${bar(btn('diff', '看看差在哪') + btn('keep', '继续用我的'))}</blockquote>` : ''}${item.tips ? `<blockquote>${esc(item.tips)}</blockquote>` : ''}
             ${bar((Object.keys(draft).length === 1 ? '' : Object.keys(draft).map(k => btn('tab:' + k, names[k], chosen(k === field))).join('')) + '<small data-count></small>' + (item.locked ? '' : btn('full','全屏写')))}
             <textarea data-body maxlength="12000" spellcheck="false" ${item.locked ? 'readonly' : ''} aria-label="${names[field]}"></textarea>
             ${item.variables.length ? '<small>会自动填进来的内容：点一下插入，长按看现在是什么</small><div class="lv-w-bar lv-w-vars">' + item.variables.map((v,i) =>
@@ -259,6 +259,9 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
             if (Object.values(draft).some(v => !v.trim())) warnings.push('空白的正文会恢复默认。');
             if (warnings.length && !win.confirm(warnings.join('\n') + '\n仍然保存吗？')) return;
             await api.save(item.id, draft);
+        } else if (key === 'keep') {
+            if (dirty()) return note('先保存或放弃现在的改动。');
+            await api.save(item.id, {});
         } else if (key === 'saveLabels') {
             await api.saveLabels(Object.fromEntries(Object.entries(draft).filter(([k,v]) => v !== original[k])));
             original = { ...draft };
@@ -276,7 +279,7 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
         } else if (key === 'amount') await api.setAmount(arg);
         else if (key === 'persona') await api.setPersona(arg);
         refresh();
-        if (key === 'save') {
+        if (key === 'save' || key === 'keep') {
             item = all.find(t => t.id === item.id);
             original = values(item.fields);
             draft = { ...original };

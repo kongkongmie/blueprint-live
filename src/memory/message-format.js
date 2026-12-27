@@ -15,6 +15,7 @@ export function paymentStatus(msg) {
 export function describeTranscript(msg) {
     if (msg?.linkCard && msg.kind === 'text') return msg.text; // 撤回后重新编辑要拿回原话
     switch (msg?.kind) {
+        case 'avatar': return '（换了头像' + (msg.faceName ? '，用了「' + msg.faceName + '」' : '') + '）';
         case 'transfer':
         case 'redpacket': {
             const packet = msg.kind === 'redpacket';
@@ -61,6 +62,7 @@ export function describeMessagePlain(msg) {
     if (!msg) return '';
     if (msg.linkCard && msg.kind !== 'retracted') return `[链接] ${msg.linkCard.title || msg.linkCard.site}${msg.linkCard.said ? ' ' + msg.linkCard.said : ''}`;
     switch (msg.kind) {
+        case 'avatar': return '换了头像';
         case 'sticker': return `[表情:${msg.sticker ?? ''}]`;
         case 'share': {
             const s = msg.share ?? {};

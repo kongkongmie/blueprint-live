@@ -7,8 +7,8 @@ export function bondFeedVisible(thread, app, at, hidden = false) {
     return app === 'moments' && Number.isFinite(thread.bondSince) && at < thread.bondSince;
 }
 
-export function visibleBondPost(threads, post, { hidden = false, viewers = [] } = {}) {
-    const see = (author, at) => bondFeedVisible(threads?.[authorContact(author)], post.app, at, hidden)
+export function visibleBondPost(threads, post, { hidden = false, viewers = [], exclude } = {}) {
+    const see = (author, at) => !exclude?.has(authorContact(author)) && bondFeedVisible(threads?.[authorContact(author)], post.app, at, hidden)
         && viewers.every(id => bondFeedVisible(threads?.[id], post.app, at, hidden));
     if (!see(post.author, post.at) || (post.original && !see(post.original.author, post.at))) return null;
     const seen = new Set();

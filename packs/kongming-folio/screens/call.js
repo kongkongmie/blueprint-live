@@ -3,6 +3,7 @@ import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon, portrait } from '../parts.js';
 import { createOrbit, orbitTokens } from '../orbit.js';
 import { createSpeaker } from '../speak.js';
+import { sayBox, sayForm, sayInput } from './say-queue.js';
 import { showError, wire } from './shared.js';
 
 const two = n => String(n).padStart(2, '0');
@@ -42,7 +43,7 @@ export function callPage(el, ctx, id) {
         <div class="lv-callface"><span class="lv-callorbit"></span>${portrait(contact, 'lv-callportrait', data.getContactAvatar?.(id) ?? '')}</div>
         <h1>${esc(name)}</h1><p class="lv-callstate" role="status"></p>
         <div class="lv-calllines lv-scroll" aria-live="polite"></div>
-        <form class="lv-callsay" hidden><input name="text" aria-label="对着电话说" placeholder="说点什么…" maxlength="500" autocomplete="off"><button type="submit" class="lv-send" aria-label="说出去">${icon('send', 20)}</button></form>
+        ${sayForm}
         <footer></footer></div>`;
     const $ = selector => el.querySelector(selector);
     const root = el.closest?.('#bp-live-root');
@@ -50,6 +51,12 @@ export function callPage(el, ctx, id) {
     if (orbit) $('.lv-callorbit').append(orbit);
 
     const now = () => inCall(data, id);
+    const say = sayInput(el, {
+        box: () => now() && sayBox(data, now().id),
+        busy: () => !!now()?.busy,
+        send: lines => { flush(); return data.call.say(lines); },
+        toast: text => ui.toast(text),
+    });
     const rest = ms => new Promise(done => { const t = win.setTimeout(done, ms); skip = () => { win.clearTimeout(t); done(); }; });
     function paintVoice() {
         const key = $('.lv-callvoice');
@@ -65,8 +72,8 @@ export function callPage(el, ctx, id) {
         const c = data.call.get(), mine = c?.contactId === id ? c : null;
         const last = closing(mine), ended = !last && (!mine || mine.phase === 'ended'), ringing = mine?.phase === 'ringing';
         const form = $('.lv-callsay'), wasHidden = form.hidden;
-        form.hidden = last || ended || ringing || !!mine.error;
-        form.querySelector('button').disabled = !!mine?.busy;
+        form.hidden = last || ended || ringing; // 没发成功时也能接着打字
+        say.paint();
         if (wasHidden && !form.hidden && win.matchMedia('(hover:hover)').matches) form.elements.text.focus();
         $('.lv-callpage').dataset.phase = last ? 'talking' : mine?.phase ?? 'ended';
         const act = (op, glyph, text, cls = '') => btn(op, `<i>${icon(glyph, 24)}</i>${text}`, 'lv-callact ' + cls);
@@ -130,13 +137,9 @@ export function callPage(el, ctx, id) {
         retry: () => attempt(() => data.call.retry()),
         hangup: () => { flush(); return attempt(() => data.call.hangup()); },
         redial: dial,
-    }, { submit: e => {
-        const input = e.target.elements.text, text = input.value.trim();
-        if (!text || now()?.busy) return;
-        input.value = '';
-        flush();
-        return attempt(() => data.call.say(text));
-    } });
+        send: () => attempt(say.flush),
+        ...say.handlers,
+    }, say.extra);
 
     const open = now();
     if (open) {

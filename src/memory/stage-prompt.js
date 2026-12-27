@@ -32,7 +32,7 @@ import { bondRelationship } from './bond-context.js';
  * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。写信、出门、日记时 mail = { past:[行], vars }。心声不带以前写过的：那些只给用户看。
  * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，人设保留。
  */
-export function buildStageMessages({ settings, chatState, contactId, rounds = [], digest = '', input, generatedInput = false, clockInfo, now, offsetMinutes,
+export function buildStageMessages({ settings, chatState, contactId, rounds = [], digest = '', input, bondTask, generatedInput = false, clockInfo, now, offsetMinutes,
     userLabel, tavernPersona, featurePersona, storyOpening, place, intent, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null, story = null, whenText = '' }) {
     const budget = given > 0 ? given : settings.rules?.sendBudget ?? 0;
     const visible = selectVisibleContext(chatState, { kind: 'dm', contactId });
@@ -40,12 +40,12 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
     if (!contact) throw new Error('找不到联系人 ' + contactId);
     const thread = visible.threads[contactId];
     const charName = contact.name;
-    const relationship = ['stage', 'novel', 'letter'].includes(mode) ? bondRelationship(chatState.threads[contactId]?.bond, charName) : '';
+    const relationship = !bondTask && ['stage', 'novel', 'letter'].includes(mode) ? bondRelationship(chatState.threads[contactId]?.bond, charName) : '';
     const novel = mode === 'novel', call = mode === 'call', line = call || mode === 'stay'; // line：隔着手机连着，还没见面
     const mailing = mode === 'heart' || Object.hasOwn(PAST, mode); // 一次写完，没有来回
-    const phoneLimit = mailing ? 24 : line ? 16 : 8;
+    const phoneLimit = bondTask ? 12 : mailing ? 24 : line ? 16 : 8;
 
-    const when = WHEN[mode] || promptLabel(settings, 'storyStart');
+    const when = bondTask ? '' : WHEN[mode] || promptLabel(settings, 'storyStart');
     const deck = resolveContactProfile(contact);
     const recentPhone = recentPhoneMessages(thread, phoneLimit, { excludeDiary: mode === 'diary' });
     const earlierMeets = (thread?.hotMessages ?? []).filter(m => m.capsule?.text).slice(-12);
@@ -67,7 +67,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         history: () => limits.world && deck.history && labeled(settings, 'history', deck.history),
         relations: () => limits.world && deck.relations && labeled(settings, 'relations', deck.relations, '\n'),
         extras: () => extras.slice(0, limits.extras).map(c => labeled(settings, 'extra', c.content, '', { title: c.title || '未命名' })).join('\n'),
-        voice: wrap(VOICE[mode] ?? 'life_stage_voice', String(contact.chatVoice ?? '').trim()),
+        voice: bondTask ? () => labeled(settings, 'voice', contact.chatVoice) : wrap(VOICE[mode] ?? 'life_stage_voice', String(contact.chatVoice ?? '').trim()),
         agreements: () => agreements.length && [promptLabel(settings, 'agreements'), ...agreements.map(a => agreementLine(a, ctx))].filter(Boolean).join('\n'),
         soft_summaries: () => list(promptLabel(settings, 'stageSummaries'), last(summaries, limits.summaries).map(s => s.diaryText).filter(Boolean)),
         group_recent: () => groupRecent({ visible, contactId, settings, now, userLabel }).text,
@@ -91,10 +91,11 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
             (line || chatState.away?.[contactId]) && mode !== 'letter' && contact.doing && labeled(settings, 'doing', contact.doing),
             line && contact.presence === 'asleep' && 'TA 这个钟点多半睡着了。',
             place && labeled(settings, 'place', place), sky && labeled(settings, 'weather', sky)].filter(Boolean).join('\n'), '\n'),
-        transcript,
+        transcript: bondTask ? () => '' : transcript,
         task: tpl => tpl(describeBlock({ id: 'task' }, mode).template, { length: '约 ' + length + ' 字', ...mail.vars, ...(stay && stayVars(tpl)),
             amount: novel || ['heart', 'stage'].includes(mode) ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
-        input: () => [labeled(settings, 'intent', intent), promptLabel(settings, 'signalOpen'), signal(), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n'),
+        input: () => bondTask && !input ? promptLabel(settings, 'taskStart')
+            : [labeled(settings, 'intent', intent), promptLabel(settings, 'signalOpen'), signal(), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n'),
     };
     const mine = `【${userLabel}】\n`;
 
@@ -134,7 +135,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
             shown.join('\n'),
         ].filter(Boolean).join('\n');
     }
-    const assemble = () => assembleRequest(settings, mode, render, { charName, userName: userLabel });
+    const assemble = () => assembleRequest(settings, mode, render, { charName, userName: userLabel, bondTask });
 
     let result = assemble();
     while (budget > 0 && result.bodyTokens > budget) {

@@ -1,3 +1,4 @@
+import { cardNameIsHolder } from '../memory/card-kind.js';
 import { cardImportData, readCardImport } from '../memory/card-import.js';
 import { syncLorePersonas } from './lore-people.js';
 import { sameVisionTarget } from './vision-lines.js';
@@ -280,7 +281,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
                 const personaCard = story?.material.persona ?? card.fields?.find(field => field.id === 'char_desc')?.content ?? card.description ?? '';
                 const related = imported.profiles.filter(person => person.name === charName || person.aliases.includes(charName));
                 const cardPersona = !story && imported.kind === 'world' ? '' : [personaCard, ...imported.fields.filter(field => !['char_desc', 'description'].includes(field.id)).map(field => field.content)].filter(Boolean).join('\n\n');
-                phone.contacts[id] = createContact({ id, name: charName, personaCard: cardPersona, personaSource: 'phone', cardAvatar: card.avatar ?? '', cardOriginName: host.lifeMeet && card.avatar ? charName : '', worldImportHolder: !story && imported.kind === 'world', homeChat: null });
+                phone.contacts[id] = createContact({ id, name: charName, personaCard: cardPersona, personaSource: 'phone', cardAvatar: card.avatar ?? '', cardOriginName: host.lifeMeet && card.avatar ? charName : '', worldImportHolder: cardNameIsHolder({ cardImport: imported }), homeChat: null });
                 syncLorePersonas(phone.contacts[id], related, clock.now());
                 phone.threads[id] = createThread(id);
                 chat.appData = { ...chat.appData, ...cardImportData(imported) };

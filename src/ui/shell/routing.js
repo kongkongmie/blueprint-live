@@ -91,7 +91,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
                 availablePalettes: () => state.pack?.capabilities?.palettes ?? [], updateAppearance: savePrefs,
             },
             ui: {
-                navigate, back: () => navigate(state.previous || 'home'), backTo: places.backTo, toast, busy, sheet, closeSheet, parts: state.pack?.parts, esc: escapeHtml,
+                navigate, back: () => navigate(state.previous || 'home'), pageMemory: places.pageMemory, contactBack: places.contactBack, backTo: places.backTo, toast, busy, sheet, closeSheet, parts: state.pack?.parts, esc: escapeHtml,
                 isExpanded: () => !!state.root && state.root.dataset.collapsed !== 'yes',
                 canShowSheet: () => !!state.root && state.root.dataset.collapsed !== 'yes' && !privacy.isLocked() && !sheetOpen(),
                 onLeave: fn => { pageCleanups.push(fn); }, onRefresh: fn => { refreshHandler = fn; }, refresh: render,
@@ -204,6 +204,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
             state.refreshTimer = null;
             if (!state.root) return;
             if (privacy.isLocked() && state.root.dataset.locked !== 'yes') render();
+            else if (!sheetOpen() && state.route.id === 'chat' && state.route.contact && !api.getContact(state.route.contact)) navigate('home');
             else if (refreshHandler) { try { renderStatus(); refreshHandler(event); } catch (e) { live.kernel.logger.warn?.('[蓝图Live] 局部刷新出错', e); } }
             else if (!sheetOpen()) render();
             state.pack?.renderCapsule?.(state.slots.capsuleEl, { unread: unreadTotal(), enabled: api.isEnabled() });

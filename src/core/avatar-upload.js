@@ -1,5 +1,5 @@
 // 复用头像压缩和站内上传。聊天图片失败只留描述，头像仍可退回小图。
-export const prepareAvatar = (file, host) => prepareImage(file, host, 'avatar');
+export const prepareAvatar = (file, host, guard, marker) => prepareImage(file, host, 'avatar', guard, marker);
 export const prepareChatImage = (file, host, guard) => prepareImage(file, host, 'img', guard).catch(() => '');
 export const prepareLifeDrawImage = (file, host, guard) => prepareImage(file, host, 'img', guard, 'life-draw-').catch(() => '');
 

@@ -8,7 +8,7 @@ export function createFloorGroupApi(floor, position) {
     function groupOptions() {
         const loc = locate();
         if (!gateOf(loc)) return [];
-        return Object.values(getBaseState(loc.chatId).contacts)
+        return Object.values(ctx.getComposedState(loc.chatId).contacts)
             .filter(c => isContactHomeChat(c, loc.home) || isStoryLinkedPhone(c, loc.home))
             .map(({ id, name, remark }) => ({ id, name, remark }));
     }

@@ -7,6 +7,7 @@ import { selectVisibleContext } from '../core/visibility.js';
 import { resolveContactWorld } from '../core/contact-world.js';
 import { renderTemplate, resolvePrompt } from '../memory/prompts.js';
 import { resolveContactProfile } from '../memory/card-cleaner.js';
+import { choicesFor } from '../core/avatar/choices.js';
 import { messageLine } from '../memory/message-format.js';
 import { buildTask } from '../memory/request.js';
 import { makeId } from '../storage/basics.js';
@@ -27,7 +28,7 @@ function schedulePersona(contact, settings) {
     return [p.persona, world && labeled(settings, 'world', world)].filter(Boolean).join('\n');
 }
 
-export function buildBatchRequest(contact, view, worldInfo, zone, settings, { compressed, offlineHours, story, wxSummary, now, featurePersona }) {
+export function buildBatchRequest(contact, view, worldInfo, zone, settings, { compressed, offlineHours, story, wxSummary, now, featurePersona, faces = choicesFor(view, contact.id, now) }) {
     const vis = selectVisibleContext(view, { kind: 'dm', contactId: contact.id });
     const clockInfo = resolvePhoneClock({
         worldMode: worldInfo.worldMode,
@@ -60,6 +61,7 @@ export function buildBatchRequest(contact, view, worldInfo, zone, settings, { co
         lastChatLines: recentMsgs ? labeled(settings, 'transcript', recentMsgs, '\n') + '\n' : '',
     };
     return buildTask(settings, 'schedule', {
+        avatar_rules: faces.render,
         source: () => renderTemplate(resolvePrompt(tplId, settings).user, vars),
         task: tpl => tpl(tplId, vars),
     }, { charName: name, userName: view.user?.displayName });
@@ -87,8 +89,9 @@ export async function generateSchedules(d, run) {
             : { summary: '' };
         if (!run.current()) { await run.refund(); return; }
         const requestedWm = watermarkOf(store.getPhoneState(), c.id);
+        const faces = choicesFor(getState(curChatId), c.id, now);
         const { messages } = buildBatchRequest(c, getState(curChatId), wInfo, zone, settings, {
-            now,
+            now, faces,
             featurePersona: d.featurePersona?.(c, run.lifeId),
             compressed: isLongOffline,
             offlineHours: offlineMs / HOUR_MS,
@@ -125,6 +128,7 @@ export async function generateSchedules(d, run) {
                     scheduledAt: item.scheduledAt,
                     kind: item.kind,
                     draftLines: [item.text],
+                    ...(item.choice && { facePick: faces.pick(c.id, item.choice) || null }),
                     contextWatermark: requestedWm,
                     status: currentWm === requestedWm ? 'pending' : 'needs_rewrite',
                 });

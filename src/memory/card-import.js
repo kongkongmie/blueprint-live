@@ -1,4 +1,4 @@
-import { classifyCard } from './card-kind.js';
+import { cardFieldPeople, classifyCard } from './card-kind.js';
 import { hashText } from './context-reader.js';
 import { looksLikePerson, peopleInEntry } from './lore-people.js';
 
@@ -23,7 +23,7 @@ export async function readCardImport(host, card, story = []) {
     }));
     const entries = [...embedded, ...books.flat()].filter(entry => !entry.disabled);
     const profiles = entries.flatMap(entry => peopleInEntry(entry).filter(looksLikePerson));
-    return { ...classifyCard({ name, fields, entries, story }), name, avatar: card.avatar ?? '', fields, entries, profiles };
+    return { ...classifyCard({ name, fields, entries, story }), name, avatar: card.avatar ?? '', fields, entries, profiles, fieldPeople: cardFieldPeople(fields, name) };
 }
 
 const materials = new Map();

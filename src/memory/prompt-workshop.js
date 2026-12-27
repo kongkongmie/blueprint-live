@@ -1,5 +1,6 @@
 // 提示词工坊的内核：列出词条、检查改动、拿示例资料试拼任意一个场景。只读，不发请求。
 import { commentRequest } from '../plaza/comment-prompt.js';
+import { searchAllowed } from '../media/search.js';
 import { SCENES, normalizeLayouts, scenesOf } from './prompt-layout.js';
 import { buildRewriteRequest } from '../realtime/schedule-reveal.js';
 import { buildWeatherRequest } from '../realtime/story-weather.js';
@@ -52,9 +53,9 @@ const variableLabels = {
 export function describePromptModules(settings) {
     const entries = Object.fromEntries(listPromptTemplates(settings).map(entry => [entry.id, entry]));
     return PROMPT_MODULES.map(({ id, title, templates }) => ({ id, title, templates: templates.map(key => {
-        const { name, stage, purpose, overridden, defaults, current, variables } = entries[key];
+        const { name, stage, purpose, overridden, stale, defaults, current, variables } = entries[key];
         const { tips, persona, credit, locked } = PROMPT_TEMPLATES[key];
-        return { id: key, name, stage, purpose, tips: tips ?? '', persona: persona ?? null, credit: credit ?? null, locked: !!locked, overridden,
+        return { id: key, name, stage, purpose, tips: tips ?? '', persona: persona ?? null, credit: credit ?? null, locked: !!locked, overridden, stale,
             variables: variables.map(name => ({ name, label: variableLabels[name] ?? '发送请求时填入的资料' })),
             fields: Object.fromEntries(Object.keys(defaults).map(field => [field, { default: defaults[field], current: current[field] }])) };
     }) }));
@@ -191,18 +192,23 @@ function sceneRequest(scene, f, settings, id) {
     })) };
     // 交给酒馆正文的、夹在人设里的几段不单独占词条，单独看。
     const alone = { offline_open_intent: { intent: '只写沈既白整理旧地图' }, offline_open_continue: {}, life_meet_world_contact: { charName: contact.name }, life_meet_supplement: { content: '- 约好今晚在车站见。\n- 沈既白把银杏书签带在身上。' },
-        bond_chat: {}, bond_relationship: { mine: 'deleted', theirs: 'ok' }, bond_plan_letter: {}, bond_plan_declined: {}, bond_plan: { relationship: '<user>删除了' + contact.name + '。', letterOption: resolvePrompt('bond_plan_letter', settings).text }, bond_answer: { lines: '能听我说完吗？' },
+        bond_chat: {}, bond_relationship: { mine: 'deleted', theirs: 'ok' }, bond_plan_letter: {}, bond_plan_declined: {}, bond_plan: { relationship: userLabel + '删除了' + contact.name + '。', letterOption: resolvePrompt('bond_plan_letter', settings).text },
         bond_visit_open: { charName: contact.name, place: '旧书店收银台旁', intent: '把借走的书放在柜台上' },
         bond_context: { relationship: contact.name + '拉黑了<user>' }, bond_story: {}, bond_floor_disconnected: {}, bond_floor_visit_guide: {}, bond_story_request: {},
         story_name_card: { userName: userLabel, known: '<!--手机名片｜晚安勿扰｜沈既白｜小号｜不知道-->' },
         story_alt_known: { handle: '晚安勿扰', real: contact.name }, story_alt_hidden: { handle: '晚安勿扰', real: contact.name } }[id];
+    if (['bond_answer', 'bond_plan', 'bond_floor_disconnected'].includes(id)) {
+        return buildStageMessages({ settings, chatState: state, contactId: f.id, userLabel, now, clockInfo,
+            input: id === 'bond_answer' ? '能听我说完吗？' : '', generatedInput: true, bondTask: { id, vars: alone } });
+    }
     if (alone) return { messages: [{ role: id.startsWith('offline_open_') ? 'user' : 'system', content: fillNames(renderTemplate(resolvePrompt(id, settings).text, alone), names) }] };
     switch (scene) {
     case 'brain': case 'morning': case 'daily': {
         const sample = key => tpl => tpl(key, { ...Object.fromEntries(resolvePrompt(key).variables.map(name => [name, variableLabels[name]])),
             amount: promptAmount(settings, 'chat'), knownStickers: '已知表情：探出头', clock: clockInfo.clock, date: clockInfo.displayDate,
             weekday: clockInfo.weekday, period: clockInfo.period, festival: '', weather: '', gap: '距上次聊天约 40 分钟', categories: '喜好、忌讳、日程',
-            realName: `「${userLabel}」`, storyUser: '「阿满」', userId: '001024', storyName: '旧书店', floors: 32, items: '「夜猫子」：连着三天过了零点还在聊天' });
+            realName: `「${userLabel}」`, storyUser: key === 'brain_names' ? '「阿满」' : '阿满', userId: '001024', storyName: '旧书店', floors: 32,
+            version: '示例', items: key === 'brain_knowledge' ? '查看信件：打开信箱。' : '「夜猫子」：连着三天过了零点还在聊天' });
         const self = {
             brain_names: sample('brain_names'), brain_owner: tpl => id === 'brain_owner' && tpl('brain_owner'),
             relation_now: tpl => tpl('relation_now', { content: '聊得来的搭档。' }), c_knows_u: tpl => tpl('c_knows_u', { content: '喜欢收集旧地图。' }),
@@ -219,6 +225,7 @@ function sceneRequest(scene, f, settings, id) {
             past: tpl => tpl('daily_past', { content: '- 猫为什么踩奶' }), transcript: () => '【最近的聊天】\n主脑：今天归档到一本菜谱。', task: tpl => tpl('daily_task'),
             input: tpl => tpl('daily_page', { date: '2026-12-23 周三', content: 'F1｜城南日报｜车站旁的旧书集市开了｜每周六上午，摊主多是退休教师。' }),
         }, { charName: '主脑', userName: userLabel });
+        const share = searchAllowed({ settings, contact });
         return assembleRequest(settings, scene, {
             ...self, brain_story: sample('brain_story'), brain_feats: sample('brain_feats'), brain_wall: sample('brain_wall'),
             morning_told: tpl => tpl('morning_told', { content: '今天降温，围巾在柜子左边。' }),
@@ -226,6 +233,7 @@ function sceneRequest(scene, f, settings, id) {
             identity: sample('brain_identity'), now: sample('brain_now'), task: sample('brain_task'),
             brain_archives: sample('brain_archives'), brain_knowledge: sample('brain_knowledge'),
             transcript: () => '【最近的聊天】\n主脑：今天归档到一本菜谱。', inner_voice_rules: sample('chat_inner_voice_rules'),
+            rich_rules: tpl => tpl('chat_rich_rules', { share }), share_rules: tpl => share && tpl('chat_share_rules', { searchLine: '' }),
             notebook_rules: sample('notebook_rules'), brain_later: sample('brain_later'),
             input: tpl => id === 'brain_opener' ? tpl('brain_opener') : `<最新信号>\n${userLabel}：${input}\n</最新信号>`,
         }, { charName: '主脑', userName: userLabel });
@@ -259,12 +267,15 @@ function sceneRequest(scene, f, settings, id) {
         ...(id === 'draw_looks' ? { persona: contact.personaCard } : { looks: 'adult man, short black hair, grey eyes, thin silver glasses' }) });
     case 'weather': return buildWeatherRequest(settings, { day: clockInfo.dateStr, city: '临江', climateCity: '杭州' }, archive);
     }
-    const common = { settings, chatState: state, contactId: f.id, now, clockInfo, userName: userLabel, userBatchIds: ['prompt-preview-input'],
+    const common = {
+        avatarChoices: { render: tpl => id === 'avatar_rules' && tpl('avatar_rules', { choices: '可选头像：小猫·左〔对方在用〕、小猫·右（与小猫·左成对）' }) },
+        settings, chatState: state, contactId: f.id, now, clockInfo, userName: userLabel, userBatchIds: ['prompt-preview-input'],
         stickers: ['探出头'], poked: true, feedRound: settings.feed?.every ?? 1 };
     if (scene === 'group') {
         const guest = { id: 'preview-guest', name: '林屿' };
         thread.kind = 'group';
-        const roster = groupRoster({ name: '车站见', participantIds: [f.id, guest.id] }, { ...state.contacts, [guest.id]: guest }, () => '');
+        const roster = groupRoster({ name: '车站见', participantIds: [f.id, guest.id] }, { ...state.contacts, [guest.id]: guest }, c => c.personaCard);
+        state.contacts[f.id] = { id: f.id, name: '车站见', kind: 'group' };
         const { messages, meta } = buildChatMessages({ ...common, ...(id === 'group_watch' && { userBatchIds: [] }), groupTask: { name: '车站见', roster } });
         return { messages, blocks: meta.blocks };
     }

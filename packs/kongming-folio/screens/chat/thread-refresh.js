@@ -1,4 +1,5 @@
-import { keepBackdrop } from '../backgrounds.js';
+import { patchRows } from '../../../../src/ui/patch-thread.js';
+import { staleBackdrop } from '../backgrounds.js';
 import { composerBond } from '../bond/chat.js';
 import { watchBond } from '../bond/state.js';
 import { wallBar } from '../chat-tools.js';
@@ -19,7 +20,7 @@ export function bindThreadRefresh(page, v0, bodyHTML, composer, observe) {
         // 收到下一条气泡或刷新已读状态时，点开过的语音与心声保持展开。
         const foldKey = node => node.className + node.closest('[data-msg]').dataset.msg;
         const opened = new Set(Array.from(bodyEl.querySelectorAll?.('.lv-audio[open], .lv-inner-voice[open]') ?? [], foldKey));
-        keepBackdrop(bodyEl, () => { bodyEl.innerHTML = bodyHTML(v); });
+        patchRows(bodyEl, bodyHTML(v), '.lv-thread', { stale: staleBackdrop });
         if (opened.size) for (const node of bodyEl.querySelectorAll('.lv-audio, .lv-inner-voice')) node.open = opened.has(foldKey(node));
         composerBond(page, v);
         composer.refreshNote(v);

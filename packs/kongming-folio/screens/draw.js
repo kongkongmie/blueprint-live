@@ -33,7 +33,7 @@ export function openPhoto(ctx, photo) {
         off?.();
         sheet = ui.sheet(`${now.src ? `<img class="lv-drawbig" alt="${esc(photo.desc)}" src="${esc(now.src)}">` : '<h2>这张没画成</h2>'}${failed}
             <p class="lv-drawdesc">${esc(photo.desc)}</p>${versions}${actions}
-            ${now.src ? `<div class="lv-sc-photo-actions">${btn('save-photo', '存图', 'lv-paperbtn')}${btn('share-photo', '分享', 'lv-paperbtn')}</div>` : ''}
+            ${now.src ? `<div class="lv-sc-photo-actions">${btn('save-photo', '存图', 'lv-paperbtn')}${btn('share-photo', '分享', 'lv-paperbtn lv-sc-open')}</div>` : ''}
             <div class="lv-sheetactions">${kept && now.on ? btn('clear', '收回真图', 'lv-link') : ''}${btn('close', '关上', 'lv-link')}</div>`, {
             ariaLabel: '照片', onClose: () => off?.(), wire: (el, close) => wire(el, {
                 'save-photo': (_, button) => sendPhoto(ctx, el, button, true),

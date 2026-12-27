@@ -1,3 +1,4 @@
+import { faceNote } from '../avatar/box.js';
 import { bondView } from '../bond/state.js';
 import { bondNote } from '../bond/chat.js';
 import { shownName } from '../../../../src/apps/kit.js';
@@ -35,12 +36,13 @@ export function createThreadRenderer(page) {
             if (it.type === 'sep') return timeSeparator(it.label);
             if (it.type === 'archive_sep') return `<div class="lv-archive-divider"><span>${esc(it.label)}</span></div>`;
             if (life && it.msg?.capsule?.candidates) { cards.set(it.msg.id, it.msg); return memoryCard(ctx, it.msg, el); }
+            if (it.msg?.kind === 'avatar') return faceNote(it.msg, people ? people(it.msg).label : 'TA');
             if (it.msg?.kind === 'stay') return stayCard(it.msg);
             if (people && !it.mine) {
                 const { label, face } = people(it.msg);
                 return messageBubble({ ...it, msg: { ...it.msg, speaker: label } }, { peerFace: face, contact: c, canSettle, draw: data.draw });
             }
-            const peerFace = v.floor && !it.mine && !it.continued ? personFace(c, contactAvatar) : '';
+            const peerFace = !c.isBrain && !it.mine && !it.continued ? personFace(c, contactAvatar) : '';
             return messageBubble(it, { peerFace, contact: c, contactAvatar, userAvatar, perspective: c.perspective === true, canSettle, canCall: !!life && c.kind !== 'group', draw: data.draw });
         };
         const pickRow = select.rows();

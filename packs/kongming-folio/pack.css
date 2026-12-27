@@ -1847,8 +1847,12 @@
   display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;
 }
 #bp-live-root .lv-sheethead h2 {margin:0;}
-#bp-live-root .lv-stickerscroll {max-height:280px; overflow:auto; margin-top:8px;}
-#bp-live-root .lv-stickergrid .lv-stickerimg {max-width:48px; max-height:48px;}
+#bp-live-root .lv-stickerscroll {height:280px; max-height:38vh; overflow:auto; margin-top:8px;}
+#bp-live-root .lv-stickerrow {flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; scrollbar-width:none;}
+#bp-live-root .lv-stickerrow[hidden] {display:none;}
+#bp-live-root .lv-stickerrow button {flex:none; white-space:nowrap;}
+#bp-live-root .lv-stickergrid .lv-stickerimg {width:48px; height:48px; margin-inline:auto;}
+#bp-live-root .lv-stickerrow ~ .lv-search {padding-block:2px; margin-top:8px;}
 #bp-live-root .lv-sharebubble,
 #bp-live-root .lv-imgbubble {padding:0; background:transparent; border:0;}
 #bp-live-root[data-bubble] .lv-msg .lv-bubble.lv-sticker:not(.lv-draft),

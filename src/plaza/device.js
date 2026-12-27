@@ -1,5 +1,5 @@
 // 只用本机存储。沿用开机时已核实的账号，不为读设置或主屏角标查询网络。
-export const VERSION = '2026-12-26.1';
+export const VERSION = '2026-12-27.1';
 // 官方广场。设置里地址留空就用它。
 export const OFFICIAL = Object.freeze({ url: 'https://blueprint-plaza.lanleyuan.workers.dev', connect: 'https://home.lanleyuan.workers.dev/plaza/connect' });
 function address(value) {

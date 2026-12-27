@@ -10,10 +10,10 @@ export function commentRequest(settings,contact,post,comments,replyTo) {
     const card = post.card;
     const source = {
         附言: excerpt(post.note,180),
-        内容: card.messages ? card.messages.slice(0,12).map(m => [excerpt(m.speaker,40),excerpt(m.text,160)]) :
-            [excerpt(card.author,40),excerpt(card.text,1000),excerpt(card.imageDescription,200)],
+        内容: card.messages ? card.messages.slice(0,12).map(m => [excerpt(card.people?.[m.who]?.name ?? m.speaker,40),excerpt(m.text,160)]) :
+            [excerpt(card.author?.name ?? card.author,40),excerpt(card.text,1000),excerpt(card.images?.slice(0,9).map(i=>i.text).join("、") ?? card.imageDescription,200)],
         回复对象: excerpt(comments.find(c => replyTo && c.id === replyTo)?.text,240),
-        评论: comments.slice(0,6).map(c => [excerpt(c.role || c.author,40),excerpt(c.text,120)]),
+        评论: comments.slice(0,6).map(c => [excerpt(c.role || c.author?.nickname || (typeof c.author==="string" ? c.author : ""),40),excerpt(c.text,120)]),
     };
     return assembleRequest(settings,'plaza',{
         source: tpl => tpl('plaza_source',{ content: [contact.personaCard,contact.chatVoice].filter(Boolean).join('\n').slice(0,1800) }),

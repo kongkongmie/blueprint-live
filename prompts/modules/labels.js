@@ -45,6 +45,7 @@ export default {
     pastDiary: '【本子的前几页】',
     beforeStay: '【开始之前，手机上最近聊的】',
     staying: '两人正隔着手机连线待在一起，各做各的（{{what}}）',
+    taskStart: '开始本次任务。',
     signalOpen: '<最新信号>',
     signalClose: '</最新信号>',
     // 下面两条跟着正文走，发给写正文的模型

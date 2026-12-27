@@ -35,7 +35,7 @@ export function createPeekService(ctx, random = Math.random) {
     function target(contactId) {
         kernel.guard();
         const phone = store.getPhoneState();
-        const contact = Object.hasOwn(phone.contacts, contactId) ? phone.contacts[contactId] : null;
+        const contact = Object.hasOwn(phone.contacts, contactId) ? getComposedState().contacts[contactId] : null;
         if (!contact || phone.threads[contactId]?.kind === 'group') reject('找不到可查手机的私聊联系人');
         const layer = floorFor(contactId);
         return { contactId, contact, storyKey: storyChatKey(host.getHomeChatRef?.()), key: chatKey(contact), layer, lifeId: store.getLifeId(), place: layer?.signature() ?? '' };
@@ -63,7 +63,7 @@ export function createPeekService(ctx, random = Math.random) {
     }
 
     function snapshot(contactId) {
-        const phone = store.getPhoneState(), contact = phone.contacts[contactId];
+        const contact = getComposedState().contacts[contactId];
         if (!contact) return null;
         const t = { contactId, key: chatKey(contact), layer: floorFor(contactId) };
         const record = recordOf(t);

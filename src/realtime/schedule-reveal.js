@@ -4,6 +4,7 @@ import { labeled } from '../memory/prompts.js';
 // 水印只因「用户发信 / 确认约定」递进（markConversationDirty），后台生成不会自我作废。
 import { selectVisibleContext } from '../core/visibility.js';
 import { renderTemplate, resolvePrompt } from '../memory/prompts.js';
+import { choicesFor, resolveChoice, chosenFace } from '../core/avatar/choices.js';
 import { messageLine } from '../memory/message-format.js';
 import { plannedPayload } from '../memory/line-protocol.js';
 import { buildTask } from '../memory/request.js';
@@ -45,6 +46,7 @@ export async function revealDueMessages(d, run) {
         }
     }
 
+    const picks = new Map(), faces = new Map();
     const rewrittenTexts = new Map();
     const voidIds = new Set();
     const deferred = new Set(); // 切走或关机后不再发改写请求，这些留着下次再看
@@ -74,7 +76,8 @@ export async function revealDueMessages(d, run) {
             pendingList,
         };
         try {
-            const { messages } = buildRewriteRequest(settings, vars, view.user?.displayName);
+            const choices = choicesFor(view, cid, now);
+            const { messages } = buildRewriteRequest(settings, vars, view.user?.displayName, choices);
             const res = await subApi.request({
                 messages,
                 purpose: 'live-bg', priority: 'background', manual: false,
@@ -87,6 +90,7 @@ export async function revealDueMessages(d, run) {
             const actions = parseRewriteReply(res.text, list.map((_, i) => String(i + 1)));
             for (const [i, pm] of list.entries()) {
                 const act = actions.get(String(i + 1));
+                if (act?.choice || act?.op === 'rewrite') picks.set(pm.id, choices.pick(cid, act.choice));
                 if (act?.op === 'rewrite' && act.text) {
                     rewrittenTexts.set(pm.id, act.text);
                     readyIds.add(pm.id);
@@ -105,6 +109,12 @@ export async function revealDueMessages(d, run) {
     }
 
     if (store.getChatKey() !== run.storyKey) return;
+    for (const pm of dueItems) {
+        const pick = picks.has(pm.id) ? picks.get(pm.id) : pm.facePick;
+        if (!pick || !readyIds.has(pm.id) || !run.current()) continue;
+        const face = await resolveChoice({ ...d, clock: { now: () => now } }, view, pm.contactId, pick, view.threads[pm.contactId]?.hotMessages);
+        if (face) faces.set(pm.id, { pick, face });
+    }
     const addedEvents = [];
     if (dueIds.length) {
         await store.mutatePhone(p => {
@@ -138,6 +148,13 @@ export async function revealDueMessages(d, run) {
                     addedEvents.push({ threadId: pm.contactId, msgId: msg.id, message: msg });
                     summary.revealed.push({ ...msg, plannedId: pm.id });
                 }
+                const change = faces.get(pm.id);
+                if (change && kernel.isEnabled() && chosenFace(p, pm.contactId, change.pick, now, t.hotMessages, change.face.avatar)) {
+                    const msg = { ...change.face, id: makeId('msg', now), from: pm.contactId, createdAt: now,
+                        displayTime: clockText(now, zone.offsetMinutes), deliveryState: 'sent', visibility: 'private', origin: 'live' };
+                    t.hotMessages.push(msg);
+                    addedEvents.push({ threadId: pm.contactId, msgId: msg.id, message: msg });
+                }
                 pm.status = 'revealed';
             }
         });
@@ -145,8 +162,9 @@ export async function revealDueMessages(d, run) {
     for (const ev of addedEvents) bus.emit('message:added', { threadId: ev.threadId, msgId: ev.msgId });
 }
 
-export function buildRewriteRequest(settings, vars, userName) {
+export function buildRewriteRequest(settings, vars, userName, faces) {
     return buildTask(settings, 'schedule', {
+        avatar_rules: faces?.render ?? (() => false),
         source: () => renderTemplate(resolvePrompt('schedule_rewrite', settings).user, vars),
         task: tpl => tpl('schedule_rewrite', vars),
     }, { charName: vars.charName, userName });

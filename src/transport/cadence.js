@@ -63,7 +63,7 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
         for (let i = 0; i < bubbles.length; i++) {
             if (i < turn.shown) continue; // 重试时跳过已上屏的
             const b = bubbles[i];
-            if (!turn.cancelled) {
+            if (!turn.cancelled && b.kind !== 'avatarChoice') {
                 emit('message:typing', { threadId: turn.threadId, contactIds: [turn.threadId], typing: true });
                 await sleep(b.kind === 'sticker' ? 900 : bubbleDelay(b.text), turn);
             }

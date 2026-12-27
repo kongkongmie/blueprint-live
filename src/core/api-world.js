@@ -1,3 +1,4 @@
+import { setFace } from './avatar/state.js';
 // api 子模块：世界 / 时钟 / 天气 / 纪念日 / 用户状态 / 预算 / 日程 / 软小结 / 纪事开关。
 import { getUnsummarizedMessages, summarizeThread } from '../memory/soft-summary.js';
 import { safeImageSrc } from '../media/sanitize.js';
@@ -81,9 +82,14 @@ export function createWorldApi(ctx) {
             const rawStr = String(raw ?? '').trim();
             const clean = rawStr ? safeImageSrc(rawStr) : '';
             if (rawStr && !clean) throw new LiveError('rejected', '头像格式不支持，请使用本地图片、站内路径或 HTTPS 图片链接');
+            if (store.getLifeId() == null && ctx.floor?.status().gated) {
+                await ctx.floor.setAvatar('me', clean);
+                bus.emit('world:changed', { userAvatar: clean });
+                return clean;
+            }
             const face = store.getPhoneState()?.user?.avatar ?? '';
             await store.mutatePhone(p => {
-                p.user = { ...(p.user ?? { displayName: '我', status: '', statusAt: 0 }), avatar: clean };
+                if (face !== clean) setFace(p.user, clean, clock.now(), false);
             });
             if (clean && clean !== face) bus.emit('feats:did', { act: 'face' });
             bus.emit('world:changed', { userAvatar: clean });
@@ -172,9 +178,9 @@ export function createWorldApi(ctx) {
             const dateStr = resolveZoneParts(clock.now(), { offsetMinutes }).dateStr;
             return getBudgetStatus({ phone: store.getPhoneState(), settings: getSettings(), dateStr });
         },
-        getSchedule: contactId => store.getPhoneState().schedules?.[contactId] ?? null,
+        getSchedule: contactId => getComposedState().schedules?.[contactId] ?? null,
         getPlannedMessages: contactId => {
-            const list = store.getPhoneState().plannedMessages ?? [];
+            const list = getComposedState().plannedMessages ?? [];
             return contactId ? list.filter(m => m.contactId === contactId) : list;
         },
         summarizeNow(contactId, opts = {}) {

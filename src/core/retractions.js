@@ -38,6 +38,11 @@ export function createRetractions(ctx) {
                     const msg = msgs[index];
                     const at = clock.now();
                     if (!canRetract(msg, at)) throw new LiveError('rejected', '这条消息已无法撤回');
+                    if (msg.kind === 'image') {
+                        for (let i = msgs.length - 1; i > index; i--) {
+                            if (msgs[i].kind === 'avatar' && msgs[i].avatarSource === msgId) msgs.splice(i, 1);
+                        }
+                    }
                     const { id, from, turnId, createdAt, displayTime, deliveryState, visibility, storyTime, origin, markedForStory } = msg;
                     msgs[index] = {
                         id, from, turnId, createdAt, displayTime, deliveryState, visibility, storyTime, origin, markedForStory,

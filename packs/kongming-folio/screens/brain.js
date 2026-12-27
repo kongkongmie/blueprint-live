@@ -1,3 +1,4 @@
+import { avatarBox } from './avatar/box.js';
 import { btn, esc, icon, portrait } from '../parts.js';
 import { accountRow, openAccount, openClearChat, wallKey } from './chat-tools.js';
 import { callMeInput } from './identity.js';
@@ -56,7 +57,7 @@ export function brainProfile(ctx) {
         <nav role="tablist" aria-label="主脑资料分页">${tabs.map((name, i) => `<button type="button" class="lv-btn" role="tab" id="lv-bp-tab${i}" aria-controls="lv-bp-panel${i}" data-act="tab:${i}">${name}</button>`).join('')}</nav></header>
 
         <div role="tabpanel" id="lv-bp-panel0" aria-labelledby="lv-bp-tab0">
-        <div class="lv-bp-card lv-bp-id">${btn('face', `<span data-face>${face()}</span><i>${icon('image', 14)}</i>`, '', '更换头像')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <div class="lv-bp-card lv-bp-id">${btn(data.avatarBox && data.context?.get().lifeId === 'brain' ? 'faces' : 'face', `<span data-face>${face()}</span><i>${icon('image', 14)}</i>`, '', '更换头像')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
         <div><label>名字<span><input name="name" maxlength="40" value="${esc(p.name)}">${icon('edit', 17)}</span></label>
         <p>${btn('face', '更换头像', 'lv-link')}${btn('reset-face', '恢复头像', 'lv-link')}</p></div></div>
         ${part('人格')}
@@ -123,6 +124,7 @@ export function brainProfile(ctx) {
         showTab((+e.target.id.slice(-1) + step + tabs.length) % tabs.length, true);
     };
     wire(sheet, {
+        faces: () => avatarBox(ctx, 'brain', sheet, setFace),
         face: () => find('[type=file]').click(),
         'reset-face': () => setFace(''),
         tab: i => showTab(+i),

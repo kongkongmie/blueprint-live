@@ -4,7 +4,8 @@ import { gate } from '../plaza/access.js';
 import { view } from '../plaza/view.js';
 import { publish } from '../plaza/publish.js';
 import { collect } from './images.js';
-import { paint } from './canvas.js';
+import { exportData } from '../plaza/cards.js';
+import { paint, readyFont } from './canvas.js';
 
 function openPlaza({page,ctx,draft,opts,show,close}) {
     let leave;
@@ -15,7 +16,7 @@ function openPlaza({page,ctx,draft,opts,show,close}) {
     v.paint = (title,body,go,...rest) => render(title,body,go || back,...rest);
     const active = v.active;
     v.active = () => page.isConnected && active();
-    void v.run(() => gate(v,() => publish(v,draft,opts,back,close)));
+    void v.run(() => gate(v,() => publish(v,draft,opts,back,()=>{ leave?.(); close(); })));
 }
 
 export async function toPng(canvas) {
@@ -49,39 +50,30 @@ export function saveImage(ui,blob,{filename = '蓝图Live.png',download = true} 
     });
     if (!sheet) URL.revokeObjectURL(url);
 }
-export function destinations(state) {
-    const {ctx:{ui},page,draft,opts,assets,canvas} = state;
-    const result = draft.preview(opts);
-    const {card} = result.post;
-    const text = card.messages?.map(m => m.speaker+'：'+m.text).join('\n')
-        ?? (card.author+'：'+card.text+(card.imageDescription?'\n［图片］'+card.imageDescription:''));
-    const hasPhoto = result.local.rows?.some(m => m.photo) ?? result.local.photos.some(p => p.src);
-    const tip = (hasPhoto ? '<small>广场暂时只显示图片描述，存成图片可带原图。</small>' : '')
-        + (result.local.comments?.length ? '<small>评论只保留在图片里，不会发到广场。</small>' : '');
-    ui.sheet('<div class="lv-sc-dest">'+btn('plaza','蓝图live广场','lv-primary')+tip+
-        btn('save','存成图片','lv-paperbtn')+btn('copy','复制文字','lv-paperbtn')+'</div>',{
-        ariaLabel:'分享去处',wire:(sheet,close) => wire(sheet,{
-            plaza:() => { close(); openPlaza(state); },
-            save:async (_,button) => {
-                button.disabled = true;
-                button.textContent = '正在保存…';
-                try {
-                    await collect(result.local,assets,page,true);
-                    if (!sheet.isConnected || !canvas.isConnected) return;
-                    paint(canvas,result,assets);
-                    const blob = await toPng(canvas);
-                    if (sheet.isConnected && canvas.isConnected) saveImage(ui,blob);
-                } catch (e) { ui.toast(e.message); }
-                finally { button.disabled=false; button.textContent='存成图片'; }
-            },
-            copy:async () => {
-                try { await navigator.clipboard.writeText(text); close(); ui.toast('已复制文字'); }
-                catch {
-                    ui.sheet('<textarea readonly rows="8" aria-label="请手动复制"></textarea>',{
-                        wire(el) { const field=el.querySelector('textarea'); field.value=text; field.select(); },
-                    });
-                }
-            },
-        }),
-    });
+export async function destinations(state,b) {
+    const {ctx:{ui},page,draft,opts,canvas}=state;
+    if (b.dataset.act==='plaza') return openPlaza(state);
+    const result=exportData(draft.preview(opts),state.ctx.data);
+    const {local,post:{card}}=result;
+    b.disabled=true;
+    try {
+        if (b.dataset.act==='save') {
+            const assets=new Map();
+            await Promise.all([readyFont(canvas,result),collect(local,assets,page,true)]);
+            if (!canvas.isConnected) return;
+            paint(canvas,result,assets);
+            const blob=await toPng(canvas);
+            if (canvas.isConnected) saveImage(ui,blob);
+            return;
+        }
+        const text=local.rows?.map((a,i)=>a.speaker+'：'+[a.quote,a.title,card.messages[i].text].filter(Boolean).join(' ')).join('\n')
+            ?? [card.author.name+'：'+card.text,...local.comments].join('\n');
+        try { await navigator.clipboard.writeText(text); ui.toast('已复制文字'); }
+        catch {
+            ui.sheet('<textarea readonly rows="8" aria-label="请手动复制"></textarea>',{
+                wire(el) { const field=el.querySelector('textarea'); field.value=text; field.select(); },
+            });
+        }
+    } catch (e) { ui.toast(e.message); }
+    finally { b.disabled=false; }
 }

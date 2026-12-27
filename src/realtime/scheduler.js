@@ -71,7 +71,7 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
     }
 
     const baseDeps = {
-        kernel, store, subApi, bus, weather, getSettings, getState, logger, featurePersona,
+        kernel, host, clock, store, subApi, bus, weather, getSettings, getState, logger, featurePersona,
     };
 
     async function runTick(now, lifeId) {

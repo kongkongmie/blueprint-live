@@ -26,6 +26,15 @@
 #bp-live-root .lv-callsay[hidden] {display:none;}
 #bp-live-root .lv-callsay input {flex:1;min-width:0;min-height:40px;border:0;background:var(--lv-clear);color:var(--lv-ink);font-size:calc(16px*var(--lv-fs));outline:0;}
 #bp-live-root .lv-callsay:focus-within {border-color:var(--lv-accent);}
+/* 还没说出去的话：虚线框着，点一下撤掉 */
+#bp-live-root .lv-saypending {flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;width:100%;max-width:440px;max-height:168px;overflow-y:auto;margin-bottom:8px;}
+#bp-live-root .lv-saypending[hidden] {display:none;}
+#bp-live-root .lv-saypending > :first-child {margin-top:auto;}
+#bp-live-root .lv-sayitem {flex:none;display:inline-flex;align-items:center;gap:8px;max-width:82%;min-height:32px;padding:4px 10px 4px 12px;border:1px dashed var(--lv-border);border-radius:var(--lv-r-m);background:var(--lv-clear);color:var(--lv-ink-muted);font:400 calc(14px*var(--lv-fs))/1.65 var(--lv-font-sans);text-align:right;}
+#bp-live-root .lv-sayitem span {min-width:0;overflow-wrap:anywhere;}
+#bp-live-root .lv-sayitem svg {flex:none;}
+#bp-live-root .lv-saypending small {flex:none;color:var(--lv-ink-muted);font-size:calc(11px*var(--lv-fs));}
+#bp-live-root .lv-callsay .lv-send:disabled {opacity:.4;}
 #bp-live-root .lv-callpage > footer {flex:none;display:flex;justify-content:center;gap:44px;}
 #bp-live-root .lv-callact {display:grid;justify-items:center;gap:7px;color:var(--lv-ink-2);font-size:calc(12px*var(--lv-fs));}
 #bp-live-root .lv-callact i {display:grid;place-items:center;width:58px;height:58px;border:1px solid var(--lv-border);border-radius:50%;background:var(--lv-sheet);}

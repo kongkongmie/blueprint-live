@@ -2,7 +2,7 @@
 // 模板先认宏再填资料，所以聊天原文、角色卡里带的 {{setvar}} 之类不会被执行；只有 {{// 备注}} 会拿掉。
 import { dropComments, expandMacros, fillNames } from './macros.js';
 import { describeBlock, normalizeLayout } from './prompt-layout.js';
-import { renderTemplate, resolvePrompt } from './prompts.js';
+import { promptLabel, renderTemplate, resolvePrompt } from './prompts.js';
 
 // 不靠资料、开着就发的词条。其余词条由调用方给出内容，没给就当这次用不上。
 const FIXED = new Set(['head_core', 'head_grant', 'head_mission', 'archive_open', 'archive_close', 'core_output', 'bilingual', 'confirm', 'format', 'tail', 'rich_rules', 'photo_rules', 'photo_draw', 'retract_rules']);
@@ -15,7 +15,19 @@ export function estimateTokens(text) {
 export const messageTokens = messages => messages.reduce((n, m) => n + estimateTokens(m.content), 0);
 
 /** render[词条编号](tpl) 返回要发的文字；固定词条直接用自己的模板。 */
-export function assembleRequest(settings, scene, render = {}, { charName = '', userName = '' } = {}) {
+export function assembleRequest(settings, scene, render = {}, { charName = '', userName = '', bondTask } = {}) {
+    const layout = normalizeLayout(settings?.prompts?.layouts?.[scene], scene);
+    const enabled = new Set(layout.filter(b => b.enabled).map(b => b.id));
+    if (!enabled.has('rich_rules')) {
+        for (const id of ['photo_rules', 'photo_draw', 'retract_rules', 'share_rules']) enabled.delete(id);
+    }
+    if (!settings?.draw?.enabled) enabled.delete('photo_draw');
+    // 总表用整行注释标出条件，先按本轮能力裁剪，再展开宏。
+    const table = (text, { web, share = true } = {}) => text.split('\n').filter(line => {
+        const key = /\{\{\/\/(photo_draw|retract_rules|share_rules|web)\}\}/.exec(line)?.[1];
+        if (key === 'web') return web && share && enabled.has('share_rules');
+        return !key || (key !== 'share_rules' || share) && enabled.has(key);
+    }).join('\n');
     const slots = new Map();
     const names = { charName, userName };
     const raw = (text, extra) => {
@@ -30,18 +42,19 @@ export function assembleRequest(settings, scene, render = {}, { charName = '', u
         const original = resolvePrompt(id).system ?? resolvePrompt(id).text;
         // 改过的词条漏了 {{setvar}} 时，尾部格式沿用默认那一句。
         if (text !== original) raw(original, vars);
-        return raw(text, vars);
+        return raw(id === 'chat_rich_rules' ? table(text, vars) : text, vars);
     };
     tpl.raw = raw;
 
     // 整理设定要保留原料里的 {{char}} 占位；群里没有唯一的 {{char}}，只换用户。
     const named = text => scene === 'clean' ? text : fillNames(text, scene === 'group' ? { charName: '{{char}}', userName } : names);
     const parts = [];
-    const blocks = normalizeLayout(settings?.prompts?.layouts?.[scene], scene).map(block => {
+    const blocks = layout.map(block => {
         const info = describeBlock(block, scene);
         let text = '';
-        if (block.enabled) {
-            if (block.id === 'photo_draw' && !settings?.draw?.enabled) text = '';
+        if (enabled.has(block.id)) {
+            if (bondTask && block.id === 'task') text = tpl(bondTask.id, bondTask.vars);
+            else if (bondTask && (block.id === 'identity' || info.group === '任务' && block.id !== 'core_output')) text = '';
             else if (block.kind === 'custom') text = raw(block.text);
             else if (Object.hasOwn(render, block.id)) text = String(render[block.id](tpl) || '').trim();
             else if (FIXED.has(block.id)) text = tpl(info.template);
@@ -68,5 +81,5 @@ export function assembleRequest(settings, scene, render = {}, { charName = '', u
 
 /** 没有对话的后台任务：一份资料 + 一个任务。 */
 export function buildTask(settings, scene, render, names) {
-    return assembleRequest(settings, scene, { input: () => '开始本次任务。', ...render }, names);
+    return assembleRequest(settings, scene, { input: () => promptLabel(settings, 'taskStart'), ...render }, names);
 }

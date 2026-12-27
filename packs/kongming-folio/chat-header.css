@@ -32,3 +32,39 @@
 #bp-live-root .lv-page[data-page=chat] .lv-top .lv-meetkey {min-width:40px;min-height:40px;padding:0 4px;border:0;background:var(--lv-clear);color:var(--lv-accent);font:500 calc(14px*var(--lv-fs))/1 var(--lv-font-sans);white-space:nowrap;}
 #bp-live-root .lv-page[data-page=chat] .lv-top .lv-meetkey-on {color:var(--lv-gold-ink);}
 #bp-live-root .lv-page[data-page=chat] .lv-top .lv-meetkey.lv-topact-muted {color:var(--lv-ink-muted);}
+
+#bp-live-root .lv-contactpage {padding:16px;overflow-wrap:anywhere;text-wrap:pretty;}
+#bp-live-root .lv-contactpage .lv-who {padding:16px 8px 4px;}
+#bp-live-root .lv-contactpage .lv-who h2 {font:500 calc(23px*var(--lv-fs))/1.5 var(--lv-font-title);}
+#bp-live-root .lv-contactpage > section {background:var(--lv-surface);border:1px solid var(--lv-border);border-radius:16px;padding:0 14px;margin:12px 0;}
+#bp-live-root .lv-contactpage .lv-cardrow {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:54px;padding:8px 0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap;}
+#bp-live-root .lv-cardrow + :is(.lv-cardrow,details) {border-top:1px solid var(--lv-border);}
+#bp-live-root .lv-cardrow > span {flex:1;overflow:hidden;text-overflow:ellipsis;text-align:right;color:var(--lv-ink-muted);font-size:.88em;}
+#bp-live-root .lv-cardrow img {width:34px;height:34px;object-fit:cover;border-radius:6px;margin-left:4px;}
+#bp-live-root .lv-contactpage > nav {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-top:22px;}
+#bp-live-root .lv-contactpage > nav > * {padding-inline:3px;white-space:nowrap;}
+
+#bp-live-root .lv-chatmembers {display:flex;flex-wrap:wrap;gap:14px;padding:12px 4px;}
+#bp-live-root .lv-chatmember {display:grid;justify-items:center;gap:6px;max-width:100%;font-size:.92em;}
+#bp-live-root .lv-chatmember .lv-portrait {width:52px;}
+#bp-live-root .lv-chatmember > svg {margin:15px;}
+#bp-live-root .lv-chatcheck i {display:block;width:40px;padding:3px;border-radius:20px;background:var(--lv-ink-muted);}
+#bp-live-root .lv-chatcheck i::after {content:"";display:block;width:18px;height:18px;border-radius:50%;background:var(--lv-surface);}
+#bp-live-root .lv-chatcheck[aria-checked=true] i {background:var(--lv-accent);}
+#bp-live-root .lv-chatcheck[aria-checked=true] i::after {margin-left:auto;}
+#bp-live-root .lv-contactdanger,#bp-live-root .lv-contactdanger .lv-bond-actions {display:grid;gap:8px;}
+#bp-live-root .lv-contactdanger :is([data-act=erase],[data-act="relation:block"],[data-act="relation:remove"]) {color:var(--lv-danger);}
+
+#bp-live-root .lv-findtypes {display:flex;flex-wrap:wrap;gap:8px;margin:18px 0;}
+#bp-live-root .lv-findtypes [aria-pressed=true],#bp-live-root [data-hits] mark {background:var(--lv-accent-soft);color:var(--lv-accent);}
+#bp-live-root [data-hits] time {font-size:.8em;color:var(--lv-ink-muted);}
+
+#bp-live-root .lv-listline {display:flex;align-items:center;gap:12px;padding-inline:8px;}
+#bp-live-root .lv-listline.lv-pinned {background:var(--lv-accent-soft);border-radius:14px;}
+#bp-live-root .lv-listline .lv-entry {flex:1;min-width:0;}
+#bp-live-root .lv-listface .lv-portrait {width:48px;}
+#bp-live-root .lv-page[data-page=chat] .lv-top > div {flex:1;min-width:0;}
+#bp-live-root .lv-page[data-page=chat] .lv-top > div b {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+@container (width < 24em) {
+  #bp-live-root .lv-top .lv-topbuttons .lv-iconbtn {min-width:34px;width:34px;}
+}

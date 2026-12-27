@@ -54,7 +54,9 @@ function interactions(p, weibo, readOnly) {
 }
 function entry(p, album, avatarHTML, contacts, readOnly, draw, following) {
     const a = p.author, wb = p.app === 'weibo';
-    const avatar = btn('album:' + p.id, avatarHTML, 'lv-feed-avatar', `查看${a.name}的${wb ? '主页' : '相册'}`);
+    const avatar = !wb && a.kind === 'contact' && contacts.has(a.contactId) && a.contactId !== 'brain'
+        ? btn('go:chat/' + a.contactId + '/profile', avatarHTML, 'lv-feed-avatar', a.name + '的资料')
+        : btn('album:' + p.id, avatarHTML, 'lv-feed-avatar', `查看${a.name}的${wb ? '主页' : '相册'}`);
     const send = a.contactId && contacts.has(a.contactId) && (a.kind !== 'alt' || a.discovered === 'open') ? btn('dm:' + p.id, icon('envelope', 17), '', '带帖私聊') : '';
     const like = btn('like:' + p.id, icon('heart', 16) + (wb ? p.likeCount : p.mine.liked ? '取消赞' : '赞'), p.mine.liked ? 'lv-feed-liked' : '', p.mine.liked ? '取消赞' : '赞');
     const comment = btn('comment:' + p.id, icon('chat', 16) + (wb ? p.comments.length : '评论'), '', '评论');
@@ -70,7 +72,7 @@ function entry(p, album, avatarHTML, contacts, readOnly, draw, following) {
     const follow = wb && !album && !readOnly && !isSelf(a) && !(following && a.kind === 'contact') ? followButton('follow:' + p.id, following, a.name) : '';
     return `<article class="lv-feed-post" data-post="${esc(p.id)}">${album && !wb ? `<time>${when(p).split('　')[0]}</time>` : avatar}
         <div><header><b>${esc(a.name)}</b>${handle}${follow}</header>${content(p, draw)}${source(p, p.id)}${p.original ? original(p.original, draw, p.id) : ''}
-        <footer>${ops}</footer>${readOnly ? '' : `<div class="lv-feed-menu" hidden>${wb ? '' : like + comment}${btn('pz-feed:' + p.id,'分享')}</div>`}${interactions(p, wb, readOnly)}</div></article>`;
+        <footer>${ops}</footer>${readOnly ? '' : `<div class="lv-feed-menu" hidden>${wb ? '' : like + comment}${btn('pz-feed:' + p.id,'分享','lv-paperbtn lv-sc-open')}</div>`}${interactions(p, wb, readOnly)}</div></article>`;
 }
 
 function editor(ctx, app, done, post, reply, repost) {
@@ -121,7 +123,11 @@ function editor(ctx, app, done, post, reply, repost) {
 export function feedScreen(el, ctx, route) {
     const { data, ui } = ctx, { feed } = data, app = route.id;
     const wb = app === 'weibo';
-    let hot = wb || route.path === 'weibo/hot', album, topic, busy = false, active = true, tip = false;
+    let hot = wb || route.path === 'weibo/hot', topic, busy = false, active = true, tip = false;
+    // moments/of/<id>：从资料页进来的 TA 的朋友圈，返回键回资料页。
+    const [, of, person] = String(route.path ?? '').split('/');
+    const only = of === 'of' && data.getContact?.(person);
+    let album = only ? { kind: 'contact', contactId: only.id, name: only.name } : undefined;
     let rows, trends, savedScroll = 0;
     const contactName = id => { const c = id && data.getContact?.(id); return c ? shownName(c) : ''; };
     const myAlt = () => { const alt = feed.alts.mine(); return alt && { kind: 'alt', mine: true, altId: alt.altId, name: alt.handle, seed: alt.seed, bio: alt.bio, history: alt.history }; };
@@ -153,7 +159,7 @@ export function feedScreen(el, ctx, route) {
         const tabs = wb && !album ? `<nav class="lv-feed-tabs" role="tablist" aria-label="微博">${[['hot', '热门', hot], ['following', '关注', !hot]].map(([id, name, on]) => `<button type="button" class="lv-btn${on ? ' lv-selected' : ''}" role="tab" aria-selected="${on}" data-act="tab:${id}">${name}</button>`).join('')}</nav>` : '';
         const netTip = tip ? `<p class="lv-note lv-feed-nettip">想看真热点，${btn('net-settings', '去设置里打开联网', 'lv-link')}</p>` : '';
         const right = enabled() && !historical() ? btn('refresh-feed', icon('refresh', 20), busy ? 'lv-iconbtn lv-spinning' : 'lv-iconbtn', busy ? '刷新中…' : '刷新') + btn('publish', icon(wb ? 'pen' : 'camera', 21), 'lv-iconbtn', `发${appName(app)}`) : '';
-        const head = heading({ back: data.context?.get()?.lifeId === 'brain' ? 'chat/brain' : undefined, backAction: album && 'exit-album', title: album ? (wb ? '微博主页' : '个人相册') : appName(app), right });
+        const head = heading({ back: only ? ui.contactBack?.(`chat/${only.id}/profile`) ?? `chat/${only.id}/profile` : data.context?.get()?.lifeId === 'brain' ? 'chat/brain' : undefined, backAction: album && !only && 'exit-album', title: album ? (wb ? '微博主页' : '个人相册') : appName(app), right });
         const blank = empty({ title: wb && !hot && !album ? '关注的人还没发微博' : '这一页还是空的', desc: !enabled() ? '开启 Live 并打开正文聊天后即可刷新。' : wb && !hot && !album ? '在「热门」里看到喜欢的，点一下关注。' : '和朋友聊聊天，或刷新看看新动态。' });
         keepBackdrop(el, () => { el.innerHTML = head + tabs
             + `<div class="lv-scroll lv-feed ${wb ? 'lv-feed-weibo' : ''} ${album && !wb ? 'lv-feed-album' : ''}">${offNote(ctx)}${feed.snapshot() ? '' : '<p class="lv-note">请先打开正文聊天</p>'}${historical() ? '<p class="lv-note">正在回看历史楼，这里只能看。</p>' : ''}${wb ? netTip + (profile || accounts + search) : cover}
@@ -167,7 +173,7 @@ export function feedScreen(el, ctx, route) {
         if (!album && !topic && enabled() && ui.canShowSheet() && feed.unread(app)) feed.markRead(app).catch(e => showError(ctx, e));
     }
     function done(published) {
-        if (published) topic = album = null;
+        if (published && !only) topic = album = null;
         draw(published);
         markRead();
     }

@@ -1,3 +1,4 @@
+import { hydrate } from './cards.js';
 import { btn, esc, heading } from '../../parts.js';
 import { wire } from '../shared.js';
 
@@ -21,6 +22,7 @@ export function view(el, ctx) {
         if (!live) return;
         el.innerHTML = heading({ title, backAction: back ? 'pz:' + (actions.push(back) - 1) : '', right }) +
             `<div class="lv-scroll lv-folio lv-pz">${body}</div>`;
+        hydrate(el,api);
         el.lastElementChild.scrollTop = scroll;
     }
     const reset = () => { actions = []; };
@@ -44,15 +46,16 @@ export function view(el, ctx) {
         const pane = el.lastElementChild;
         if (!load) return;
         const more = async () => { await load(); if (active() && pane === el.lastElementChild) append(); };
-        pane.insertAdjacentHTML('beforeend', button('加载更多', more, 'lv-pz-more lv-paperbtn'));
+        const footer=pane.querySelector('.lv-pz-compose');
+        (footer || pane).insertAdjacentHTML(footer?'beforebegin':'beforeend', button('加载更多', more, 'lv-pz-more lv-paperbtn'));
         pane.onscroll = () => {
             if (pane.scrollTop > 0 && pane.scrollHeight - pane.scrollTop - pane.clientHeight < 4) {
                 pane.onscroll = null; void run(more);
             }
         };
     }
-    wire(el, { pz: (i, b) => run(actions[i], b) });
-    ui.onLeave(() => { live = false; });
+    wire(el, { pz: (i, b) => run(() => actions[i](b), b) });
+    ui.onLeave(() => { live = false; api.releaseImages?.(); });
     ui.onRefresh(() => { if (!ctx.isEnabled()) ui.refresh(); });
     return { el, ctx, ui, api, active, reset, htmlButton, button, paint, confirm, run, get, paginate, top: () => el.lastElementChild.scrollTop };
 }

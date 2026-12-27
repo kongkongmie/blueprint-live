@@ -263,7 +263,7 @@ export function normalizeSettings(raw) {
         for (const field of ['text', 'system', 'user']) {
             if (typeof entry[field] === 'string' && entry[field].trim()) item[field] = entry[field].slice(0, 12_000);
         }
-        if (Object.keys(item).length) cleanOverrides[id] = item;
+        if (Object.keys(item).length) cleanOverrides[id] = typeof entry.base === 'string' ? { ...item, base: entry.base.slice(0, 16) } : item;
     }
     s.prompts.overrides = cleanOverrides;
     // 0.3.26 前默认按话题挑几条，现在默认整本都带。自己选过关键词或端点的不动。

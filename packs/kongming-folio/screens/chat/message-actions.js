@@ -1,8 +1,6 @@
 import { onLongPress } from '../../../../src/ui/long-press.js';
 import { btn, esc, icon } from '../../parts.js';
 import { branchFrom } from '../chat-tools.js';
-import { openContactProfileSheet } from '../contact-profile.js';
-import { openPersonHome } from '../person-home.js';
 import { openRound, roundEntry } from '../round.js';
 import { chooseSave } from '../saves.js';
 import { openExperience } from '../experiences.js';
@@ -145,7 +143,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
             const target = ctl.view().items.find(it => it.type === 'msg' && it.msg.id === msgId)?.msg;
             if (target) openShareReaderSheet(ctx, target);
         },
-        person: member => (life ? openContactProfileSheet(ctx, member, { onUpdated: () => refreshBody() }) : openPersonHome(ctx, member)),
+        person: member => ctx.ui.navigate('chat/' + member + '/profile'),
         experience: key => {
             const found = page.experiences[Number(key)];
             if (!found) return;

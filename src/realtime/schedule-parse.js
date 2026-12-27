@@ -14,6 +14,7 @@ export function parseScheduleReply(raw, { dateStr, offsetMinutes, now, compresse
 
     for (const { keyword, body } of clean) {
         if (!body) continue;
+        if (keyword === '换头像' && messages.length) messages.at(-1).choice = body;
         if (keyword === '近况') { longAbsenceSummary = body; continue; }
         if (keyword === '问候') { greeting = body; continue; }
         if (keyword === '日程') {
@@ -51,6 +52,7 @@ export function parseRewriteReply(raw, expectedIds = []) {
     const tokens = tokenize(stripThinking(raw), 'rewrite');
     const out = new Map();
     for (const { keyword, args, body } of tokens) {
+        if (keyword === '换头像' && out.size) [...out.values()].at(-1).choice = body;
         if (!/^\d+$/.test(args)) continue;
         if (keyword === '改写' && body) out.set(args, { op: 'rewrite', text: body });
         if (keyword === '作废') out.set(args, { op: 'void' });

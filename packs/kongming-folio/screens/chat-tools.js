@@ -44,9 +44,9 @@ export async function toggleWall(ctx, done) {
 export function openClearChat(ctx, id) {
     const { data, ui } = ctx;
     const brain = id === 'brain';
-    ui.sheet(`<h2>清空聊天，重新开始</h2><p class="lv-note">聊天记录、TA 写的日记和你们的约定都会清掉。</p>
+    ui.sheet(`<h2>清空聊天，重新开始</h2><p class="lv-note">当前分支的消息、草稿、聊天小结、约定和纪事都会清掉。${brain ? '主脑的提醒也会清掉。' : '联系人会保留。'}</p>
         <label class="lv-check"><input type="checkbox" name="keep" checked><span><b>先把现在的聊天存成一条分支</b><small>之后可以在「聊天分支」里切回来</small></span></label>
-        <label class="lv-check"><input type="checkbox" name="notebook"><span><b>${brain ? '小本本也清空' : '连你们的关系和小本本一起忘掉'}</b><small>${brain ? '资料里填的关系会留着' : '不勾选，TA 仍记得你是谁'}</small></span></label>
+        <label class="lv-check"><input type="checkbox" name="notebook"><span><b>${brain ? '小本本也清空' : '连你们的关系和小本本一起忘掉'}</b><small>${brain ? '资料里的关系会留着，信件和交换日记也会清掉' : '勾选后，信件和交换日记也会清掉'}</small></span></label>
         <div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}${btn('clear-go', '清空', 'lv-primary lv-life-danger')}</div>`, {
         ariaLabel: '清空聊天', wire: sheet => wire(sheet, {
             'clear-go': async (_, button) => {

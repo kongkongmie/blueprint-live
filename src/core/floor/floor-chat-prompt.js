@@ -9,6 +9,8 @@ import { safeHttpUrl } from '../../media/sanitize.js';
 import { pendingPeek } from '../floor-peek.js';
 import { applyAgreements, promptAgreements } from '../floor-agreements.js';
 import { stripThinking } from '../../memory/line-protocol.js';
+import { floorFaces } from '../avatar/floor.js';
+import { choicesFor } from '../avatar/choices.js';
 import { groupRoster } from '../floor-groups.js';
 import { roundsOf } from './floor-state.js';
 
@@ -24,7 +26,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
         return sampled.names;
     }
 
-    function promptFor(s, input, beforeReply, visionPatches = [], feedCandidates = []) {
+    function promptFor(s, input, beforeReply, visionPatches = [], feedCandidates = [], bondOptions = {}) {
         const { raw, thread, home, chatId, index, rows } = s;
         const settings = getSettings();
         const replay = session.read({
@@ -41,7 +43,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
         const saved = Object.values(getBaseState(chatId).contacts).find(c =>
             c.id === thread.id || (thread.id === s.mainThreadId && home?.avatar && c.homeChat?.avatar === home.avatar && String(c.homeChat?.chatId) === String(chatId)));
         const base = getBaseState(chatId);
-        const contacts = base.contacts;
+        const { contacts, hiddenCardIds } = ctx.getComposedState(chatId);
         const imported = cardMaterial(base.appData?.cardImport);
         const cardImport = !s.group && thread.id === s.mainThreadId && raw && imported?.avatar === raw.avatar
             && imported.name === raw.charName ? imported : null;
@@ -70,10 +72,13 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
             thread.id, groupsAt(index));
         // 动态和气泡共用一次请求。重抽使用原来的轮次和回复前的动态快照。
         const turnIds = new Set(replay.messages.filter(m => m.roundId).map(m => m.roundId));
-        const social = { feed: feed.view(path, chatId), contacts, threads: { [thread.id]: thread } };
+        const social = { feed: feed.view(path, chatId), contacts, hiddenCardIds, threads: { [thread.id]: thread } };
         const peeked = pendingPeek(replay, thread.id, settings, clock.now());
+        const faces = floorFaces(base, replay, s, aliasOf);
+        const avatarChoices = choicesFor(faces, thread.id, clock.now(), hotMessages, s.group);
         const prompt = buildChatMessages({
-            settings, floorPhone: true, allowSearch: feedCandidates.length > 0, feedCandidates, feedState: social, feedRound: turnIds.size + (beforeReply ? 0 : 1),
+            settings, ...bondOptions, floorPhone: true, allowSearch: feedCandidates.length > 0, feedCandidates, feedState: social, feedRound: turnIds.size + (beforeReply ? 0 : 1),
+            avatarChoices,
             chatState: {
                 worldMode: 'story_attached',
                 agreements,
@@ -89,6 +94,8 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
             ...(s.group ? { groupTask: { name: s.group.name, roster: groupRoster(s.group, contacts, () => '') } } : {}),
             peekNotice: peeked.text,
         });
+        prompt.avatarChoices = avatarChoices;
+        prompt.faceContext = faces;
         return { prompt, social, caught: peeked.caught, firstSend: !replay.messages.some(m => m.roundId && m.from === 'me' && aliasOf(s, m.threadId) === thread.id) };
     }
 

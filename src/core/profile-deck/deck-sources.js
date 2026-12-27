@@ -3,12 +3,14 @@ import { normalizeProfileDeck } from '../../memory/card-cleaner.js';
 import { readStoryContext, readStorySummaries } from '../../memory/context-reader.js';
 import { normalizeStoryHistory } from '../../storage/schema.js';
 import { LiveError } from '../errors.js';
+import { rememberStoryCardHolders } from '../card-contacts.js';
+import { sameStoryChat } from '../story-chat-key.js';
 import { isContactHomeChat } from '../state-view.js';
 
 const STORY_SOURCE_TYPES = new Set(['story_history', 'story_summary']);
 
 export function createDeckSources(deck) {
-    const { ctx, host, store, getComposedState, getSettings, requireOn, currentChatId } = deck;
+    const { ctx, host, store, bus, getComposedState, getSettings, requireOn, currentChatId } = deck;
 
     /** 显式 id 优先，其余交给当前角色卡认人。 */
     function resolveTarget(contactId, raw) {
@@ -86,11 +88,19 @@ export function createDeckSources(deck) {
             const chatId = currentChatId();
             const lifeId = store.getLifeId();
             if (lifeId !== expectedLifeId || String(chatId ?? '') !== expectedChatId || !['world', 'person', 'people'].includes(kind)) throw new LiveError('rejected', '角色卡已切换，请重新打开');
-            await store.mutateChat(chat => {
-                if (currentChatId() !== chatId || store.getLifeId() !== lifeId || !chat.appData?.cardImport) return;
+            const home = lifeId == null ? host.getHomeChatRef?.() : null;
+            const written = await store.mutateChat(chat => {
+                if (currentChatId() !== chatId || store.getLifeId() !== lifeId || !chat.appData?.cardImport
+                    || (home && !sameStoryChat(home, host.getHomeChatRef?.()))) throw new LiveError('rejected', '角色卡已切换，请重新打开');
                 chat.appData.cardKind = kind;
+                return structuredClone(chat.appData);
             }, chatId);
+            if (home && sameStoryChat(home, host.getHomeChatRef?.())) await rememberStoryCardHolders(store.story, home, written);
+            bus.emit('profile-deck:changed', {});
+            bus.emit('contact:changed', { source: 'card-kind' });
         },
+        /** 认错了：这张卡其实就是一个人。 */
+        markSinglePerson: () => api.setCardKind(String(currentChatId() ?? ''), 'person'),
         getCardSourceCatalog(contactId) {
             if (getComposedState().contacts[contactId]?.isBrain) return null;
             const appData = getComposedState().appData;

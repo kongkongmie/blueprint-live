@@ -1,3 +1,8 @@
+import { rememberRows } from '../../../src/ui/patch-thread.js';
+import { previewFace } from './avatar/box.js';
+import { chatSearch } from './chat/search.js';
+import { chatInfo } from './chat/chat-info.js';
+import { contactProfile } from './contact-profile.js';
 import { chatBondHandlers } from './bond/chat.js';
 import { isBatching } from '../../../src/apps/chat-flow.js';
 import { createChatController } from '../../../src/apps/chat-controller.js';
@@ -20,6 +25,7 @@ import { bindThreadRefresh } from './chat/thread-refresh.js';
 
 function createChatScreen() {
     const clearedPosts = new WeakSet();
+    const pending = new WeakMap();
     const lastRead = new WeakMap();
     return function chat(el, ctx, route) {
         const { data, ui } = ctx;
@@ -31,10 +37,26 @@ function createChatScreen() {
             return;
         }
         const life = data.context?.get?.().type === 'life' && data.lifeMeet;
+        if (route.path?.endsWith('/profile') && id) return contactProfile(el, ctx, id);
         const cards = new Map();
-        const page = { el, ctx, route, data, ui, id, life, cards, lastRead, meeting: undefined, refreshBody: () => {}, experiences: [], noticeHTML: '' };
+        const page = { el, ctx, route, data, ui, id, life, cards, lastRead, meeting: undefined, refreshBody: () => {}, experiences: [] };
+        const path = 'chat/' + id;
+        const returnToChat = intent => {
+            pending.set(data, intent);
+            try { ui.navigate(path); } finally { pending.delete(data); }
+        };
+        if (route.path?.endsWith('/search') && id) return chatSearch(page, (msgId, shards) => returnToChat({ msgId, shards }));
+        if (route.path?.endsWith('/info') && id) {
+            page.startSelection = () => returnToChat({ select:true });
+            page.ctl = createChatController(data, id);
+            ui.onLeave(() => { page.gone = true; page.ctl.dispose(); });
+            page.select = createMessageSelect(ctx, { el, id, refresh: () => page.refreshBody() });
+            page.editable = () => !!data.chatEdit?.available(id);
+            ui.onRefresh(() => page.refreshBody());
+            return chatInfo(page);
+        }
         if (life && id) {
-            const [, , sub, ref] = route.path.split('/');
+            const [, , sub, ref] = (route.path || '').split('/');
             if (sub === 'pages') {
                 wire(el, {});
                 const saved = lastRead.get(data);
@@ -68,10 +90,16 @@ function createChatScreen() {
         }
         const attachment = createFeedAttachment(page, clearedPosts);
         const { chatData, clearPost } = attachment;
-        const ctl = createChatController(chatData, id, { onChange: why => ui.refreshChat?.(why) });
+        const memory = ui.pageMemory?.(path) ?? {};
+        const intent = pending.get(data);
+        if (intent?.shards) memory.shards = intent.shards;
+        const loadedShards = memory.shards ??= new Map();
+        const valid = new Set(data.getArchiveShards?.(id).map(s => s.seq));
+        for (const seq of loadedShards.keys()) if (!valid.has(seq)) loadedShards.delete(seq);
+        const ctl = createChatController(chatData, id, { loadedShards, onChange: why => ui.refreshChat?.(why) });
         ui.onLeave(() => ctl.dispose());
         const batching = () => isBatching(data);
-        ctl.act('read');
+        if (!locked() && data.isEnabled() && !data.floor?.status?.().generating) ctl.act('read');
         const select = createMessageSelect(ctx, { el, id, refresh: () => page.refreshBody() });
         const scrollDown = () => { const t = el.querySelector('.lv-thread'); if (t) t.scrollTop = t.scrollHeight; };
         const editable = () => !!data.chatEdit?.available(id);
@@ -80,6 +108,7 @@ function createChatScreen() {
         const v0 = ctl.view(), body0 = bodyHTML(v0);
         el.innerHTML = composeHTML(page, v0, body0);
         page.bodyEl = el.querySelector('[data-region=body]');
+        rememberRows(page.bodyEl, '.lv-thread');
         const composer = mountComposer(page, v0, attachment);
         const { compose } = composer;
         bindThreadRefresh(page, v0, bodyHTML, composer, createRetractionObserver(page));
@@ -90,6 +119,7 @@ function createChatScreen() {
         const handlers = {
             ...chatBondHandlers(page),
             ...photoActions(ctx),
+            'face-view': msgId => previewFace(ctx, ctl.view().items.find(it => it.msg?.id === msgId)?.msg),
             ...messageActions,
             ...headerHandlers(page),
             ...select.handlers,
@@ -98,9 +128,11 @@ function createChatScreen() {
             ...agreementHandlers(page),
             ...meetingHandlers(page, meetSheet),
         };
-        const readActions = new Set(['jump', 'open-mail', 'open-diary', 'round', 'resume-meet', 'reread', 'person', 'experience', 'floor-latest', 'visit', 'review-retraction', 'recap', 'load-more', 'ledger', 'open-share', 'stay-record']);
+        const readActions = new Set(['face-view', 'jump', 'open-mail', 'open-diary', 'round', 'resume-meet', 'reread', 'profile', 'chat-more', 'person', 'experience', 'floor-latest', 'visit', 'review-retraction', 'recap', 'load-more', 'ledger', 'open-share', 'stay-record']);
         wire(el, Object.fromEntries(Object.entries(handlers).map(([key, run]) =>
             [key, (...args) => { if (readActions.has(key) || !locked()) return run(...args); }])), composerEvents(page, composer));
+        if (intent?.msgId) handlers.jump(intent.msgId);
+        if (intent?.select) select.enter();
         if (route.id === 'meet') ui.afterRender = meetSheet;
     };
 }

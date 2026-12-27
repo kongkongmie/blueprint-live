@@ -8,12 +8,11 @@ export { buildSettingsView } from './settings-view.js';
 export { groupMessages } from './chat-controller/message-list.js';
 export { STATUS_TEXT, describeAgreement } from './chat-controller/chat-view.js';
 
-export function createChatController(data, contactId, { onChange = () => {} } = {}) {
+export function createChatController(data, contactId, { onChange = () => {}, loadedShards = new Map() } = {}) {
     const scope = data.scope();
     const openedContext = data.context?.get?.();
     const paymentContext = { lifeId: openedContext?.lifeId ?? null, saveId: data.getContact(contactId)?.homeChat?.chatId ?? null };
     const optimistic = new Map(); // msgId -> 刚排队、还没落盘的用户消息
-    const loadedShards = new Map(); // seq -> 只读按需加载的归档消息列表
     const ui = { draft: '', typing: false, error: null, sending: false, meetBusy: false, meetError: '', archiveLoading: false, archiveError: '', tokenTipDismissed: false };
     const mine = payload => payload?.threadId === contactId;
     const touch = why => onChange(why);

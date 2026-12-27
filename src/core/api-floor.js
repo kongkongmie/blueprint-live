@@ -1,3 +1,4 @@
+import { manualFace } from './avatar/floor.js';
 import { createFloorRollback } from './floor-rollback.js';
 import { createFloorFeed } from './floor-feed.js';
 import { createFloorPeek } from './floor-peek.js';
@@ -48,7 +49,7 @@ export function createFloorApi(ctx) {
     const { editMemory } = createFloorNotebook(floor, position);
     const { importStory, restoreSummary } = createFloorSummary(floor, position);
 
-    return { bond, visits, sentRounds, agreements, feed, peek, seeRetraction: rich.seeRetraction, module, gate, overlay, editMemory, noteGeneration: onGenerationStart, adjustStory, storyTime, status, importStory,
+    return { setAvatar: manualFace(floor, position), bond, visits, sentRounds, agreements, feed, peek, seeRetraction: rich.seeRetraction, module, gate, overlay, editMemory, noteGeneration: onGenerationStart, adjustStory, storyTime, status, importStory,
         draftTarget: id => ctx.inStoryPhone() ? draftTarget(id) : null, assertDraftTarget, floorDrafts, queueFloorDraft, removeFloorDraft, sendDrafts, api: {
         view,
         status,

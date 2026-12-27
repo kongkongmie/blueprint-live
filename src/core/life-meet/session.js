@@ -1,3 +1,4 @@
+import { isCardHolder } from '../../memory/card-kind.js';
 import { acquireMeetLease } from './lease.js';
 import { meetAvatar, meetLife } from '../../storage/life-chats.js';
 import { PROMPT, JOURNAL, VIEW, lifeMeetError, sameChat, chatExists, forgetMissingChat, clone, clean } from './meet-shared.js';
@@ -167,11 +168,11 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             await verifyOwner();
             if (read()) throw lifeMeetError('RECOVERY_REQUIRED', '请先恢复上次的线下模式');
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
-            if (!meetLife(store.getSettings(), lifeId)?.phone.contacts[contactId]) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
+            const startingLife = meetLife(store.getSettings(), lifeId), contact = startingLife?.phone.contacts[contactId];
+            if (!contact || isCardHolder(contact, startingLife.chat?.appData)) throw lifeMeetError('CONTACT_MISSING', '找不到这段人生的联系人');
             if (lifeId === 'brain' && (store.getLifeId() !== 'brain' || contactId !== 'brain')) throw lifeMeetError('CONTACT_MISSING', '请先打开主脑聊天');
             const dedicated = route() === 'dedicated';
             await verifyOwner();
-            const contact = meetLife(store.getSettings(), lifeId).phone.contacts[contactId];
             const chosen = contact.cardOriginName ? (['original', 'phone'].includes(cardChoice) ? cardChoice : contact.meetCardChoice ?? 'original') : null;
             const ensured = dedicated && await state.ensureCard?.({ lifeId, contactId, cardChoice: chosen });
             kernel.guard();

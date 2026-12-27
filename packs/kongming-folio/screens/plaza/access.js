@@ -23,7 +23,7 @@ export function gate(v, enter) {
     if (!ctx.isEnabled()) return paint('蓝图live广场', box('蓝图 Live 已关闭。' + go('settings','去开启','lv-link')));
     if (!agreed) {
         paint('蓝图live广场', `<div class="lv-pz-intro">${icon('plaza',30)}<h2>进入广场前</h2></div>` + box(
-            check('sharing','我分享的内容，其他成员都能看到，删除前可能已被截图。匿名只对其他成员隐藏身份，站长仍能查到我是谁。') +
+            check('sharing','头像、表情和图片也会一起发到广场。我分享的内容，其他成员都能看到，删除前可能已被截图。匿名只对其他成员隐藏身份，站长仍能查到我是谁。') +
             check('adult','我已成年，知道这里有成人内容。我不发布真人隐私和任何涉及未成年人的色情内容。') +
             button('同意并继续', () => { api.agree(get('sharing').checked,get('adult').checked); return gate(v,enter); },'lv-primary lv-pz-wide')) + settings);
         const next = v.el.querySelector('.lv-pz-wide'); next.disabled = true;
@@ -42,7 +42,7 @@ export function gate(v, enter) {
         return;
     }
     paint('蓝图live广场', box('正在打开广场…'));
-    return api.open().then(result => v.active() && enter(result)).catch(e => {
+    return api.open().then(result => v.active() && ((result.me.named ?? api.state().named) === false ? profile(v,result.me,()=>gate(v,enter),true) : enter(result))).catch(e => {
         if (!v.active()) return;
         if (!api.state().bound || !api.state().agreed) { v.ui.toast(e.message); return gate(v,enter); }
         paint('蓝图live广场', box(`<p>${esc(e.message)}</p>` + button('重试', () => gate(v,enter),'lv-paperbtn')) + settings);
@@ -51,12 +51,46 @@ export function gate(v, enter) {
 export async function account(v, me, back) {
     const { api, ui, paint, button, confirm, get, reset } = v;
     const keys = await api.keys(); reset();
-    paint('我的广场',box(field('广场昵称','nickname',me.nickname,32) + button('保存昵称',async () => {
-        const name = get('nickname').value.trim(); await api.nickname(name); me.nickname = name; ui.toast('昵称已保存');
-    },'lv-paperbtn')) + box('<h3>广场钥匙</h3>' + keys.items.map(k => row(`<b>${k.current ? '本机' : '其他设备'}</b><small>${stamp(k.expires)} 到期</small>` +
+    paint('我的广场',button('修改昵称和头像',()=>profile(v,me,()=>account(v,me,back)),'lv-paperbtn') + box('<h3>广场钥匙</h3>' + keys.items.map(k => row(`<b>${k.current ? '本机' : '其他设备'}</b><small>${stamp(k.expires)} 到期</small>` +
         button('作废', () => confirm('作废这把钥匙？该设备需要重新绑定。', async () => {
             await api.revoke(k.id); if (v.active()) return k.current ? ui.refresh() : account(v,me,back);
         })))).join('')) + row(go('settings/plaza','地址设置','lv-link') + button('离开广场', () => confirm('离开后会删除你发过的所有内容和全部钥匙，无法恢复。', async () => {
             await api.leave(); if (v.active()) ui.refresh();
         },'删除并离开'),'lv-paperbtn')),back);
+}
+
+function profile(v,me,back,first=false) {
+    const {api,ctx,button,paint,get,el}=v;
+    const self=ctx.data.getUserProfile?.() || {};
+    let avatar=first ? self.avatar || null : undefined;
+    function preview() {
+        const img=el.querySelector('.lv-pz-portrait img');
+        img.hidden=!avatar;
+        if (avatar) img.src=avatar;
+        else img.removeAttribute('src');
+    }
+    v.reset();
+    paint(first?'第一次来广场':'广场名片','<div class="lv-pz-portrait"><img alt="头像" hidden><h2>怎么称呼你？</h2></div>'+
+        field('广场昵称','nickname',first?self.name || '':me.nickname,32)+
+        '<input type="file" name="portrait" hidden accept="image/png,image/jpeg,image/webp,image/gif">'+
+        row(button('选头像',()=>get('portrait').click())+button('用手机头像',()=>{avatar=self.avatar || null; preview();})+
+        button('不带头像',()=>{avatar=null; preview();}))+
+        button(first?'去逛逛':'保存',async()=>{
+            const nickname=get('nickname').value.trim();
+            if (!nickname || [...nickname].length>16) return v.ui.toast('昵称请填 1 到 16 个字');
+            await api.profile({nickname,avatar});
+            if (v.active()) { Object.assign(me,api.state().profile,{nickname}); return back(); }
+        },'lv-primary lv-pz-wide'),first?null:back);
+    preview();
+    if (avatar===undefined && me.avatar) {
+        const img=el.querySelector('.lv-pz-portrait img');
+        api.image(me.avatar).then(url=>{ if (avatar===undefined && img.isConnected) {img.src=url; img.hidden=false;} }).catch(()=>{});
+    }
+    get('portrait').onchange=e=>{
+        const file=e.target.files[0];
+        if (!file) return;
+        const reader=new FileReader();
+        reader.onload=()=>{ if (get('portrait')===e.target) {avatar=reader.result; preview();} };
+        reader.readAsDataURL(file);
+    };
 }

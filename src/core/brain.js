@@ -1,3 +1,5 @@
+import { choicesFor, chosenFace, resolveChoice } from './avatar/choices.js';
+import { setFace, replayFaces } from './avatar/state.js';
 import { turnImages } from '../media/turn-images.js';
 import { sameChat } from './life-meet/meet-shared.js';
 import { searchAllowed } from '../media/search.js';
@@ -37,14 +39,15 @@ function realTime(now, settings, offsetMinutes) {
 
 export function brainReply(raw, options, now, zone) {
     let later;
-    const clean = unfoldBlocks(stripThinking(raw)).replace(/^[\t ]*消息[\t ]+([^｜|\r\n]+)[｜|]([^\r\n]*)$/gm, (_, time, text) => {
+    const combined = unfoldBlocks(stripThinking(raw));
+    const clean = combined.replace(/^[\t ]*消息[\t ]+([^｜|\r\n]+)[｜|]([^\r\n]*)(?:\r?\n换头像[:：]([^\r\n]+))?$/gm, (_, time, text, choice) => {
         const match = /^(\d{1,2})[:：](\d{2})$/.exec(time.trim());
         if (!later && match && +match[1] < 24 && +match[2] < 60 && text.trim() && !isBlankNote(text)) {
             const local = new Date(now + zone.offset * 60000);
             local.setUTCHours(+match[1], +match[2], 0, 0);
             let at = local.getTime() - zone.offset * 60000;
             if (at <= now) at += DAY;
-            later = { at, text: text.trim() };
+            later = { at, text: text.trim(), ...(choice && { choice: choice.trim() }) };
         }
         return '';
     });
@@ -59,7 +62,7 @@ export function createBrain(ctx) {
     const get = () => {
         const phone = scope.getPhoneState();
         return { ...defaults, ...phone?.profile, id: BRAIN, name: phone?.contacts[BRAIN]?.name ?? '主脑',
-            avatar: phone?.contacts[BRAIN]?.avatar ?? '', unread: phone?.threads[BRAIN]?.unreadCount ?? 0,
+            avatar: phone ? replayFaces({ brain: { ...phone.contacts[BRAIN] } }, phone.threads).brain.avatar ?? '' : '', unread: phone?.threads[BRAIN]?.unreadCount ?? 0,
             relation: phone?.threads[BRAIN]?.relationNow?.text ?? '', knows: phone?.threads[BRAIN]?.knowsUser?.text ?? '',
             callMe: realName(phone?.user?.displayName),
             lockedEdited: ['head_core', 'brain_identity'].some(id => resolvePrompt(id, getSettings()).text !== resolvePrompt(id).text) };
@@ -88,19 +91,27 @@ export function createBrain(ctx) {
         const now = clock.now();
         const phone = scope.getPhoneState();
         if (!(phone.later?.at <= now || phone.reminders?.some(item => item.at <= now))) { arm(); return; }
+        const pick = phone.later?.at <= now && phone.later.facePick;
+        const face = pick && await resolveChoice(ctx, ctx.getComposedState(undefined, BRAIN), BRAIN, pick, phone.threads[BRAIN].hotMessages);
         const added = await scope.mutatePhone(p => {
             if (!kernel.isEnabled()) return [];
             const thread = p.threads[BRAIN];
             const due = (p.reminders ?? []).filter(item => item.at <= now);
             p.reminders = (p.reminders ?? []).filter(item => item.at > now);
             if (p.later?.at <= now) { due.push(p.later); delete p.later; }
-            return due.sort((a, b) => a.at - b.at).map(item => {
+            return due.sort((a, b) => a.at - b.at).flatMap(item => {
                 const msg = { id: makeId('msg', item.at), from: BRAIN, ...plannedPayload(item.text),
                     createdAt: item.at, displayTime: realTime(item.at, getSettings(), offsetMinutes).clock,
                     deliveryState: 'sent', visibility: 'private', origin: 'live' };
                 thread.hotMessages.push(msg);
                 thread.unreadCount++;
-                return msg.id;
+                if (face && item.facePick?.name === pick.name && chosenFace(p, BRAIN, pick, now, thread.hotMessages, face.avatar)) {
+                    const next = { ...msg, ...face, id: makeId('msg', now), createdAt: now };
+                    delete next.text;
+                    thread.hotMessages.push(next);
+                    return [msg.id, next.id];
+                }
+                return [msg.id];
             });
         });
         for (const msgId of added ?? []) bus.emit('message:added', { threadId: BRAIN, msgId });
@@ -120,7 +131,7 @@ export function createBrain(ctx) {
                 if (personas.some(item => item.id === patch.persona)) profile.persona = patch.persona;
                 if (['less', 'normal', 'more'].includes(patch.amount)) profile.amount = patch.amount;
                 if (typeof patch.name === 'string' && patch.name.trim()) contact.name = patch.name.trim();
-                if (typeof patch.avatar === 'string') contact.avatar = safeImageSrc(patch.avatar);
+                if (typeof patch.avatar === 'string' && patch.avatar !== get().avatar) setFace(contact, safeImageSrc(patch.avatar), clock.now());
                 if (typeof patch.perspective === 'boolean') contact.perspective = patch.perspective;
                 if (typeof patch.callMe === 'string') phone.user.displayName = realName(patch.callMe).slice(0, 40) || '我';
                 if (typeof patch.relation === 'string') thread.relationNow = { text: patch.relation };
@@ -238,7 +249,9 @@ export function createBrain(ctx) {
         const inStory = text => fillNames(text, { charName: wall.title, userName: storyUser });
         const told = ctx.morning?.told(), posted = ctx.daily?.told(), won = profile.feats ? ctx.feats.untold() : [];
         turn.featIds = won.map(feat => feat.id);
+        turn.avatarChoices = choicesFor(ctx.getComposedState(undefined, BRAIN), BRAIN, now);
         const built = assembleRequest(settings, BRAIN, {
+            avatar_rules: turn.avatarChoices.render,
             ...self({ includeStoryName: wall?.ready }),
             peek_notice: () => peekNotice.text,
             identity: tpl => tpl('brain_identity'),
@@ -260,6 +273,7 @@ export function createBrain(ctx) {
             brain_wall: tpl => wall?.ready && tpl('brain_wall', { storyUser: storyUser || '用户' }),
             inner_voice_rules: tpl => contact.perspective && tpl('chat_inner_voice_rules'),
             notebook_rules: tpl => notesOn(thread) && tpl('notebook_rules', { categories: categories.join('、') }),
+            rich_rules: tpl => tpl('chat_rich_rules', { share: !!turn.allowSearch, web: turn.allowSearch && turn.feedCandidates?.length }),
             share_rules: tpl => turn.allowSearch && tpl('chat_share_rules', { searchLine: turn.feedCandidates?.length ? feedBlock(turn.feedCandidates, settings) : '' }),
             brain_later: tpl => profile.later && tpl('brain_later', zone),
             input: tpl => signal.length ? [promptLabel(settings, 'signalOpen'), signal.map(line).join('\n'), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n')
@@ -315,6 +329,7 @@ export function createBrain(ctx) {
         await scope.mutatePhone(phone => {
             if (!kernel.isEnabled() || phone.profile?.later === false || (phone.userRevision ?? 0) !== turn.brainRevision) return;
             phone.later = turn.reply.later;
+            if (phone.later.choice) phone.later.facePick = turn.avatarChoices?.pick(BRAIN, phone.later.choice) || null;
         });
         arm();
     }

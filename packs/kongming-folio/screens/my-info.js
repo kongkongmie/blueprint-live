@@ -1,3 +1,4 @@
+import { avatarBox } from './avatar/box.js';
 // 同名同人设共用一张纸，操作仍指向各自的存档。
 import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, heading, portrait } from '../parts.js';
@@ -53,6 +54,7 @@ export function myInfo(el, ctx) {
     el.innerHTML = heading({ title: '我的信息', backAction: 'back', mode: ctx.theme.mode })
         + `<div class="lv-folio lv-scroll lv-my-info">
         <section class="lv-info-current"><header><strong>当前身份</strong><span>${esc(label)}</span></header>${identityRow({ ...current, persona: current.persona || profile.fallback })}
+        ${data.avatarBox ? action('faces', '换头像 · 头像盒') : ''}
         ${here ? '' : '<p class="lv-note">要换名字，请到酒馆切换人设。</p>'}
         <label class="lv-journal-check"><input type="checkbox" name="enabled" ${profile.enabled ? 'checked' : ''}>将人设写进提示词</label><small>仅供叙述者参考，角色不会自动知道。</small></section>
         ${override}
@@ -80,6 +82,7 @@ export function myInfo(el, ctx) {
     }
     wire(el, {
         back: () => ui.back(),
+        faces: () => avatarBox(ctx, 'me', null, ui.refresh),
         identity: () => openIdentity(ctx, { onSaved: ui.refresh }),
         new: () => edit({ from: 'spare', label: '备用身份', name: '' }),
         edit: i => items[i] === here ? openIdentity(ctx, { onSaved: ui.refresh }) : edit(items[i]),

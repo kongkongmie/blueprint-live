@@ -3,7 +3,7 @@ import { unfoldBlocks } from './reply-blocks.js';
 import { takeLetter } from './mail-format.js';
 import { noteFrom } from './notebook.js';
 import { feedFromToken } from '../social/feed-protocol.js';
-import { richPayload } from './rich-message.js';
+import { avatarChoice, richPayload } from './rich-message.js';
 import { buildFictionShare } from './share-protocol.js';
 
 const LOAD = /^(?:\s*\[LOAD:\])+/i;
@@ -108,6 +108,10 @@ export function parseReply(raw, { stickers = [], innerVoice = false, speaker } =
             if (item) feed.push(item);
             continue;
         }
+        if (keyword === '换头像') {
+            if (body) bubbles.push(avatarChoice(body));
+            continue;
+        }
         if (keyword === '##') continue;
         if (body) visible.push(body);
         switch (keyword) {
@@ -154,7 +158,7 @@ export function parseReply(raw, { stickers = [], innerVoice = false, speaker } =
         }
     }
     closeShare();
-    const last = bubbles.findLastIndex(bubble => !['forward', 'receipt'].includes(bubble.kind));
+    const last = bubbles.findLastIndex(bubble => !['forward', 'receipt', 'avatarChoice'].includes(bubble.kind));
     for (const { args, body } of voices) {
         if (!/^[^\[\]<>｜|]+$/.test(body) || Array.from(body).length > 120) continue;
         const bubble = bubbles[args ? Number(args) - 1 : last];

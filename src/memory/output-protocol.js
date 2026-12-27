@@ -1,12 +1,12 @@
 import { dropTaskHeads } from './reply-blocks.js';
 
-const chat = '消息 表情 语音 图片 位置 链接 转账 红包 通话 未接来电 拍一拍 收款 退还 领取 引用 撤回 转发 约定 心声 分享 小本本+ 小本本-';
+const chat = '换头像 消息 表情 语音 图片 位置 链接 转账 红包 通话 未接来电 拍一拍 收款 退还 领取 引用 撤回 转发 约定 心声 分享 小本本+ 小本本-';
 export const FEED_KEYWORDS = new Set(['朋友圈', '微博', '评论', '回复', '点赞', '开小号', '改名']);
 const domains = {
     chat: [...chat.split(' '), ...FEED_KEYWORDS],
     feed: [...FEED_KEYWORDS],
-    schedule: ['日程', '消息', '补发', '近况', '问候'],
-    rewrite: ['改写', '作废', '保留'],
+    schedule: ['换头像', '日程', '消息', '补发', '近况', '问候'],
+    rewrite: ['换头像', '改写', '作废', '保留'],
     summary: ['小结', '纪事', '关系变化', '小本本+', '小本本-'],
     weather: ['天气'],
     stage: ['摘要'],
@@ -53,6 +53,7 @@ function action(line, keywords) {
     if (!start || !keywords.has(start[1])) return null;
     const keyword = start[1];
     const rest = source.slice(start[0].length);
+    if (keyword === '换头像' && rest && !/^[:：]/.test(rest)) return { keyword, args: '', body: '' };
     if (/^(?:开小号|改名)$/.test(keyword) && !rest.startsWith('@')) return null; // 聊天里照常说的「改名：…」
     const clock = /^(?:日程|消息|补发)$/.test(keyword) && /^\d{1,2}[:：]\d{2}\s*[｜|]/.test(rest);
     if (clock) return { keyword, args: '', body: rest };
@@ -105,7 +106,7 @@ export function tokenize(raw, domain = 'chat', { speaker } = {}) {
         const token = action(line, keywords);
         const pending = tokens.at(-1);
         if (!token && pending && !pending.body && !line.startsWith('>') && pending.keyword &&
-            pending.keyword !== '##' && !bare.test([pending.keyword, pending.args].filter(Boolean).join(' '))) {
+            pending.keyword !== '换头像' && pending.keyword !== '##' && !bare.test([pending.keyword, pending.args].filter(Boolean).join(' '))) {
             pending.body = line;
             continue;
         }

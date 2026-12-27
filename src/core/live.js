@@ -24,6 +24,7 @@ import { guardSessionHost, watchSaveSession } from './session-freeze.js';
 import { createMeetFlow } from './meet.js';
 import { createStoryGuard } from './story-guard.js';
 import { composeState } from './state-view.js';
+import { cardHolderIds, publicCardPhone, withoutCardHolders } from './card-contacts.js';
 import { storyChatKey } from './story-chat-key.js';
 import { createRegistry } from './registry.js';
 import { createIdentity, createIdentityApi } from './identity.js';
@@ -114,18 +115,21 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         }
         return composeState({ phone, chat, home: host.getHomeChatRef?.() ?? null });
     }
-    const getBaseState = chatId => store.getLifeId() == null ? getStoryBase(chatId)
-        : composeState({ phone: store.getPhoneState(), chat: store.getChatState() });
+    const lifeBase = id => { const scope = store.scoped(id); return composeState({ phone: scope.getPhoneState(), chat: scope.getChatState() }); };
+    const getBaseState = chatId => store.getLifeId() == null ? getStoryBase(chatId) : lifeBase(store.getLifeId());
+    // 认占位只看存档原件，别为了几个编号把整份视图展开。
+    const show = (view, base, phone, isStory) => {
+        const hiddenCardIds = cardHolderIds(phone?.contacts ?? {}, base.appData, base.storyHome, isStory);
+        return Object.assign(withoutCardHolders(view, hiddenCardIds), { hiddenCardIds });
+    };
     function getStoryState(chatId = host.getChatId?.()) {
         const base = getStoryBase(chatId);
-        return floorApi ? floorApi.overlay(base, chatId) : base;
+        return show(floorApi?.overlay(base, chatId) ?? base, base, storyStore.getPhoneState(), true);
     }
     const getComposedState = (chatId = host.getChatId?.(), lifeId = store.getLifeId()) => {
-        if (lifeId != null) {
-            const scope = store.scoped(lifeId);
-            return composeState({ phone: scope.getPhoneState(), chat: scope.getChatState() });
-        }
-        return getStoryState(chatId);
+        if (lifeId == null) return getStoryState(chatId);
+        const base = lifeBase(lifeId);
+        return show(base, base, store.scoped(lifeId).getPhoneState(), false);
     };
 
     const imageVerdictIO = {
@@ -369,7 +373,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             return prepareBackground(file, host, () => kernel.guard());
         },
         uploadAvatar: file => prepareAvatar(file, host),
-        getPhoneState: () => publicBondPhone(ctx.arrivals.sealed(store.getPhoneState())),
+        getPhoneState: () => publicBondPhone(publicCardPhone(ctx.arrivals.sealed(store.getPhoneState()), store, host)),
         getCurrentHomeChat: () => host.getHomeChatRef?.() ?? null,
         getTransportStatus: () => subApi.status(),
         getTransportDiagnostics: () => subApi.getDiagnostics(),

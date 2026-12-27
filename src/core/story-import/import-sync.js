@@ -1,3 +1,4 @@
+import { isHolderName } from '../card-contacts.js';
 import { sameStoryChat, storyChatKey } from '../story-chat-key.js';
 import { settleByNotice, storyPayload } from '../../memory/story-media.js';
 import { displayTimeOf, planImport, scanChat } from '../../memory/story-import.js';
@@ -55,7 +56,7 @@ export function createImportSync(context, people, { importsAt }) {
         const floorMode = st.gated;
         const scan = scanChat(rows, { userNames: [...userNames, ...ownHandles(cards, userNames)], withSystem: floorMode });
         for (const it of scan) Object.assign(it, { chatId, storyKey });
-        const items = floorMode ? scan.filter(it => it.floor === st.latestIndex) : scan;
+        const items = scan.filter(it => (!floorMode || it.floor === st.latestIndex) && (it.group || !isHolderName(view, it.peer)));
         if (floorMode) {
             // 生成途中或本楼写不进去：先不认人，免得把路人误报成待确认
             if (st.generating || (st.readOnly && !st.historical)) return { ...EMPTY, pending: (view.pendingStoryImports ?? []).filter(p => p.status === 'pending').length };
@@ -113,7 +114,9 @@ export function createImportSync(context, people, { importsAt }) {
             mine.forEach((m, i) => {
                 if (m.kind === 'system_note') settleByNotice(mine.slice(0, i).filter(x => x.threadId === m.threadId), m.text);
             });
-            await ctx.floor.importStory(mine);
+            // 占位只是暂时不可见，早已导入本楼的消息也留在原路径。
+            const hidden = onRow.filter(message => view.hiddenCardIds?.has(message.threadId));
+            await ctx.floor.importStory([...mine, ...hidden].sort((a, b) => a.storyImportRef.lineIndex - b.storyImportRef.lineIndex));
         }
         const pendingChanged = JSON.stringify(plan.pending) !== JSON.stringify(prevPending);
         const phoneChanged = plan.add.length || plan.update.length || plan.remove.length;

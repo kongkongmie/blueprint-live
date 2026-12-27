@@ -33,7 +33,7 @@ export async function owner(v, back) {
         const cards = page.items.map(r => {
             const target = r.comment ? { kind:'comment',id:r.comment } : { kind:'post',id:r.post };
             return box(row(`<b>${reasons.get(r.reason) ?? '其他'} · ${r.hidden ? '已收起' : '可见'}</b><small>${stamp(r.time)}</small>`) +
-                `<p>举报人 ${esc(r.reporter)}<br>作者 ${esc(r.author)}</p><details><summary>查看内容（可能含成人内容）</summary><p>${esc(r.text || r.note)}</p>${fragment(r.card)}</details>` +
+                `<p>举报人 ${esc(r.reporter)}<br>作者 ${esc(r.author)}</p><details><summary>查看内容（可能含成人内容）</summary><p>${esc(r.text || r.note)}</p>${fragment(r.card,r.type,false,v.ctx.data)}</details>` +
                 row(moderate('恢复',{...target,action:'restore'}) + moderate('删除',{...target,action:'delete'}) + moderate('禁言',{action:'mute',member:r.author})));
         });
         paint('站长管理',box(field('Discord ID','member','',22) + row(['mute','unmute'].map((action,i) =>

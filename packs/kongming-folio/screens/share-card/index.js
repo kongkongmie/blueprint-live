@@ -11,8 +11,8 @@ export function openShare(el, ctx, type, id, picked) {
             draft.preview = opts => {
                 const result = preview(opts);
                 // 主脑没设头像时沿用聊天里的默认图标，打码时仍走通用头像。
-                if (opts.maskThem === false) for (const row of result.local.rows) {
-                    if (!row.mine && !row.avatar) row.avatar = brainFace;
+                if (opts.maskThem === false) for (const row of result.post.card.people) {
+                    if (!row.mine && !row.src) row.src = brainFace;
                 }
                 return result;
             };
@@ -33,7 +33,7 @@ export function openShare(el, ctx, type, id, picked) {
         el.after(page);
         el.style.display = 'none';
         ui.onLeave(close);
-        try { editor(page,ctx,draft,picked ? selected : selected?.slice(-4),close); }
+        try { editor(page,ctx,draft,picked ? selected : selected?.slice(-4),close,!picked); }
         catch (e) { close(); throw e; }
     } catch (e) { ui.toast(e.message); }
 }

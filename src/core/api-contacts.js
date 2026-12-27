@@ -1,5 +1,7 @@
+import { setFace } from './avatar/state.js';
+import { cardPersonProfile, dismissCardPerson, isHolderName, pendingCardPeople } from './card-contacts.js';
 import { cardMaterial } from '../memory/card-import.js';
-import { isCardHolder } from '../memory/card-kind.js';
+import { effectiveCardKind, matchesPerson } from '../memory/card-kind.js';
 // api 子模块：联系人（建档 / 加好友 / 人设与城市）。全局层写入，跨卡同名联系人 id 防撞车。
 import { baseId, currentHome, removeContact, switchSave } from '../storage/contact-saves.js';
 import { safeImageSrc } from '../media/sanitize.js';
@@ -37,9 +39,9 @@ export function requireContact(state, id) {
 }
 
 /** 新联系人 id 的统一规则（任务 R）：名字哈希优先，被占了才走「名字@chatId」分支。建档入口与正文导入共用。 */
-export function createContactIdFor({ store, getComposedState }) {
+export function createContactIdFor({ store }) {
     return function contactIdFor(name, chatId = null) {
-        const contacts = getComposedState(chatId).contacts;
+        const contacts = store.getPhoneState().contacts;
         const lifeId = store.getLifeId?.();
         const base = lifeId == null ? baseId(name) : baseId(`${lifeId}:${name}`);
         if (!contacts[base]) return base;
@@ -51,7 +53,7 @@ export function createContactIdFor({ store, getComposedState }) {
 }
 
 export function createContactsApi(ctx) {
-    const { host, store, clock, bus, getSettings, getComposedState } = ctx;
+    const { host, store, clock, bus, getSettings, getComposedState, getBaseState } = ctx;
     const contactIdFor = createContactIdFor(ctx);
     function matchesHome(c, chatId, home) {
         return isContactHomeChat(c, home) && String(home.chatId) === String(chatId);
@@ -77,24 +79,25 @@ export function createContactsApi(ctx) {
         return out;
     }
 
-    const cardKind = (view = getComposedState()) => view.appData?.cardKind ?? view.appData?.cardImport?.kind;
+    const cardKind = (view = getComposedState()) => effectiveCardKind(view.appData);
     const api = {
         findCurrentCardContact(raw = host.getCardRawSources?.()) {
             const chatId = host.getChatId?.();
             if (!raw?.charName || chatId == null) return null;
             const home = currentHome(host);
-            const matches = Object.values(getComposedState(chatId).contacts)
+            const matches = Object.values(getBaseState(chatId).contacts)
                 .filter(c => c.source !== 'story_anchor' && c.name === raw.charName && matchesHome(c, chatId, home));
             return matches[0] ?? null;
         },
         async ensureCurrentCardContact() {
             ctx.kernel.guard();
+            if (store.getLifeId() != null) return null;
             const chatId = host.getChatId?.();
             const raw = host.getCardRawSources?.();
             if (!raw?.charName || chatId == null) return null;
             const existing = api.findCurrentCardContact(raw);
             if (existing) return existing;
-            const id = existing?.id ?? contactIdFor(raw.charName, chatId);
+            const id = contactIdFor(raw.charName, chatId);
             const ref = currentHome(host);
             const home = normalizeHomeChat({ ...ref, chatId, avatar: raw.avatar || ref?.avatar, charName: raw.charName, isGroup: raw.isGroup ?? ref?.isGroup });
             const rows = host.getChat?.();
@@ -108,7 +111,7 @@ export function createContactsApi(ctx) {
                 if (saved) return null;
                 state.contacts[id] = createContact({
                     id, name: raw.charName, source: 'main_card', homeChat: home, addedAt: clock.now(),
-                    worldImportHolder: cardKind() === 'world',
+                    worldImportHolder: isHolderName(getComposedState(), raw.charName),
                     personaCard: raw.fields?.find(field => field.id === 'char_desc')?.content ?? '',
                 });
                 state.threads[id] ??= createThread(id);
@@ -117,10 +120,7 @@ export function createContactsApi(ctx) {
             if (out) bus.emit('contact:changed', { contactId: out.id });
             return out;
         },
-        getContacts() {
-            const view = getComposedState();
-            return Object.values(view.contacts).filter(contact => !isCardHolder(contact, view.appData));
-        },
+        getContacts: () => Object.values(getComposedState().contacts),
         getContact: id => getComposedState().contacts[id] ?? null,
         isContactInCurrentChat(contactId) {
             const c = getComposedState().contacts[contactId];
@@ -148,27 +148,23 @@ export function createContactsApi(ctx) {
         getPendingFriends() {
             const curChatId = host.getChatId?.();
             const inLife = store.getLifeId() != null;
-            const main = (inLife || cardKind() === 'world' ? [] : (host.getStoryCharacters?.() ?? []))
-                .filter(ch => !hasContactInCurrentChat(ch.name, curChatId))
-                .map(ch => ({ id: contactIdFor(ch.name, curChatId), name: ch.name, source: 'main_card', known: true, avatarFile: String(ch.avatar ?? ''), avatarUrl: safeImageSrc(host.getCharAvatar?.(ch.name, ch.avatar) ?? ''), personaCard: ch.description }));
-            // 整理设定时从世界书和正文里认出来的主要人物，还没加的
             const view = getComposedState(curChatId);
-            const known = new Set([...main.map(m => m.name), ...Object.values(view.contacts).filter(c => inLife || isContactHomeChat(c, curChatId)).flatMap(c => [c.name, c.remark, ...(c.aliases ?? [])])]);
+            const main = (inLife ? [] : (host.getStoryCharacters?.() ?? []))
+                .filter(ch => !isHolderName(view, ch.name) && !hasContactInCurrentChat(ch.name, curChatId))
+                .map(ch => ({ id: contactIdFor(ch.name, curChatId), name: ch.name, source: 'main_card', known: true, avatarFile: String(ch.avatar ?? ''), avatarUrl: safeImageSrc(host.getCharAvatar?.(ch.name, ch.avatar) ?? ''), personaCard: ch.description }));
+            const known = [...main.map(m => m.name), ...Object.values(view.contacts).filter(c => inLife || isContactHomeChat(c, curChatId)).flatMap(c => [c.name, c.remark, ...(c.aliases ?? [])])];
             const names = view.appData?.storyNames ?? {};
-            const gated = ctx.floor?.status().gated;
-            return [...main, ...(inLife ? (view.appData?.storyPeople ?? []) : (ctx.lorePeople?.list() ?? [])).filter(p => !p.dismissed && !known.has(p.name) && !p.aliases?.some(a => known.has(a)) && names[p.name]?.as !== 'nick')
-                .map(p => ({ id: gated ? storyPersonId(storyChatKey(currentHome(host)), p.name) : contactIdFor(p.name, curChatId), name: p.name, source: 'story_anchor', known: true, avatarFile: '', avatarUrl: '', npc: true, brief: p.brief ?? '', personaCard: p.text ?? (cardMaterial(view.appData?.cardImport)?.profiles.filter(row => row.name === p.name || row.aliases.includes(p.name)).map(row => row.text).join('\n\n') ?? ''), sources: p.sources }))];
+            const gated = !inLife && ctx.floor?.status().gated;
+            return [...main, ...pendingCardPeople(view.appData).filter(p => !p.dismissed && !isHolderName(view, p.name)
+                && !known.some(name => name && matchesPerson(name, p)) && names[p.name]?.as !== 'nick')
+                .map(p => ({ ...p, id: gated ? storyPersonId(storyChatKey(currentHome(host)), p.name) : contactIdFor(p.name, curChatId), source: 'story_anchor', known: true, avatarFile: '', avatarUrl: '', npc: true }))];
         },
         /** 灰头像里不想加的人：以后不再列出。 */
         async dismissPendingFriend(candidateId) {
             ctx.kernel.guard();
             const cand = api.getPendingFriends().find(c => c.id === candidateId && c.npc);
             if (!cand) throw new LiveError('rejected', '这位已经不在名单里了');
-            if (store.getLifeId() == null) await ctx.lorePeople.dismiss(cand.name);
-            else await store.mutateChat(chat => {
-                const person = chat.appData?.storyPeople?.find(row => row.name === cand.name);
-                if (person) person.dismissed = true;
-            });
+            await store.mutateChat(chat => dismissCardPerson(chat.appData, cand));
             bus.emit('contact:changed', {});
         },
         async addContactFromPending(candidateId) {
@@ -180,21 +176,26 @@ export function createContactsApi(ctx) {
             const view = getComposedState();
             const { worldCards, cardImport, worldPersonaOnly } = view.appData ?? {};
             if (cand.npc && cardKind(view) === 'world' && !worldCards?.length && !worldPersonaOnly) throw new LiveError('rejected', '请先整理这张世界卡');
-            const profiles = cardMaterial(cardImport)?.profiles.filter(person => person.name === cand.name || person.aliases.includes(cand.name)) ?? [];
+            const { fieldText, profiles } = cardPersonProfile(cardMaterial(cardImport), cand, cardKind(view));
+            if (cand.npc && (fieldText || (!profiles.length && cand.personaCard))) {
+                putLorePersona(lore, { text: fieldText || cand.personaCard, sources: cand.sources, fromCard: !!fieldText }, clock.now());
+            }
             if (cand.npc && profiles.length) syncLorePersonas(lore, profiles, clock.now());
-            else if (cand.npc && cand.personaCard) putLorePersona(lore, { text: cand.personaCard, sources: cand.sources }, clock.now());
             if (cand.npc && worldCards?.length) {
                 lore.profileDeck ??= { version: 1, cards: [] };
                 lore.profileDeck.cards.push(...structuredClone(worldCards));
             }
             if (cand.npc && store.getLifeId() != null && host.lifeMeet && cardImport?.avatar) Object.assign(lore, { cardAvatar: cardImport.avatar, cardOriginName: cardImport.name });
-            return addContact({ id: cand.id, name: cand.name, source: cand.source, personaCard: cand.personaCard, ...lore, ...(homeChat ? { homeChat } : {}) });
+            return addContact({ id: cand.id, name: cand.name, ...(cand.aliases?.length && { aliases: cand.aliases }), source: cand.source, personaCard: cand.personaCard, ...lore, ...(homeChat ? { homeChat } : {}) });
         },
         /** 手输名字加好友：「只能加正文里认识了的人」开着时，名字必须在正文楼层里出现过。 */
         async addContactByName(rawName) {
             const name = String(rawName ?? '').trim();
             if (!name) throw new LiveError('rejected', '名字不能为空');
             if (name.length > 24) throw new LiveError('rejected', '名字太长了');
+            if (isHolderName(getComposedState(), name)) throw new LiveError('rejected', '这是卡名，请选择卡里的角色');
+            const knownPerson = api.getPendingFriends().find(p => p.cardPerson && matchesPerson(name, p));
+            if (knownPerson) return api.addContactFromPending(knownPerson.id);
             const curChatId = host.getChatId?.();
             if (hasContactInCurrentChat(name, curChatId)) throw new LiveError('rejected', '已经是好友了');
             const main = (host.getStoryCharacters?.() ?? []).find(ch => ch.name === name);
@@ -221,7 +222,32 @@ export function createContactsApi(ctx) {
             });
             bus.emit('contact:changed', { contactId: id });
         },
+        async setPinned(id, pinned, expectedFloor = ctx.floor?.status()) {
+            const life = store.getLifeId();
+            const group = life == null && getComposedState().contacts[id]?.source === 'floor_group';
+            const write = group ? store.mutateChat : store.mutatePhone;
+            await write(state => {
+                ctx.kernel.guard();
+                if (life !== store.getLifeId() || id === 'brain') throw new LiveError('rejected', '请回到原来的聊天');
+                if (life == null) {
+                    const floor = ctx.floor.status();
+                    if (expectedFloor?.gated || floor.gated) requireWritableFloor(ctx, expectedFloor);
+                    else if (floor.generating || floor.historical || floor.unsupportedGroup) throw new LiveError('rejected', '现在只能看，不能改');
+                }
+                if (group) {
+                    const pins = state.appData.floorGroupPins ??= {};
+                    if (pinned) pins[id] = true;
+                    else delete pins[id];
+                } else requireContact(state, id).pinned = !!pinned;
+            });
+            bus.emit('contact:changed', { contactId: id });
+        },
         async updateContactNote(id, { bio, remark, avatar, signature, expectedFloor } = {}) {
+            if (avatar !== undefined && ctx.floorGate?.(id)) {
+                if (expectedFloor) requireWritableFloor(ctx, expectedFloor);
+                if (avatar !== getComposedState().contacts[id]?.avatar) await ctx.floor.setAvatar(id, normalizeAvatarInput(avatar));
+                avatar = undefined;
+            }
             const out = await store.mutatePhone(state => {
                 if (expectedFloor) requireWritableFloor(ctx, expectedFloor);
                 const c = requireContact(state, id);
@@ -229,7 +255,7 @@ export function createContactsApi(ctx) {
                 if (bio !== undefined) { c.personaCard = String(bio); c.loreAuto = false; }
                 if (remark !== undefined) c.remark = String(remark).trim().slice(0, 24);
                 if (signature !== undefined) c.signature = String(signature).trim().slice(0, 80);
-                if (avatar !== undefined) c.avatar = normalizeAvatarInput(avatar);
+                if (avatar !== undefined && avatar !== getComposedState().contacts[id]?.avatar) setFace(c, normalizeAvatarInput(avatar), clock.now());
                 return structuredClone(c);
             });
             bus.emit('contact:changed', { contactId: id });
@@ -264,10 +290,17 @@ export function createContactsApi(ctx) {
             const meeting = await ctx.lifeMeet?.status?.();
             if (meeting?.contactId === id && meeting.lifeId === lifeId && meeting.phase !== 'idle') throw new LiveError('rejected', '和 TA 的线下模式还没散场，先散场再删');
             await ctx.cadence.drop(id, new Error('联系人已删除'));
-            const scope = store.scoped(lifeId);
-            await scope.mutatePhone(p => removeContact(p, id));
-            await scope.mutateChat(chat => { delete chat.meetings?.[id]; delete chat.feed?.alts?.[id]; });
-            await store.mutateSettings(s => { delete s.lives[lifeId]?.dedicatedChats?.[id]; });
+            await store.mutateSettings(settings => {
+                const life = settings.lives[lifeId];
+                const contact = life?.phone.contacts[id];
+                if (!contact) return;
+                const { phone, chat } = life;
+                if (contact.source === 'story_anchor') dismissCardPerson(chat.appData, contact);
+                removeContact(phone, id);
+                delete chat.meetings?.[id];
+                delete chat.feed?.alts?.[id];
+                delete life.dedicatedChats?.[id];
+            });
             bus.emit('contact:changed', { contactId: id, deleted: true });
         },
         /** 改人设 / 网聊口吻（两种联系人都可以；不设上限）。 */
@@ -277,7 +310,7 @@ export function createContactsApi(ctx) {
                 c.profileUpdatedAt = clock.now();
                 if (persona !== undefined) { c.personaCard = String(persona ?? ''); c.loreAuto = false; }
                 if (chatVoice !== undefined) c.chatVoice = String(chatVoice ?? '');
-                if (avatar !== undefined) c.avatar = normalizeAvatarInput(avatar);
+                if (avatar !== undefined && avatar !== getComposedState().contacts[id]?.avatar) setFace(c, normalizeAvatarInput(avatar), clock.now());
                 return structuredClone(c);
             });
             bus.emit('contact:changed', { contactId: id });

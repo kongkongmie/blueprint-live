@@ -1,3 +1,4 @@
+import { resolveFloorFaces } from '../avatar/floor.js';
 import { floorBondPrompt, floorBondReply } from '../bond/floor-reply.js';
 import { CARD_TOKEN_LIMIT } from '../../memory/card-kind.js';
 import { LiveError } from '../errors.js';
@@ -17,7 +18,7 @@ import { roundsOf } from './floor-state.js';
 
 // 提示词和存档里不带的本地字段（草稿号、投递状态等）。
 const LOCAL_FIELDS = ['id', 'createdAt', 'displayTime', 'deliveryState', 'visibility', 'markedForStory', 'origin', 'turnId', 'bubbleIndex', 'archived', 'imagePending', 'seenByPeer', 'storyTime', 'bondRequest'];
-const REPLY_KINDS = new Set(['text', 'sticker', 'image', 'voice', 'transfer', 'redpacket', 'location', 'link', 'share', 'call', 'poke']);
+const REPLY_KINDS = new Set(['avatar', 'text', 'sticker', 'image', 'voice', 'transfer', 'redpacket', 'location', 'link', 'share', 'call', 'poke']);
 
 export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatPrompt, rich, bond) {
     const { ctx, host, kernel, bus, getSettings, subApi, getBaseState, clock, stickers, offsetMinutes, session, state, changed } = floor;
@@ -113,8 +114,9 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                     if (host.getChatId?.() !== s.chatId) throw reject('当前正文已切换，草稿仍在');
                 }
                 if (!operation) {
-                    const feeds = webFeeds(s, input, controller.signal);
-                    let { prompt, social, firstSend, caught: found } = promptFor(s, input, beforeReply, [], feeds);
+                    const bondOptions = s.group ? {} : floorBondPrompt(getSettings(), currentBond, request);
+                    const feeds = bondOptions.bondTask ? [] : webFeeds(s, input, controller.signal);
+                    let { prompt, social, firstSend, caught: found } = promptFor(s, input, beforeReply, [], feeds, bondOptions);
                     // 用户自己定的每次上限只管减旧内容，人设长得减不下来也照发。
                     if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || input.some(m => m.kind !== 'retracted' && !prompt.includedUserMsgIds.includes(m.id))) {
                         throw reject('当前输入超出手机提示词预算，请缩短后再发送');
@@ -139,7 +141,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                             if (action !== 'send') visionPatches.push({ id: message.id, set: { linkCard: links[i] } });
                             else bus.emit('message:queued', { threadId: thread.id, message: toPhoneMessage(message, s) });
                         });
-                        const rebuild = () => ({ prompt, social, caught: found } = promptFor(s, input, beforeReply, visionPatches, feeds));
+                        const rebuild = () => ({ prompt, social, caught: found } = promptFor(s, input, beforeReply, visionPatches, feeds, bondOptions));
                         rebuild();
                         if ((ctx.budgetTokens > 0 && prompt.meta.overBudget) || links.some((card, i) => card && !prompt.includedUserMsgIds.includes(input[i].id))) {
                             for (const card of links) if (card) delete card.text; // 装不下就不带网页正文，话照发
@@ -149,15 +151,9 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                     caught = action === 'send' && found && prompt.meta.blocks.some(block => block.id === 'peek_notice' && !block.empty);
                     bus.emit('message:typing', { threadId: thread.id, typing: true });
                     const seePictures = prompt.imageCandidates.length && getSettings().api.modelImages.enabled;
-                    const rule = s.group ? '' : floorBondPrompt(getSettings(), currentBond, request);
-                    const withRule = messages => rule ? [...messages, { role: 'system', content: rule }] : messages;
-                    const withPreparedRule = prepared => ({ ...prepared, messages: withRule(prepared.messages),
-                        ...(prepared.plainMessages && { plainMessages: withRule(prepared.plainMessages) }),
-                        ...(prepared.onImageRejected && { onImageRejected: async signal => withPreparedRule(await prepared.onImageRejected(signal)) }),
-                    });
-                    const result = await subApi.request({ messages: withRule(prompt.messages), ...(seePictures && { prepareMessages: async route => withPreparedRule(await withInputImages({
+                    const result = await subApi.request({ messages: prompt.messages, ...(seePictures && { prepareMessages: async route => withInputImages({
                         ...route, prompt, settings: getSettings().api.modelImages, read: host.readModelImage?.bind(host),
-                        rebuild: () => promptFor(s, input, beforeReply, visionPatches, feeds).prompt,
+                        rebuild: () => promptFor(s, input, beforeReply, visionPatches, feeds, bondOptions).prompt,
                         async caption(msgId, signal) {
                             const message = input.find(m => m.id === msgId);
                             const vision = message.vision ? null : await rich.caption(message, signal);
@@ -165,7 +161,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                             message.vision = vision; // 新发的随输入一起存；重抽的跟着新候选存
                             if (action !== 'send') visionPatches.push({ id: msgId, set: { vision } });
                         },
-                    })) }), maxTokens: ctx.maxTokens, signal: controller.signal });
+                    }) }), maxTokens: ctx.maxTokens, signal: controller.signal });
                     controller.signal.throwIfAborted();
                     const names = stickers?.knownNames?.(s.contact ?? null) ?? [];
                     const relationship = s.group ? null : floorBondReply(result.text, {
@@ -177,8 +173,12 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                     const swapped = webShares(parsed.bubbles, feeds), bubbles = swapped.bubbles;
                     sharedUrl = swapped.sharedUrl;
                     const history = session.read({ through: index, beforeReply }).messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s));
-                    const { messages, patches } = replyFrom(s, bubbles, action === 'send' ? [...history, ...input.map(m => toPhoneMessage(m, s))] : history, prompt.meta.innerVoiceRuleTokens > 0);
-                    if (!messages.length && !relationship?.delta) throw reject('角色没有返回可用的文字消息');
+                    const prior = action === 'send' ? [...history, ...input.map(m => toPhoneMessage(m, s))] : history;
+                    const ready = await resolveFloorFaces(ctx, prompt, bubbles, thread, prior);
+                    controller.signal.throwIfAborted();
+                    const { messages, patches } = replyFrom(s, ready, prior, prompt.meta.innerVoiceRuleTokens > 0);
+                    const ignoredAvatar = !messages.length && bubbles.some(item => item.kind === 'avatarChoice');
+                    if (!messages.length && !relationship?.delta && !ignoredAvatar) throw reject('角色没有返回可用的文字消息');
                     const notes = prompt.meta.blocks.some(b => b.id === 'notebook_rules' && !b.empty)
                         ? parsed?.notes?.map(note => ({ ...note, recordId: id() })) : null;
                     const events = candidateEvents(parsed.candidates, {
@@ -196,7 +196,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                     }
                     const sent = buildRoundRecord({ id: roundId, at: clock.now(), meta: prompt.meta, usage: result.usage, reply: result.text,
                         notebook: ctx.getComposedState(s.chatId).threads[thread.id]?.notebook });
-                    const reply = { id: id(), messages, ...(events.length && { events }), ...(sent && { sent }) };
+                    const reply = { id: id(), messages, ...(ignoredAvatar && { ignoredAvatar }), ...(events.length && { events }), ...(sent && { sent }) };
                     if (visionPatches.length || patches.length) reply.patches = [...visionPatches, ...patches];
                     operation = action === 'send'
                         ? { type: 'round', entry: { id: roundId, input, replies: [reply] } }

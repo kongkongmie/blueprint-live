@@ -44,6 +44,7 @@ export const MEMORY_MAP = Object.freeze([
         dm: '整本', brain: '整本', daily: '整本', ...pair('按设置带整本，或按当前话题挑选') } },
     { id: 'feed_context', group: '手机', title: '最近动态', from: '朋友圈与微博', scenes: {
         dm: '轮到顺便刷动态的那一轮才带，最近 8 帖', group: '只有正文里的群会带，轮到顺便刷动态的那一轮，最近 8 帖', feed: '最近 8 帖', peek: 'TA 最近 12 帖', summary: 'TA 参与过的' } },
+    { id: 'avatar_rules', group: '手机', title: '头像盒', from: '备注和资料', scenes: { dm: '可见的头像名和最近发的图', group: '按成员列出可选头像', brain: '主脑自己的头像盒', schedule: '到点复核可见性' } },
     { id: 'peek_notice', group: '手机', title: '翻过 TA 手机之后', from: '查手机', scenes: { dm: '动过手的痕迹只带一次；TA 惦记的事和你翻开过的内容带三天', brain: '只带主脑自己的查手机记录，察觉后标为已说过' } },
     { id: 'recent_phone', group: '手机', title: '在这之前的手机聊天', from: '手机聊天原文', scenes: { stage: '最近 8 条', novel: '最近 8 条，酒馆长文只带本次小结之后的聊天', call: '最近 16 条', stay: '最近 16 条', letter: '最近 24 条，加最近 3 段剧情的摘要', trip: '最近 24 条，加最近 3 段剧情的摘要', diary: '最近 24 条，加最近 3 段剧情的摘要', heart: '最近 24 条，加最近 3 段剧情的摘要' } },
     { id: 'group_recent', group: '手机', title: '群里最近聊的', from: 'TA 也在的群', scenes: { dm: '三天内，最多 2 个群各 12 条', ...pair('三天内，最多 2 个群各 12 条') } },

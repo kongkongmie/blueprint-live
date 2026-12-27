@@ -11,6 +11,7 @@ import { LiveError } from './errors.js';
 import { composeState } from './state-view.js';
 
 const MAX_TEXT = 500;
+const MAX_LINES = 20;
 const RING_AFTER = 4000; // TA 的「未接来电」后面没有别的话，才当成正在打来
 const RING_FOR = 25000;
 // TA 说完就挂的那几句也算进时长：大约一秒四个字。
@@ -143,8 +144,8 @@ export function createCall(ctx) {
         silence();
         if (!kernel.isEnabled() || lifeId == null || call && call.phase !== 'ended' || ctx.lifeMeet?.paused?.(lifeId)) return;
         const waiting = () => store.getLifeId() === lifeId && missedBy(store.getPhoneState()?.threads?.[threadId], msgId);
-        const who = store.getPhoneState()?.contacts[threadId];
-        if (!waiting() || who?.kind === 'group') return;
+        const who = ctx.getComposedState().contacts[threadId];
+        if (!waiting() || !who || who.kind === 'group') return;
         ring = { lifeId, contactId: threadId, msgId, on: false };
         ringTimer = kernel.timers.setTimeout(() => {
             if (!waiting()) return silence();
@@ -170,7 +171,7 @@ export function createCall(ctx) {
                 ready();
                 const lifeId = store.getLifeId();
                 if (bondReason(store.getPhoneState()?.threads[contactId]?.bond)) await assertCanChat(ctx, contactId, { discover: true, call: true });
-                const contact = store.getPhoneState()?.contacts?.[contactId];
+                const contact = ctx.getComposedState().contacts[contactId];
                 if (lifeId == null || !contact || contact.kind === 'group') throw new LiveError('rejected', '现在只能给人生里的联系人打电话');
                 if (ctx.lifeMeet?.paused?.(lifeId)) throw new LiveError('rejected', '线下模式进行中，散场之后再打');
                 if (ctx.stay?.with(contactId)) throw new LiveError('rejected', '正在一起待着，先结束再打');
@@ -184,11 +185,12 @@ export function createCall(ctx) {
                 await ask(incoming ? 'answer' : 'dial');
                 return snapshot();
             },
-            async say(text) {
+            /** 一句或几句一起说，只请求一次。 */
+            async say(texts) {
                 talking();
-                const line = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
-                if (!line || call.busy) return snapshot();
-                call.lines.push({ who: 'me', text: line });
+                const said = [texts].flat().map(t => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT)).filter(Boolean).slice(0, MAX_LINES);
+                if (!said.length || call.busy) return snapshot();
+                call.lines.push(...said.map(text => ({ who: 'me', text })));
                 await ask('say');
                 return snapshot();
             },

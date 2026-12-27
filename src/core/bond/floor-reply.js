@@ -1,5 +1,5 @@
 import { takeBond } from '../../memory/bond-lines.js';
-import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
+import { resolvePrompt } from '../../memory/prompts.js';
 import { bondDelta } from './floor.js';
 import { bondReason, emptyBond, voidOpenVisits } from './state.js';
 
@@ -33,7 +33,7 @@ export function floorBondReply(raw, { bond = emptyBond(), request, settings, sto
 }
 
 export function floorBondPrompt(settings, bond, request) {
-    if (request) return renderTemplate(resolvePrompt('bond_answer', settings).text, { lines: request.lines.join('｜') || '（无）' });
-    if (bondReason(bond)) return resolvePrompt('bond_floor_disconnected', settings).text;
-    return settings.rules.bondByThem === false ? '' : resolvePrompt('bond_chat', settings).text;
+    if (request) return { bondTask: { id: 'bond_answer' } };
+    if (bondReason(bond)) return { bondTask: { id: 'bond_floor_disconnected' } };
+    return { bondChat: settings.rules.bondByThem === false ? '' : resolvePrompt('bond_chat', settings).text };
 }

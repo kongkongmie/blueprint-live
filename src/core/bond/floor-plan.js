@@ -78,9 +78,9 @@ export function createFloorPlanWriter(floor, position, promptFor) {
     return async (s, snapshot, attempt, relation, id) => {
         try {
             if (!valid(snapshot) || !subApi.status({ manual: false }).configured) return;
-            const { prompt } = promptFor(s, []);
-            const rule = bondPlanInput(getSettings(), relation, { declined: attempt === 2 });
-            const result = await subApi.request({ messages: [...prompt.messages, { role: 'user', content: rule }],
+            const bondTask = bondPlanInput(getSettings(), relation, { declined: attempt === 2 });
+            const { prompt } = promptFor(s, [], undefined, [], [], { bondTask });
+            const result = await subApi.request({ messages: prompt.messages,
                 manual: false, purpose: 'bond-plan', priority: 'background', allowEmpty: true });
             const actions = scheduleFloorPlan(result.text ?? '', ctx.floorPlanRandom);
             if (!actions.length || !valid(snapshot) || busy()) return;

@@ -25,7 +25,7 @@
 #bp-live-root .lv-pz-avatar {background:var(--lv-accent-soft); color:var(--lv-accent-ink); display:grid;place-items:center; width:30px; height:30px; border-radius:50%;}
 #bp-live-root .lv-pz-cover {display:flex; align-items:center; justify-content:center; gap:8px; background:var(--lv-folio-plate); color:var(--lv-folio-leaf); padding:25px 6px; border-radius:var(--lv-r-s); margin-top:12px;}
 #bp-live-root .lv-pz-fragment {padding:12px; margin:10px 0 2px; background:var(--lv-sheet); border-radius:var(--lv-r-s); font-size:calc(15px*var(--lv-fs));}
-#bp-live-root .lv-pz-trim {max-height:210px; overflow:hidden; mask-image:linear-gradient(to bottom,var(--lv-ink) 92%,var(--lv-clear));}
+#bp-live-root .lv-pz-trim {max-height:280px; overflow:hidden; mask-image:linear-gradient(to bottom,var(--lv-ink) 92%,var(--lv-clear));}
 #bp-live-root .lv-pz-line {display:flex; flex-direction:column; align-items:flex-start;}
 #bp-live-root .lv-pz-line p {background:var(--lv-surface); color:var(--lv-bubble-ta-ink); border-radius:2px 12px 12px; padding:8px 12px; max-width:90%; margin:3px 0 6px;}
 #bp-live-root .lv-pz-self {align-items:flex-end;}
@@ -56,7 +56,7 @@
 #bp-live-root .lv-sc-save small {text-align:center;color:var(--lv-ink-muted);}
 #bp-live-root .lv-sc-dest small {color:var(--lv-ink-muted);}
 #bp-live-root .lv-sc-photo-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}
-#bp-live-root .lv-sc-photo-actions .lv-btn, #bp-live-root .lv-sc-save .lv-btn, #bp-live-root .lv-sc-open {min-height:48px;min-width:48px;}
+#bp-live-root .lv-sc-photo-actions .lv-btn, #bp-live-root .lv-sc-save .lv-btn {min-height:48px;min-width:48px;}
 
 #bp-live-root .lv-pz-line {position:relative;padding-left:38px;margin-block:7px;}
 #bp-live-root .lv-pz-self {padding:0 38px 0 0;}
@@ -64,8 +64,6 @@
 #bp-live-root .lv-pz-self .lv-pz-face {left:auto;right:0;background:var(--lv-accent-soft);color:var(--lv-accent-ink);}
 #bp-live-root .lv-pz-fragment {border:1px solid var(--lv-border);outline:1px solid var(--lv-border-soft);outline-offset:-5px;padding:17px;}
 
-#bp-live-root .lv-pz-face i {width:8px;height:8px;background:currentColor;border-radius:50%;margin-bottom:8px;}
-#bp-live-root .lv-pz-face i::after {content:"";display:block;width:16px;height:8px;border-radius:8px 8px 3px 3px;background:currentColor;transform:translate(-4px,10px);}
 #bp-live-root .lv-sc-page .lv-topact {white-space:nowrap;min-height:48px;}
 #bp-live-root .lv-sc-flags + .lv-sc-flags {margin-top:8px;}
 
@@ -84,3 +82,49 @@
 #bp-live-root .lv-sc-picker [aria-pressed]::after {content:"";grid-area:1/2/3/3;align-self:center;text-align:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--lv-border);}
 #bp-live-root .lv-sc-picker [aria-pressed=true] {background:var(--lv-accent-soft);}
 #bp-live-root .lv-sc-picker [aria-pressed=true]::after {content:"✓";background:var(--lv-accent);color:var(--lv-on-accent);line-height:20px;}
+
+#bp-live-root .lv-pz-avatar, #bp-live-root .lv-pz-tile {position:relative;overflow:hidden;flex:none;}
+#bp-live-root .lv-pz-tile {display:grid;place-items:center;aspect-ratio:1;background:var(--lv-accent-soft);border-radius:8px;min-width:0;}
+#bp-live-root :is(.lv-pz-avatar,.lv-pz-tile) img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+#bp-live-root .lv-pz-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-block:8px;}
+#bp-live-root .lv-pz-grid :only-child {grid-column:1/-1;aspect-ratio:4/3;}
+#bp-live-root .lv-pz-shot {width:min(190px,100%);}
+#bp-live-root .lv-pz-shot .lv-pz-tile {aspect-ratio:4/3;}
+#bp-live-root .lv-pz-art {width:92px;}
+#bp-live-root .lv-pz-art img {object-fit:contain;background:var(--lv-sheet);}
+#bp-live-root .lv-pz-line .lv-pz-money {background:var(--lv-gold-soft);color:var(--lv-gold-ink);padding:14px;}
+#bp-live-root .lv-pz-fragment {overflow-wrap:anywhere;white-space:pre-wrap;text-wrap:pretty;}
+
+#bp-live-root .lv-sc-tools .lv-sc-flags {flex-wrap:nowrap;overflow-x:auto;padding-block:6px;}
+#bp-live-root .lv-sc-flags .lv-btn {flex:none;min-height:40px;}
+#bp-live-root .lv-sc-tools .lv-primary {background:var(--lv-accent-soft);color:var(--lv-accent-ink);}
+#bp-live-root .lv-sc-tools .lv-pz-row .lv-btn {flex:1;margin:0;}
+
+#bp-live-root .lv-pz-portrait {text-align:center;padding:12% 0 6%;color:var(--lv-accent-ink);}
+#bp-live-root .lv-pz-portrait img {width:86px;height:86px;border-radius:50%;object-fit:cover;}
+
+#bp-live-root .lv-pz-story {padding:16px 0;border-bottom:1px solid var(--lv-border);font-size:calc(15px*var(--lv-fs));}
+#bp-live-root .lv-pz-row .lv-pz-person:first-child {margin:0;padding:0;display:flex;align-items:center;gap:8px;color:var(--lv-accent-ink);white-space:normal;}
+#bp-live-root .lv-pz-person b {min-width:0;}
+#bp-live-root .lv-pz-story .lv-pz-fragment {border:none;outline:none;padding:12px;background:var(--lv-surface);}
+#bp-live-root .lv-pz-empty {padding:20% 0;text-align:center;color:var(--lv-ink-muted);}
+#bp-live-root .lv-pz-like[aria-pressed=true] {color:var(--lv-gold-ink);background:var(--lv-gold-soft);border-radius:12px;}
+#bp-live-root .lv-pz-compose {position:sticky;bottom:0;background:var(--lv-sheet);padding:8px 14px;margin:0 -16px;border-top:1px solid var(--lv-border);}
+#bp-live-root .lv-pz-compose textarea {min-height:40px;resize:none;}
+#bp-live-root .lv-pz:has(.lv-pz-compose) {padding-bottom:0;}
+#bp-live-root .lv-pz-intro .lv-pz-avatar {width:64px;height:64px;}
+
+#bp-live-root[data-mode=night] .lv-pz-art img {background:var(--lv-ink);}
+
+#bp-live-root .lv-btn.lv-sc-open {
+    box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center;
+    place-self:center; flex:0 0 68px; width:68px; min-width:68px; height:44px; min-height:44px;
+    padding:0; border:1px solid var(--lv-border); border-radius:var(--lv-r-s);
+    background:var(--lv-accent-soft); color:var(--lv-accent-ink); font-size:calc(14px*var(--lv-fs));
+    line-height:1.4; font-weight:500; white-space:nowrap;
+}
+#bp-live-root .lv-sc-photo-actions .lv-btn.lv-sc-open {min-height:44px;}
+#bp-live-root .lv-pz-avatar i {width:8px;height:8px;background:currentColor;border-radius:50%;margin-bottom:8px;}
+#bp-live-root .lv-pz-avatar i::after {content:"";display:block;width:16px;height:8px;border-radius:8px 8px 3px 3px;background:currentColor;transform:translate(-4px,10px);}
+
+#bp-live-root .lv-pz-story .lv-pz-inline {min-height:0;padding:3px 0;color:var(--lv-accent-ink);font-weight:600;white-space:normal;}

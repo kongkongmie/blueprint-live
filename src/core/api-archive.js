@@ -76,6 +76,9 @@ export function createArchiveModule(ctx) {
                     }).length;
                     if (sealableCount !== batchIds.size) { aborted = 'conflict'; return; }
 
+                    for (const m of batch.values()) if (m.kind === 'avatar') {
+                        (t.archivedFaces ??= []).push({ kind: m.kind, avatar: m.avatar, createdAt: m.createdAt, from: m.from });
+                    }
                     t.hotMessages = hot.filter(m => !m || !batchIds.has(m.id));
                     shardMeta = {
                         seq: plan.seq,

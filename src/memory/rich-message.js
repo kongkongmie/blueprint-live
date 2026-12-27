@@ -23,6 +23,8 @@ export function userRichPayload(p, allowLocalData) {
     return richPayload(p, allowLocalData);
 }
 
+export const avatarChoice = body => ({ kind: 'avatarChoice', choice: clean(body) });
+
 export function richPayload(p, allowLocalData = false) {
     const kind = p.kind;
     const desc = clean(p.desc);

@@ -80,6 +80,17 @@ export function createChatEdit(ctx) {
 
     const api = {
         available,
+        async clearHistory(id, { confirm } = {}) {
+            if (confirm !== true) throw new LiveError('rejected', '删除聊天需要明确确认');
+            const scope = requireThread(id);
+            await stop(id);
+            await scope.mutatePhone(phone => {
+                const old = phone.threads[id];
+                install(phone, id, { ...old, archivedFaces: [], hotMessages: [], archiveShards: [], draftMessages: [], lastReadMsgId: null,
+                    softSummaryCursor: { ...old.softSummaryCursor, lastMsgId: null, newMessagesSince: 0 } });
+            });
+            changed(id);
+        },
         /** 删掉选中的消息，返回能放回去的凭据。TA 已经记下的日记和小本本不动。 */
         async deleteMessages(threadId, messageIds) {
             const scope = requireThread(threadId);

@@ -1,3 +1,4 @@
+import { avatarBox } from './avatar/box.js';
 // 空明手札 · 我的身份：名字、头像、人设，以及从酒馆人设 / 别的人生里挑一个现成的。
 // 人生里可以改全部；剧情里的手机名字跟随酒馆。开局页还没有人生，用 draft 模式先存着。
 import { shownName } from '../../../src/apps/kit.js';
@@ -42,6 +43,7 @@ export function openIdentity(ctx, { draft = null, target, onSaved } = {}) {
         <div class="lv-me-id"><label class="lv-btn lv-me-face" title="更换头像"><span data-face>${face({ avatar: shown() })}</span><small>换头像</small><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="更换头像" class="lv-filepick"></label>
         ${editable ? `<label class="lv-field">名字<input name="name" maxlength="40" value="${esc(now.name)}" placeholder="TA 会这样叫你"></label>`
             : `<div class="lv-me-fixed"><b>${esc(now.name || '用户')}</b><small>名字跟随酒馆当前人设</small></div>`}</div>
+        ${!draft && data.avatarBox ? btn('faces', '从头像盒选', 'lv-paperbtn') : ''}
         ${choices.length ? `<details class="lv-me-choices"><summary>换成现成的身份 <small>${choices.length} 个</small>${icon('down', 14)}</summary><div>${choices.map((who, i) =>
             btn('use:' + i, `${face(who)}<span><b>${esc(who.name)}</b><small>${esc([who.label, snippet(who.persona)].filter(Boolean).join(' · '))}</small></span>`, 'lv-me-choice')).join('')}</div></details>` : ''}
         ${!editable && profile.tavern ? `<div class="lv-journal-paper"><b>酒馆当前人设</b>${longText(profile.tavern)}</div>` : ''}
@@ -70,6 +72,7 @@ export function openIdentity(ctx, { draft = null, target, onSaved } = {}) {
                 catch (error) { showError(ctx, error); }
             };
             wire(sheet, {
+                faces: () => avatarBox(ctx, 'me', sheet, value => { avatar = value; paintFace(); }),
                 use: index => {
                     const who = choices[Number(index)];
                     field('name').value = who.name;

@@ -1,11 +1,14 @@
-import { shownName } from '../../../../src/apps/kit.js';
+import { avatarBox } from '../avatar/box.js';
+import { chatImageSrc, shownName } from '../../../../src/apps/kit.js';
 import { openNotebook } from '../notebook.js';
-import { btn, esc, icon, portrait } from '../../parts.js';
+import { btn, esc, heading, icon, portrait } from '../../parts.js';
 import { wire } from '../shared.js';
 import { openPeek } from '../peek.js';
 import { openContactEditSheet } from './profile-edit.js';
 import { profileBond } from '../bond/profile.js';
-import { nickBlock } from '../nickname.js';
+import { canCallContact, writableChat } from '../../../../src/apps/contacts-view.js';
+import { personDetails } from '../person-home.js';
+import { openNickSheet } from '../nickname.js';
 
 export function openOfflineMeetSheet(ctx, contact) {
     const { ui } = ctx;
@@ -19,37 +22,67 @@ export function openOfflineMeetSheet(ctx, contact) {
     );
 }
 
-export function openContactProfileSheet(ctx, contactId, { onUpdated } = {}) {
-    const { data, ui } = ctx, c = data.getContact(contactId);
-    if (!c) return;
-    const again = () => openContactProfileSheet(ctx, contactId, { onUpdated });
-    const on = ctx.isEnabled(), life = data.context?.get().type === 'life';
+
+export function contactOptions(ctx, c) {
+    const { data, ui } = ctx;
+    const again = () => { ui.closeSheet(); ui.refresh(); };
     const bond = profileBond(ctx, c, again);
-    const book = data.getNotebook?.(contactId) ?? {};
-    const pact = data.getAgreements(contactId, 'active')[0];
-    const post = data.feed?.list('moments').find(p => p.author.kind === 'contact' && p.author.contactId === contactId);
-    const from = c.isBrain ? '主脑' : c.personaSource === 'phone' ? (life ? '' : '纯手机好友') : `来自${c.homeChat?.charName ? `《${c.homeChat.charName}》` : '正文'}`;
-    const head = nickBlock(ctx, c, { extra: [from, c.city], onSaved: () => onUpdated?.() });
-    const line = (name, text, act = '') => (text ? `<div><dt>${name}</dt><dd>${esc(text)}</dd>${act}</div>` : '');
-    const about = String(c.signature || (c.personaCard ?? '').replace(/\s+/g, ' ').trim()).slice(0, 90);
-    const actions = [
-        [data.peek && on && !c.isBrain, 'peek', 'phone', '查手机'],
-        [life && data.lifeMeet && on && !c.isBrain, `go:chat/${contactId}/pages`, 'meet', '线下模式'],
-        [life && data.diary && !c.isBrain, `go:diary/${contactId}`, 'book', '交换日记'],
-        [!c.isBrain, 'go:schedule', 'schedule', '日程'],
-    ].filter(([show]) => show);
-    ui.sheet(`<header class="lv-who">${portrait(c, '', data.getContactAvatar?.(contactId) ?? '')}${head.html}</header>
-        ${about ? `<p class="lv-whoabout">${esc(about)}${about.length === 90 ? '…' : ''}</p>` : ''}
-        ${actions.length ? `<nav class="lv-whoacts" aria-label="和 TA">${actions.map(([, act, glyph, name]) => btn(act, `${icon(glyph, 22)}<span>${name}</span>`)).join('')}</nav>` : ''}
-        <dl class="lv-whofacts">${line('你们', book.relation?.text || (c.isBrain ? '' : '还没写。聊久了，TA 会自己记下'), !c.isBrain && on && data.getNotebook ? btn('journal:relation', '改', 'lv-link', '改你们的关系') : '')}${line('此刻', c.doing)}${line('约定', pact && [pact.text, pact.whenText].filter(Boolean).join(' · '))}${line('朋友圈', post?.text)}</dl>
-        ${bond.html}<div class="lv-sheetactions">${btn('edit-profile', '编辑档案', 'lv-paperbtn')}${btn('close', '关闭', 'lv-link')}</div>`, {
-        ariaLabel: `${shownName(c)}的资料`,
-        wire: sheet => wire(sheet, {
-            ...head.handlers,
+    const remove = data.deleteContact && data.context?.get().lifeId != null;
+    return {
+        html: btn('rename-nick', '改备注', 'lv-paperbtn') + bond.html
+            + (remove ? btn('erase', '删除联系人', 'lv-paperbtn lv-life-danger') : ''),
+        handlers: {
+            'rename-nick': () => openNickSheet(ctx, c.id, { onSaved: again }),
             relation: bond.relation,
-            peek: () => openPeek(ctx, contactId, again),
-            journal: tab => openNotebook(ctx, contactId, tab, again),
-            'edit-profile': () => openContactEditSheet(ctx, contactId, { onUpdated, onBack: again }),
-        }),
+            erase: () => openContactEditSheet(ctx, c.id, { deleting: true }),
+        },
+    };
+}
+
+export function contactProfile(el, ctx, id) {
+    const { data, ui } = ctx, c = data.getContact(id);
+    if (!c || c.isBrain || c.kind === 'group') return ui.navigate('chat/' + id);
+    const life = data.context?.get().type === 'life', on = writableChat(data);
+    const again = () => { ui.closeSheet(); ui.refresh(); };
+    const details = personDetails(ctx, id);
+    const book = data.getNotebook?.(id) ?? {};
+    const pact = data.getAgreements(id, 'active')[0];
+    const posts = data.feed?.list('moments').filter(p => p.author.kind !== 'alt' && p.author.contactId === id &&
+        (p.visibleTo == null || p.visibleTo === 'all' || Array.isArray(p.visibleTo) && p.visibleTo.includes('me'))) ?? [];
+    const images = post => (post.images ?? []).map(i => chatImageSrc(i.src)).filter(Boolean);
+    const pic = src => `<img loading="lazy" src="${esc(src)}" alt="动态配图">`;
+    const samples = posts.flatMap(images).slice(0, 3).map(pic).join('');
+    const from = c.personaSource === 'phone' ? '手机好友' : c.homeChat?.charName || '正文';
+    const line = (name, value) => value ? `<div><dt>${name}</dt><dd>${esc(value)}</dd></div>` : '';
+    const action = (act, label) => btn(act, label + icon('right', 16), 'lv-cardrow');
+    const back = ui.contactBack?.('chat/' + id) || 'chat/' + id;
+    const path = 'go:chat/' + id;
+    el.innerHTML = heading({ back, title: '个人资料', right: on ? btn('options', icon('more',20), 'lv-iconbtn', '更多操作') : '' })
+        + `<div class="lv-folio lv-scroll lv-contactpage">
+        <header class="lv-who">${on && data.avatarBox ? btn('faces', portrait(c, '', data.getContactAvatar?.(id)), 'lv-face-open', '头像盒') : portrait(c, '', data.getContactAvatar?.(id))}
+            <div><h2>${esc(shownName(c))}</h2><small>本名　${esc(c.name)}<br>地区　${esc(c.city || '未填写')}</small></div></header>
+        <p class="lv-whoabout">${esc(c.signature || '还没有签名')}</p>
+        <section>${on ? action('edit-profile', '备注和资料') : ''}
+        ${action('timeline', '朋友圈<span>' + (samples || esc(posts[0]?.text || '暂无动态')) + '</span>')}
+        <details><summary class="lv-cardrow">更多${icon('right',16)}</summary>
+        <dl class="lv-whofacts">${line('你们', book.relation?.text)}${line('此刻', c.doing)}${line('约定', pact && [pact.text,pact.whenText].filter(Boolean).join(' · '))}${line('来源',from)}</dl>
+        ${on && data.getNotebook ? action('journal:relation','关系和小本本') : ''}
+        ${life && data.diary ? action('go:diary/' + id,'交换日记') : ''}
+        ${action('go:schedule','日程')}${on && data.peek ? action('peek','查手机') : ''}
+        <div data-private>${details.html}</div></details></section>
+        <nav>${btn(path, on ? '发消息' : '查看聊天', 'lv-primary')}
+        ${on && canCallContact(data,c) ? btn(path + '/call', '打电话','lv-paperbtn') : ''}
+        ${on && (life ? data.lifeMeet : c.personaSource !== 'phone') ? btn(path + (life ? '/pages' : '/meet'),'线下','lv-paperbtn') : ''}</nav></div>`;
+    details.wire(el.querySelector('[data-private]'));
+    wire(el, {
+        faces: () => avatarBox(ctx, id, null, again),
+        options: () => {
+            const opts = contactOptions(ctx, c);
+            ui.sheet('<div class="lv-morelist">' + opts.html + '</div>', { ariaLabel: '更多操作', wire: box => wire(box, opts.handlers) });
+        },
+        timeline: () => ui.navigate('moments/of/' + id),
+        peek: () => openPeek(ctx, id, again),
+        journal: tab => openNotebook(ctx, id, tab, again),
+        'edit-profile': () => openContactEditSheet(ctx, id, { onUpdated: again, onBack: again }),
     });
 }

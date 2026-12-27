@@ -1,6 +1,6 @@
 import { shownName } from '../../../../src/apps/kit.js';
 import { esc } from '../../parts.js';
-import { row, box, check } from './view.js';
+import { row, check } from './view.js';
 import { byline } from './cards.js';
 
 export function composer(v,post,comments,refresh) {
@@ -10,15 +10,13 @@ export function composer(v,post,comments,refresh) {
     let reply, text = '', anonymous = forced, index = 0, retry;
     function remember() {
         text = get('comment').value; anonymous = get('anonymous').checked;
-        index = Number(get('actor')?.value || 0);
     }
     function restore() {
         get('comment').value = text;
         get('anonymous').checked = anonymous; get('anonymous').disabled = !!forced;
-        if (get('actor')) get('actor').value = String(index);
     }
     function target(c) {
-        remember(); reply = c; retry = null; refresh();
+        remember(); reply = c; retry = null; refresh(v.top());
         get('comment').focus();
     }
     async function send(asActor, again = false) {
@@ -39,17 +37,25 @@ export function composer(v,post,comments,refresh) {
         refresh(v.top());
         const first = await api.comments(post.id);
         Object.assign(comments,first);
+        post.preview=first.items.slice(0,2);
         if (v.active()) refresh(v.top());
     }
     function render() {
-        const role = people.length ? '<label class="lv-field">发言角色<select name="actor">' +
-            people.map((c,i) => '<option value="' + i + '">' + esc(shownName(c)) + (c.remark ? '（公开署名 ' + esc(c.name) + '）' : '') + '</option>').join('') +
-            '</select></label><small>使用你的副 API，写完直接公开发送。</small>' +
-            row(retry ? button('重发上一条角色评论',() => send(true,true),'lv-paperbtn') :
-                button('让 TA 说一句',() => send(true),'lv-paperbtn')) : '';
-        return box((reply ? row('<b>回复 ' + esc(byline(reply)) + '</b>' + button('取消回复',() => target(null))) : '') +
-            '<label class="lv-field">写评论<textarea name="comment" rows="2" maxlength="800"></textarea></label>' +
-            row(check('anonymous','匿名') + button('发送',() => send(false),'lv-primary')) + role);
+        const role = people.length ? button(retry?'重发角色评论':'让 TA 说一句',()=>{
+            if (retry) return send(true,true);
+            ui.sheet('<h2>让谁来说？</h2><p>用副 API 写好后直接发出。</p>'+people.map((c,i)=>
+                '<button type="button" class="lv-btn lv-paperbtn lv-pz-reason" data-index="'+i+'">'+esc(shownName(c))+
+                (c.remark?'（署名 '+esc(c.name)+'）':'')+'</button>').join(''),{
+                ariaLabel:'选择角色',wire(sheet,close) {
+                    for (const b of sheet.querySelectorAll('[data-index]')) b.onclick=()=>{
+                        index=Number(b.dataset.index); close(); void v.run(()=>send(true));
+                    };
+                },
+            });
+        }) : '';
+        return '<footer class="lv-pz-compose">'+(reply?row('<b>回复 '+esc(byline(reply))+'</b>'+button('取消回复',()=>target(null))):'')+
+            '<label class="lv-field"><textarea aria-label="写评论" placeholder="写评论…" name="comment" rows="1" maxlength="800"></textarea></label>'+
+            row(check('anonymous','匿名')+role+button('发送',()=>send(false),'lv-primary'))+'</footer>';
     }
     return { render, remember, restore, reply:c => button('回复',() => target(c)) };
 }

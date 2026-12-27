@@ -55,7 +55,7 @@ export function visiblePosts(state, ids) {
     const contacts = state.contacts ?? {};
     const out = [];
     for (const raw of state.feed?.posts ?? []) {
-        const post = visibleBondPost(state.threads, raw, { viewers: ids });
+        const post = visibleBondPost(state.threads, raw, { viewers: ids, exclude: state.hiddenCardIds });
         if (!post) continue;
         if (post.app === 'weibo') { out.push(post); continue; }
         if (!ids.length || !ids.every(id => contacts[id] && canSee(post, id))) continue;

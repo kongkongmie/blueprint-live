@@ -18,7 +18,7 @@ export function createBondAnswer(ctx) {
             const relation = bondPrompt(getSettings(), 'bond_relationship', { mine: bond?.mine, theirs: bond?.theirs });
             const text = await askBond(ctx, {
                 lifeId, scope, contactId, purpose: 'bond-answer',
-                input: [relation, bondPrompt(getSettings(), 'bond_answer', { lines: request.lines.join('｜') })].filter(Boolean).join('\n'),
+                input: [relation, ...request.lines].filter(Boolean).join('\n'), bondTask: { id: 'bond_answer' },
             });
             if (text == null) return;
             const { text: ordinary, act } = takeBond(text, { awaiting: true, kinds: ['answer'] });

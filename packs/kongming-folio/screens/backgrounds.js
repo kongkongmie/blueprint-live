@@ -28,6 +28,8 @@ export function keepBackdrop(root, paint) {
         && next.dataset.bg === old.dataset.bg && next.dataset.sky === old.dataset.sky
         && next.getAttribute('style') === old.getAttribute('style')) next.replaceWith(old);
 }
+/** 图读完了却没标记的壁纸：重画时换新的。 */
+export const staleBackdrop = node => node.matches('.lv-backdrop') && !node.dataset.loaded && node.querySelector('img')?.complete === true;
 export function backdrop(ctx, target) {
     if (!ctx.theme?.prefs?.backgrounds?.length || !ctx.isEnabled()) return '';
     const bg = backgroundFor(ctx.theme.prefs.backgrounds, target, enabled(ctx));

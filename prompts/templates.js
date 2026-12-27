@@ -4,6 +4,7 @@
 // - 用户在手机里改过的版本存在设置里，优先于这里的默认文字。
 import head from './modules/head.js';
 import memory from './modules/memory.js';
+import avatar from './modules/avatar.js';
 import chat from './modules/chat.js';
 import group from './modules/group.js';
 import feed from './modules/feed.js';
@@ -25,10 +26,10 @@ import peek from './modules/peek.js';
 export { default as PROMPT_LABELS } from './modules/labels.js';
 
 /** 分册顺序就是设置页里的顺序：骨架在前，然后按场景排。 */
-export const PROMPT_MODULES = Object.freeze([head, chat, bond, group, brain, morning, daily, stage, call, stay, mail, diary, feed, memory, schedule, tidy, draw, peek, plaza]
+export const PROMPT_MODULES = Object.freeze([head, chat, avatar, bond, group, brain, morning, daily, stage, call, stay, mail, diary, feed, memory, schedule, tidy, draw, peek, plaza]
     .map(m => Object.freeze({ id: m.module, title: m.title, templates: Object.freeze(Object.keys(m.templates)) })));
 
-const entries = [head, chat, bond, group, brain, morning, daily, stage, call, stay, mail, diary, feed, memory, schedule, tidy, draw, peek, plaza].flatMap(m =>
+const entries = [head, chat, avatar, bond, group, brain, morning, daily, stage, call, stay, mail, diary, feed, memory, schedule, tidy, draw, peek, plaza].flatMap(m =>
     Object.entries(m.templates).map(([id, template]) => [id, Object.freeze({ id, module: m.module, ...template })]));
 
 export const PROMPT_TEMPLATES = Object.freeze(Object.fromEntries(entries));

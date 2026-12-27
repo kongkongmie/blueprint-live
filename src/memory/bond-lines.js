@@ -115,6 +115,7 @@ export function parseBondPlan(raw) {
 
 export function storyBondNotes(text) {
     const out = [];
+    if (!String(text ?? '').includes('手机关系')) return out; // 每次取状态都要看一遍全部正文，没有这个词就不拆行
     for (const { line, hidden } of linesOf(text)) {
         if (hidden) continue;
         const match = /^\s*<!--\s*手机关系\s*[｜|]\s*([^｜|<>]+?)\s*[｜|]\s*(拉黑|删除|恢复|申请(?:\s*[:：][^\r\n]*?)?)\s*-->\s*$/.exec(line);

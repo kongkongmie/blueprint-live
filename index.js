@@ -10,7 +10,7 @@ import { openMeetContact, sameMeetContact } from './src/ui/meet-navigation.js';
 import { createShell } from './src/ui/shell.js';
 import { mountInline, registerPacks } from './packs/index.js';
 
-const VERSION = '0.3.53';
+const VERSION = '0.3.54';
 const MIN_TAVERN = '1.15.0'; // 1.13.5 真跑过：楼层里发出去收不到回信
 
 // 楼层入口独立建档，不依赖主屏的清洗引导。锁屏时由 shell.navigate 保存解锁后的目标。
@@ -49,7 +49,7 @@ export function createFloorOpener({ api, host, shell }) {
                 throw new Error('当前楼层或联系人已变化，请重新打开手机');
             }
             shell.open({ expanded: true });
-            shell.navigate('chat/' + target.contactId);
+            if (api.getContact(target.contactId)) shell.navigate('chat/' + target.contactId);
         } catch (error) {
             if (!current()) return;
             shell.open({ expanded: true });

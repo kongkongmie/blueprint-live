@@ -8,6 +8,7 @@ import { recallNotes, saveEmbeddings } from '../memory/notebook-vector.js';
 import { createCadence } from '../transport/cadence.js';
 import { matchQuote } from '../memory/message-format.js';
 import { settlePayment } from '../memory/rich-message.js';
+import { choicesFor, resolveChoice, chosenFace } from './avatar/choices.js';
 import { parseReply } from '../memory/line-protocol.js';
 import { buildChatMessages } from '../memory/prompt-builder.js';
 import { clockText } from '../memory/relative-time.js';
@@ -167,7 +168,9 @@ export function createCadenceModule(ctx) {
                         recallIds = undefined;
                         turn.recallTrace = { layer: 'local', attempts: ['local'], hits: [] };
                     }
+                    turn.avatarChoices = choicesFor(fresh, turn.threadId, clock.now());
                     const prompt = buildChatMessages({
+                        avatarChoices: turn.avatarChoices,
                         feedRound, storyOpening: turn.storyOpening, tavernPersona: me.tavernPersona,
                         // 等待向量或识图时可能发生撤回，旧命中作废，按新窗口本地重排。
                         recallIds, recallTrace: turn.recallTrace,
@@ -248,6 +251,14 @@ export function createCadenceModule(ctx) {
             addBubble: async (turn, rawBubble, index) => {
                 // 真实分享：本轮允许才发；转发只认本轮给出的编号，一轮最多一条；找不到一律静默，不影响文字回复
                 let bubble = rawBubble;
+                const who = bubble.from || turn.threadId;
+                const pick = bubble.kind === 'avatarChoice' && turn.avatarChoices?.pick(who, bubble.choice);
+                if (bubble.kind === 'avatarChoice') {
+                    if (!pick || !inSave(turn) || turn.changedFaces?.has(who)) return;
+                    const view = getComposedState(host.getChatId?.(), turn.lifeId ?? null);
+                    bubble = await resolveChoice(ctx, view, who, pick, view.threads[turn.threadId].hotMessages);
+                    if (!bubble) return;
+                }
                 if (bubble.kind === 'forward') {
                     if (!turn.allowSearch || turn.forwarded) return;
                     const hit = (turn.feedCandidates ?? []).find(c => c.ref === bubble.ref);
@@ -268,6 +279,7 @@ export function createCadenceModule(ctx) {
                     const thread = state.threads[turn.threadId];
                     if (!thread || bondReason(thread.bond) || thread.hotMessages.some(m => m.turnId === turn.turnId && m.bubbleIndex === index && m.from !== 'me')) return;
                     const stamp = turn.storyTime !== undefined ? turn.storyTime : (isContactHomeChat(state.contacts[turn.threadId], curChatId) ? fallbackStory : '');
+                    if (pick && (!kernel.isEnabled() || !chosenFace(getComposedState(curChatId, turn.lifeId ?? null), who, pick, now, thread.hotMessages, bubble.avatar))) return;
                     let payload = bubble;
                     if (bubble.kind === 'receipt') payload = settlePayment(thread.hotMessages.filter(knownMessage), bubble.action);
                     if (retractAt != null) payload = { kind: 'retracted', retracted: { by: turn.threadId, at: retractAt, text: bubble.text, seenByUser: false } };
@@ -292,6 +304,10 @@ export function createCadenceModule(ctx) {
                     thread.hotMessages.push(added);
                     thread.unreadCount++;
                 });
+                if (added && pick) {
+                    (turn.changedFaces ??= new Set()).add(who);
+                    bus.emit('contact:changed', { contactId: who, avatar: true });
+                }
                 if (added && retractAt != null) ctx.retractions.show(turn.threadId, added.id, retractAt);
                 if (added?.targetId) bus.emit('message:updated', { threadId: turn.threadId, msgId: added.targetId });
                 if (added) bus.emit('message:added', { threadId: turn.threadId, msgId: added.id });

@@ -15,7 +15,7 @@ export function renderFeedTemplate(template, vars = {}) {
     return renderTemplate(text, { ...vars, maxPosts: free('maxPosts') ? '不限' : vars.maxPosts, maxComments: free('maxComments') ? '不限' : vars.maxComments });
 }
 
-/** 「NPC 动态多少」的追加规则：few 不追加；其余在条数上限和「格式要求：」之前插一行，已有模板文字一字不动。 */
+/** 「NPC 动态多少」的追加规则：few 不追加；其余在条数上限和「格式必须严格遵照如下要求：」之前插一行，已有模板文字一字不动。 */
 export function withFeedNpcRule(text, settings, level) {
     const share = { normal: '三成', many: '五成' }[level];
     if (!share) return text;
@@ -25,7 +25,7 @@ export function withFeedNpcRule(text, settings, level) {
 
 function insertFeedRule(text, rule) {
     const lines = String(text).split('\n');
-    let at = lines.findIndex(l => /^(新帖最多|评论和回复合计最多|格式要求)/.test(l));
+    let at = lines.findIndex(l => /^(新帖最多|评论和回复合计最多|格式必须严格遵照如下要求)/.test(l));
     if (at < 0) at = lines.length;
     while (at && !lines[at - 1].trim()) at--;
     lines.splice(at, 0, rule);
@@ -66,6 +66,14 @@ export function renderTemplate(template, vars = {}) {
 
 const hasTemplate = id => Object.prototype.hasOwnProperty.call(PROMPT_TEMPLATES, id);
 
+/** 默认写法的指纹。改词条时记下当时的，之后默认变了就能认出来。 */
+export function promptBase(id) {
+    const def = PROMPT_TEMPLATES[id];
+    let n = 5381;
+    for (const ch of [def.system, def.user, def.text].join('\u0000')) n = (Math.imul(n, 33) ^ ch.codePointAt(0)) >>> 0;
+    return n.toString(36);
+}
+
 export function resolvePrompt(id, settings = null) {
     const def = hasTemplate(id) ? PROMPT_TEMPLATES[id] : null; // 防 toString / constructor 冒充模板 id
     if (!def) throw new Error(`未知提示词模板：${id}`);
@@ -91,6 +99,7 @@ export function listPromptTemplates(settings = null) {
             purpose: def.purpose,
             variables: [...def.variables],
             overridden,
+            stale: overridden && ov.base !== promptBase(def.id), // 没记过指纹的是早先改的，也提醒一次
             defaults: pick(def),
             current: pick(cur),
         };
@@ -113,7 +122,7 @@ export function validatePromptOverrides(raw) {
                 if (v !== def[field]) clean[field] = v;
             }
         }
-        if (Object.keys(clean).length) out[id] = clean;
+        if (Object.keys(clean).length) out[id] = typeof entry.base === 'string' ? { ...clean, base: entry.base.slice(0, 16) } : clean;
     }
     return out;
 }

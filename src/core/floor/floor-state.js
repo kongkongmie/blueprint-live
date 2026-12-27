@@ -15,6 +15,11 @@ export const roundsOf = row => readFloor(row)?.entries.filter(e => e.type === 'r
 export function createFloorState(floor) {
     const { ctx, host, kernel, getBaseState, clock, offsetMinutes, session, state, changed } = floor;
 
+    // 认人只看存档原件，不为了几个编号把每个联系人都复制一份。
+    const findIds = (contacts, match) => {
+        const saved = (ctx.store?.story ?? ctx.store)?.getPhoneState?.()?.contacts ?? {};
+        return Object.keys(contacts).filter(id => match(saved[id] ?? contacts[id]));
+    };
     const latestStory = rows => rows.findLastIndex(row => isStoryRow(row) && !row.is_hidden && !row.extra?.isHidden);
 
     /** 当前聊天里的同层环境；不是角色单聊或没有角色楼时为 null。 */
@@ -32,18 +37,23 @@ export function createFloorState(floor) {
         if (!Number.isSafeInteger(latest) || latest < 0 || !isStoryRow(rows[latest])) return null;
         const avatar = raw?.avatar || home?.avatar || '';
         const dmId = 'dm:' + (avatar || name);
-        const contact = Object.values((base ?? getBaseState(chatId)).contacts).find(c =>
+        const view = base ?? getBaseState(chatId);
+        const contact = view.contacts[findIds(view.contacts, c =>
             c.personaSource !== 'phone' && c.source !== 'story_anchor' && c.name === name && isContactHomeChat(c, chatId)
-            && (!avatar || !c.homeChat?.avatar || c.homeChat.avatar === avatar));
+            && (!avatar || !c.homeChat?.avatar || c.homeChat.avatar === avatar))[0]];
         const thread = { id: contact?.id ?? dmId, name, kind: 'dm', avatar: host.getCharAvatar?.(name, avatar) ?? '' };
-        const merged = mergedPeople((base ?? getBaseState(chatId)).appData?.storyNames, storyChatKey(home));
+        const merged = mergedPeople(view.appData?.storyNames, storyChatKey(home));
         return { rows, chatId, snapshot, latest, raw, home, thread, dmId, contact, name, merged };
     }
     // 正文里先当陌生人收下、后来认出是谁的，旧消息读出来就归到正主名下，不改楼层里的记录
     const aliasOf = (loc, id) => { const to = loc.merged?.[id] ?? id; return to === loc.dmId ? (loc.mainThreadId ?? loc.thread.id) : to; };
     const groupsAt = index => groupsFrom(session.read({ through: index, limit: 0 }));
-    const idsAt = (loc, index) => [...new Set([loc.thread.id, loc.dmId, ...Object.keys(groupsAt(index)), ...Object.values(getBaseState(loc.chatId).appData?.storyNames ?? {}).map(n => n.of).filter(id => getBaseState(loc.chatId).contacts[id]),
-        ...Object.values(getBaseState(loc.chatId).contacts).filter(c => (c.source === 'story_anchor' && isContactHomeChat(c, loc.home)) || isStoryLinkedPhone(c, loc.home)).map(c => c.id)])].filter(id => !loc.merged?.[id]);
+    const idsAt = (loc, index) => {
+        const { contacts, appData } = getBaseState(loc.chatId);
+        const named = Object.values(appData?.storyNames ?? {}).map(n => n.of).filter(id => Object.hasOwn(contacts, id));
+        const linked = findIds(contacts, c => (c.source === 'story_anchor' && isContactHomeChat(c, loc.home)) || isStoryLinkedPhone(c, loc.home));
+        return [...new Set([loc.thread.id, loc.dmId, ...Object.keys(groupsAt(index)), ...named, ...linked])].filter(id => !loc.merged?.[id]);
+    };
     const nativeGroup = () => !!(host.getHomeChatRef?.()?.isGroup || host.getCardRawSources?.()?.isGroup);
     function viewIndexOf(loc) {
         return state.focus != null && state.focus < loc.latest && isStoryRow(loc.rows[state.focus]) ? state.focus : loc.latest;

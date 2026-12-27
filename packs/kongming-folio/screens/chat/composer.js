@@ -76,7 +76,9 @@ export function mountComposer(page, v0, attachment) {
     const stickerKey = el.querySelector('.lv-stickerkey');
     const sendBtn = el.querySelector('.lv-send');
     const sendBadge = el.querySelector('[data-send-badge]');
-    const syncSendBtn = v => {
+    let shown = v0; // 打字只影响发送键，用上次画的那份就够，不必每个字都重建整页视图
+    const syncSendBtn = (v = shown) => {
+        shown = v;
         const disabled = !v.canSend || locked();
         plus.disabled = input.disabled = disabled;
         if (stickerKey) stickerKey.disabled = disabled;
@@ -169,7 +171,7 @@ export function composerHandlers(page, { toggle, toolsEl, input }, clearPost) {
 
 export function composerEvents({ ctx, ui, data, ctl, batching, locked, flow, refreshBody }, { input, syncSendBtn }) {
     return {
-        input: e => { if (e.target === input) { ctl.act('setDraft', input.value); syncSendBtn(ctl.view()); } },
+        input: e => { if (e.target === input) { ctl.act('setDraft', input.value); syncSendBtn(); } },
         submit: async e => {
             if (e.target.dataset.form === 'callme') {
                 const name = e.target.elements.callMe.value.trim();

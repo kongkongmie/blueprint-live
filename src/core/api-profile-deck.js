@@ -9,7 +9,7 @@ import { createDeckSources } from './profile-deck/deck-sources.js';
 const OFF_MESSAGE = '蓝图 Live 已关闭';
 
 export function createProfileDeckApi(ctx) {
-    const { host, store, kernel, clock, bus, subApi, getSettings, getComposedState } = ctx;
+    const { host, store, kernel, clock, bus, subApi, getSettings, getBaseState: getComposedState } = ctx;
     const requireOn = () => { if (!kernel.isEnabled()) throw new LiveError('rejected', OFF_MESSAGE); };
     const currentChatId = () => host.getChatId?.() ?? null;
     const api = {};

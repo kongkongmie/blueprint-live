@@ -4,27 +4,30 @@ export default {
         bond_chat: {
             name: '私聊 · 删除或拉黑', stage: '私聊', purpose: '真闹翻时才改变好友关系。', variables: [],
             text: [
-                '真和<user>闹翻、决定断开联系时，才在最后一行选写一项。平时省略，撒娇或威胁时也省略。',
+                '真和<user>闹翻、决定断开联系时，才在私聊块末尾选写一项。平时省略，撒娇或威胁时也省略。',
                 '删除好友',
                 '拉黑：3天',
                 '拉黑时间可换成「12小时」或「不消气」。',
             ].join('\n'),
         },
         bond_plan: {
-            name: '好友断开后的计划', stage: '好友关系', purpose: '一次写好之后的动作。', variables: ['relationship', 'letterOption'],
+            name: '好友断开后的计划', stage: '好友关系', purpose: '一次写好之后的动作。', variables: ['charName', 'relationship', 'letterOption'],
             text: [
-                '{{relationship}}普通消息发不出去。',
-                '按 TA 的性格，写此后想做的 1–3 件事。想反复联系，可以安排几次；想沉默，留空即可。',
-                '每行一个动作，开头写隔多久。申请可附最多三条留言。',
+                '## 好友计划',
+                '{{relationship}}普通消息发不出去。按「{{charName}}」的性格想想，接下来是等一等，还是有件事想说清？',
+                '格式必须严格遵照如下要求：',
+                '【好友计划】',
+                '选一到三行，按距现在多久写。想沉默就留空。申请最多三条留言。',
                 '6小时后 好友申请：能听我说完吗｜我等你回话',
-                '「来找你」难得用，想清楚再写：到点 TA 会直接出现在<user>面前，<user>无法提前拦下。地点写具体，符合<user>那时可能在的地方；竖线后写 TA 到场后的第一个举动。',
                 '2天后 来找你：旧书店收银台旁｜把借走的书放在柜台上',
+                '来访只在非见不可时用。到点直接见面，<user>无法提前拦下。选对方可能在的地点，写到场后的第一个举动。',
                 '{{letterOption}}',
+                '{{setvar::好友计划::【好友计划】\n（可选）}}',
             ].join('\n'),
         },
         bond_plan_letter: {
             name: '计划 · 寄信选项', stage: '好友关系', purpose: '可以寄信时提供动作示例。', variables: [],
-            text: '信文写在同一行。例：3天后 寄信：这些话我想了很久，还是想亲手写给你。',
+            text: '3天后 寄信：信文（写在同一行）',
         },
         bond_plan_declined: {
             name: '计划 · 刚被拒绝', stage: '好友关系', purpose: '申请被拒后再写一次计划时补在关系后面。', variables: [],
@@ -35,13 +38,17 @@ export default {
             text: '<user>对角色：{{mine}}；角色对<user>：{{theirs}}。ok 是好友，deleted 是已删除，blocked 是已拉黑。',
         },
         bond_answer: {
-            name: '回应好友申请', stage: '好友关系', purpose: '按角色的意愿决定是否接受申请。', variables: ['lines'],
+            name: '回应好友申请', stage: '好友关系', purpose: '按角色的意愿决定是否接受申请。', variables: ['charName'],
             text: [
-                '<user>发来好友申请，留言：{{lines}}',
-                '按 TA 的意愿选一项，单独占一行。通过后可接着写普通消息。',
+                '## 申请答复',
+                '<user>发来好友申请。先看最新信号里的留言。',
+                '「{{charName}}」自己选一项。通过后可另起一行发消息。',
+                '格式必须严格遵照如下要求：',
+                '【申请答复】',
                 '通过',
                 '拒绝：我现在还不想重新联系。',
                 '不理',
+                '{{setvar::申请答复::【申请答复】\n（决定）}}',
             ].join('\n'),
         },
         bond_context: {
@@ -55,7 +62,7 @@ export default {
         },
         bond_visit_open: {
             name: '来找你 · 对戏开场', stage: '对戏第一段', purpose: '角色到场后先行动或开口。', variables: ['charName', 'place', 'intent'],
-            text: '「{{charName}}」为「{{intent}}」来到「{{place}}」，此刻已出现在<user>面前。沿用对戏输出规范，由「{{charName}}」的动作或台词起笔，留给<user>自己说话、行动。',
+            text: '「{{charName}}」为「{{intent}}」来到「{{place}}」，此刻已出现在<user>面前。沿用对戏的格式，由「{{charName}}」的动作或台词起笔。',
         },
         bond_story: {
             name: '正文 · 手机关系注释', stage: '同层正文', purpose: '记下角色对用户的关系变化。', variables: [],
@@ -66,7 +73,7 @@ export default {
         },
         bond_floor_disconnected: {
             name: '同层 · 好友断开后', stage: '私聊', purpose: '在同层轮次中安排联系或来访。', variables: [],
-            text: '好友关系已断开。普通消息送不到。按角色意愿留空，或单独一行写「好友申请：留言一｜留言二」或「来找你：地点｜到场后的第一个举动」。',
+            text: '## 断开联系\n好友关系已断开。普通消息送不到。可留空或选一行。\n格式必须严格遵照如下要求：\n【断开联系】\n好友申请：留言一｜留言二\n来找你：地点｜到场后的第一个举动\n{{setvar::断开联系::【断开联系】\n（可选）}}',
         },
         bond_floor_visit_guide: {
             name: '同层 · 来访续写', stage: '同层正文', purpose: '通过正文发送通道续写，由近况给出本轮来访。', variables: [],

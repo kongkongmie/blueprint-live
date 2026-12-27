@@ -3,7 +3,7 @@ import { describePromptModules, lintPrompt, previewPrompt, previewScene } from '
 import { makeId } from '../storage/schema.js';
 import { SCENES, defaultLayout, normalizeLayouts, validateLayout } from '../memory/prompt-layout.js';
 // api 子模块：外部可管理提示词（列出 / 取当前 / 覆写 / 重置 / 导入导出）。
-import { PROMPT_AMOUNTS, exportPromptBundle, listPromptTemplates, resolvePrompt, validatePromptLabels, validatePromptOverrides } from '../memory/prompts.js';
+import { PROMPT_AMOUNTS, exportPromptBundle, listPromptTemplates, promptBase, resolvePrompt, validatePromptLabels, validatePromptOverrides } from '../memory/prompts.js';
 
 export function createPromptsApi(ctx) {
     const { store, bus, getSettings } = ctx;
@@ -29,7 +29,7 @@ export function createPromptsApi(ctx) {
             if (resolvePrompt(id, null).locked) throw new Error('主脑人格由作者写定，只能挑选，不能修改');
             await store.mutateSettings(s => {
                 const cur = s.prompts.overrides ??= {};
-                const cleaned = validatePromptOverrides({ [id]: { ...(cur[id] ?? {}), ...(patch ?? {}) } });
+                const cleaned = validatePromptOverrides({ [id]: { ...(cur[id] ?? {}), ...(patch ?? {}), base: promptBase(id) } });
                 if (cleaned[id]) cur[id] = cleaned[id]; else delete cur[id];
             });
             bus.emit('prompt:changed', { id });

@@ -1,3 +1,4 @@
+import { rememberStoryCardHolders } from './card-contacts.js';
 import { cardImportData, cardMaterial, forgetCardMaterial, readCardImport } from '../memory/card-import.js';
 // 从世界书认人：没人设的正文联系人自动补上「姓名：TA」那条；整理设定时把主要人物存成「还没加上」的灰头像。
 // 只管正文手机（store 是 store.story）。只读当前角色卡挂着、聊天绑定和全局启用的世界书；停用的条目不看。补过的人设随世界书更新，用户动过手就不再碰。
@@ -10,9 +11,9 @@ const MAX_PEOPLE = 40;
 /** 把世界书原文放进人设卡；来源写在卡上。 */
 import { sameStoryChat, storyChatKey } from './story-chat-key.js';
 
-export function putLorePersona(contact, { text, sources = [] }, now) {
+export function putLorePersona(contact, { text, sources = [], fromCard = false }, now) {
     const deck = normalizeProfileDeck(contact.profileDeck);
-    const card = normalizeCard({ id: 'card-persona', kind: 'persona', title: '人设 · 来自世界书', content: text, copyMode: 'verbatim', sources, updatedAt: now }, now);
+    const card = normalizeCard({ id: 'card-persona', kind: 'persona', title: fromCard ? '人设 · 来自角色卡' : '人设 · 来自世界书', content: text, copyMode: 'verbatim', sources, updatedAt: now }, now);
     const at = deck.cards.findIndex(c => c.id === card.id);
     if (at >= 0) deck.cards[at] = card; else deck.cards.unshift(card);
     Object.assign(contact, { profileDeck: deck, personaCard: text, loreAuto: true });
@@ -69,6 +70,8 @@ export function createLorePeople(ctx, rootStore) {
             }
             chat.appData = { ...chat.appData, cardImport, storyPeople: [...merged.values()] };
         }, home?.chatId);
+        if (!sameStoryChat(home, host.getHomeChatRef?.()) || !kernel.isEnabled()) return [];
+        await rememberStoryCardHolders(store, home, store.getChatState(home.chatId).appData);
         const people = imported.profiles;
         cache = { key, people };
         bus.emit('profile-deck:changed', {});
@@ -84,13 +87,14 @@ export function createLorePeople(ctx, rootStore) {
         if (!raw) { forgetCardMaterial(old); return; }
         const imported = await readCardImport(host, raw);
         if (!kernel.isEnabled() || rootStore.getLifeId() !== lifeId) return;
+        const loaded = !!cardMaterial(old);
         const { cardImport, storyPeople: people } = cardImportData(imported);
         if (cardImport.fingerprint !== old.fingerprint) await scope.mutateChat(chat => {
             const previous = new Map((chat.appData.storyPeople ?? []).map(person => [person.name, person]));
             for (const person of people) previous.set(person.name, { ...previous.get(person.name), ...person });
             Object.assign(chat.appData, { cardImport, storyPeople: [...previous.values()] });
         });
-        if (!cardMaterial(old)) bus.emit('profile-deck:changed', {});
+        if (cardImport.fingerprint !== old.fingerprint || !loaded) bus.emit('profile-deck:changed', {});
         const profiles = contact => imported.profiles.filter(person => person.name === contact.name || person.aliases.includes(contact.name));
         const affected = Object.values(scope.getPhoneState().contacts).filter(contact => contact.cardAvatar === old.avatar
             || people.some(person => person.name === contact.name));

@@ -1,8 +1,7 @@
-import { btn, esc, icon, sticker } from '../../parts.js';
+import { btn, icon } from '../../parts.js';
 import { openLocationPanel } from '../location-panel.js';
 import { imageFields, imageGuide, previewPhoto, wireCamera } from '../image-panel.js';
-import { openContactStickerPacksSheet } from '../contact-profile.js';
-import { run, showError, wire } from '../shared.js';
+import { showError } from '../shared.js';
 
 const tools = { image: '图片', voice: '语音', transfer: '转账', redpacket: '红包', location: '位置', link: '链接', share: '分享卡片' };
 // 表情在输入框左边单独有键，加号面板里不再放。
@@ -61,72 +60,4 @@ export function openRichForm(ctx, id, kind, guided = false, batch = false) {
     });
 }
 
-export function openStickerPicker(page) {
-    const { ctx, id, ui, data, ctl, refreshBody, flow } = page;
-        const fallbackPacks = [{ id: 'pack-art', name: '手绘表情', items: data.listStickers().map(n => ({ stickerId: `pack-art/${n}`, packId: 'pack-art', name: n, category: '手绘', src: '' })) }];
-        let activePackId = (data.listStickerPacks?.(id) ?? fallbackPacks)[0]?.id ?? '';
-        let activeCat = '全部';
-        let keyword = '';
-
-        const renderGridBody = (allItems, cats) => {
-            const kw = keyword.trim().toLowerCase();
-            const catNow = cats.includes(activeCat) ? activeCat : '全部';
-            const filtered = allItems.filter(it =>
-                (catNow === '全部' || (it.category || '其他') === catNow)
-                && (!kw || `${it.name}${it.category}`.toLowerCase().includes(kw)));
-            const capped = !kw && catNow === '全部' && filtered.length > 60;
-            const shown = capped ? filtered.slice(0, 60) : filtered;
-            return shown.length
-                ? `<div class="lv-stickergrid">${shown.map(it => btn(`pick-sticker:${it.stickerId}`, `${sticker(it)}<small>${esc(it.name)}</small>`, 'lv-paperbtn')).join('')}</div>${capped ? `<p class="lv-note">当前共 ${filtered.length} 个表情，先展示前 60 个，可点分类或搜索定位。</p>` : ''}`
-                : '<p class="lv-note">这个分类下没有匹配的表情。</p>';
-        };
-
-        const paintPicker = () => {
-            const curPacks = data.listStickerPacks?.(id) ?? fallbackPacks;
-            const curPack = curPacks.find(p => p.id === activePackId) ?? curPacks[0] ?? null;
-            if (curPack) activePackId = curPack.id;
-            const allItems = curPack?.items ?? [];
-            const cats = ['全部', ...new Set(allItems.map(it => it.category || '其他'))];
-            if (!cats.includes(activeCat)) activeCat = '全部';
-
-            const packTabs = curPacks.length
-                ? `<div class="lv-options">${curPacks.map(p => btn(`st-pack:${p.id}`, `${esc(p.name)}（${p.items.length}）`, `lv-choice ${p.id === activePackId ? 'lv-selected' : ''}`)).join('')}</div>`
-                : '<p class="lv-note">当前联系人未启用任何表情包，请点右上角管理启用。</p>';
-            const catTabs = cats.length > 2
-                ? `<div class="lv-options">${cats.map(c => btn(`st-cat:${c}`, esc(c), `lv-choice ${c === activeCat ? 'lv-selected' : ''}`)).join('')}</div>`
-                : '';
-
-            ui.sheet(
-                `<div class="lv-sheethead"><h2>表情</h2>${btn('manage-stickers', '管理此人表情包', 'lv-link')}</div>`
-                + packTabs
-                + catTabs
-                + `<label class="lv-search">${icon('search', 15)}<input type="search" data-sticker-search value="${esc(keyword)}" aria-label="搜索表情" placeholder="输入表情名字或分类"></label>`
-                + `<div class="lv-stickerscroll" data-sticker-body>${renderGridBody(allItems, cats)}</div>`,
-                {
-                    ariaLabel: '表情',
-                    wire: (s, close) => wire(s, {
-                        'st-pack': pid => { activePackId = pid; activeCat = '全部'; paintPicker(); },
-                        'st-cat': cat => { activeCat = cat; paintPicker(); },
-                        'manage-stickers': () => openContactStickerPacksSheet(ctx, id, {
-                            onBack: () => openStickerPicker(page),
-                            onUpdated: () => refreshBody(),
-                        }),
-                        'pick-sticker': async sid => {
-                            close();
-                            const from = flow.place();
-                            if ((await run(ctx, ctl.act('queueSticker', sid)))?.ok !== false) await flow.sendQueued(from);
-                        },
-                    }, {
-                        input: e => {
-                            if (!e.target?.matches?.('[data-sticker-search]')) return;
-                            keyword = e.target.value;
-                            const bodyBox = s.querySelector('[data-sticker-body]');
-                            if (bodyBox && 'tagName' in bodyBox) bodyBox.innerHTML = renderGridBody(allItems, cats);
-                            else paintPicker();
-                        },
-                    }),
-                },
-            );
-        };
-        paintPicker();
-}
+export { openStickerPicker } from './sticker-picker.js';

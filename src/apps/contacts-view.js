@@ -30,3 +30,20 @@ export function buildContactsView(data, filter = '') {
         empty: groups.size === 0,
     };
 }
+
+export function writableChat(data) {
+    if (!data.isEnabled()) return false;
+    if (data.context?.get().type === 'life') return true;
+    const f = data.floor?.status();
+    return !f?.historical && !f?.generating && !f?.unsupportedGroup && !(f?.gated && f.readOnly);
+}
+
+export function canCallContact(data, c) {
+    if (!data.isEnabled() || !data.call || c.kind === 'group' || data.context?.get().type !== 'life') return false;
+    const transport = data.getTransportStatus?.();
+    if (transport?.configured === false || transport?.backgroundAllowed === false || data.lifeMeet?.active?.()) return false;
+    if (!c.isBrain && data.bond?.view(c.id)?.canChat === false) return false;
+    const call = data.call.get?.(), stay = data.stay?.get?.();
+    return !(call && call.phase !== 'ended' && call.contactId !== c.id)
+        && !(stay && stay.phase !== 'ended' && stay.contactId === c.id);
+}

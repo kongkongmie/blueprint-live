@@ -1,3 +1,4 @@
+import { avatarBox } from '../avatar/box.js';
 import { shownName } from '../../../../src/apps/kit.js';
 import { buildPromptPreview } from '../../../../src/apps/prompt-preview.js';
 import { btn, esc, portrait } from '../../parts.js';
@@ -12,11 +13,12 @@ import { showPromptPreviewSheet } from './prompt-preview-sheet.js';
 import { showPhoneContactExport } from './phone-contact.js';
 import { nickTarget } from '../nickname.js';
 
-export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {}) {
+export function openContactEditSheet(ctx, contactId, { onUpdated, onBack, deleting } = {}) {
     const { data, ui } = ctx;
     const c0 = data.getContact(contactId);
     if (!c0) return;
 
+    const editTarget = nickTarget(ctx);
     const phoneOnly = c0.personaSource === 'phone';
     const canDelete = !c0.isBrain && data.deleteContact && data.context?.get().lifeId != null && ctx.isEnabled();
     const confirmDelete = () => ui.sheet(`<h2>删除${esc(shownName(c0))}的存档？</h2>
@@ -24,7 +26,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
         <div class="lv-sheetactions">${btn('keep', '留着', 'lv-paperbtn')}${btn('delete', '删除', 'lv-primary lv-life-danger')}</div>`, {
         ariaLabel: '删除联系人',
         wire: (s, close) => wire(s, {
-            keep: () => paint(),
+            keep: () => deleting ? close() : paint(),
             delete: async (_, button) => {
                 button.disabled = true;
                 try {
@@ -36,8 +38,9 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
             },
         }),
     });
+    if (deleting && canDelete) return confirmDelete();
     const form = {
-        remark: c0.remark ?? '',
+        remark: c0.remark ?? '', signature: c0.signature ?? '',
         avatar: c0.avatar ?? '',
         persona: c0.personaCard ?? '',
         chatVoice: c0.chatVoice ?? '',
@@ -48,7 +51,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
     };
 
     const syncFrom = root => {
-        for (const k of ['remark', 'avatar', 'persona', 'chatVoice', 'city', 'worldMode', 'allowWebShare']) {
+        for (const k of ['remark', 'signature', 'avatar', 'persona', 'chatVoice', 'city', 'worldMode', 'allowWebShare']) {
             const node = root?.querySelector?.(`[name="${k}"]`);
             if (node && typeof node.value === 'string' && ('tagName' in node || node.value !== '')) form[k] = node.value;
         }
@@ -75,7 +78,8 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
         const deck = () => openProfileDeckSheet(ctx, contactId, { onBack: paint, onUpdated });
         const updated = () => { onUpdated?.(); deck(); };
         const cardSrc = data.getContactAvatar?.(contactId, { defaultOnly: true }) || '';
-        const preview = value => portrait({ ...c, avatar: '' }, '', value || cardSrc)
+        const photo = value => portrait({ ...c, avatar: '' }, '', value || cardSrc);
+        const preview = value => data.avatarBox && c.kind !== 'group' ? btn('faces', photo(value) + '<small>头像盒</small>', 'lv-face-open') : photo(value)
             + `<small class="lv-source">${value ? '使用自定义头像' : cardSrc ? '使用角色卡头像' : '使用默认头像'}</small><small class="lv-default-source">使用默认头像</small>`;
         const avatarBlock = avatarFieldHTML({
             title: '编辑头像路径', collapsible: true,
@@ -99,6 +103,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
             + btn('npc-picker', '默认头像 · 换脸与画风', 'lv-paperbtn')
             + (data.draw?.available && ctx.isEnabled() && data.draw.settings().enabled && c.kind !== 'group' ? btn('looks', '画照片时的长相', 'lv-paperbtn') : '')
             + `<label class="lv-field">昵称<input name="remark" maxlength="24" value="${esc(form.remark)}" placeholder="${esc(c.name)}"${nickTarget(ctx) || c.kind === 'group' ? '' : ' disabled'}></label>`
+            + `<label class="lv-field">个性签名<input name="signature" maxlength="80" value="${esc(form.signature)}"></label>`
             + `<label class="lv-field">${phoneOnly ? '手机人设（不限字数）' : '人设补充 / 手机印象（不限字数）'}<textarea name="persona" rows="4" class="lv-textarea" placeholder="写给手机里的 TA 的人物设定…">${esc(form.persona)}</textarea></label>`
             + `<label class="lv-field">网聊口吻（不限字数）<textarea name="chatVoice" rows="2" class="lv-textarea" placeholder="例如：回消息慢半拍、常用句末「唔」、从不发感叹号">${esc(form.chatVoice)}</textarea></label>`
             + worldFields
@@ -116,6 +121,14 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
                     'back-card': () => onBack(),
                     'ask-delete': () => confirmDelete(),
                     looks: () => { syncFrom(s); openLooks(ctx, contactId, { onBack: paint }); },
+                    faces: () => {
+                        syncFrom(s);
+                        avatarBox(ctx, contactId, s, value => {
+                            form.avatar = value;
+                            s.querySelector('[name="avatar"]').value = value;
+                            s.querySelector('[data-avatar-preview]').innerHTML = preview(value);
+                        });
+                    },
                     'npc-picker': () => { syncFrom(s); npcPicker(ctx, c, form.avatar || cardSrc, paint); },
                     journal: tab => { syncFrom(s); openNotebook(ctx, contactId, tab, paint); },
                     'toggle-routine': () => { syncFrom(s); form.routineEnabled = !form.routineEnabled; paint(); },
@@ -167,8 +180,8 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack } = {})
                         const rawAllow = String(elMap.allowWebShare?.value ?? form.allowWebShare ?? 'default');
                         const mappedAllow = rawAllow === 'on' ? true : (rawAllow === 'off' ? false : null);
                         try {
-                            // 昵称只在能改的时候带上（同层回看历史楼、生成中不带）。
-                            await data.updateContactNote(contactId, { ...(nickTarget(ctx) && { remark, ...nickTarget(ctx) }), ...(elMap.avatar !== undefined || avatar !== (c0.avatar ?? '') ? { avatar } : {}) });
+                            if (!editTarget || !nickTarget(ctx)) return ui.toast('现在只能看，不能改');
+                            await data.updateContactNote(contactId, { remark, signature: elMap.signature?.value ?? form.signature, ...editTarget, ...(elMap.avatar !== undefined || avatar !== (c0.avatar ?? '') ? { avatar } : {}) });
                             await data.updateContactPersona(contactId, { persona, chatVoice });
                             await data.setContactCity(contactId, { city });
                             if (typeof data.setContactWebShare === 'function') await data.setContactWebShare(contactId, mappedAllow);

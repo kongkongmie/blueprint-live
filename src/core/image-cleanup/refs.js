@@ -1,7 +1,7 @@
 import { extractShardMessages, validateShardFileRef } from '../../storage/archive.js';
 
-export const IMAGE_NAME = /^bp-live-img-[\w.-]+\.(?:png|jpg|webp|gif)$/i;
-export const OWNED_NAME = /^bp-live-img-life-draw-\d+-[a-z0-9]{1,8}\.(?:png|jpg|webp|gif)$/;
+export const IMAGE_NAME = /^bp-live-(?:img|avatar-box)-[\w.-]+\.(?:png|jpg|webp|gif)$/i;
+export const OWNED_NAME = /^bp-live-(?:img-life-draw|avatar-box)-\d+-[a-z0-9]{1,8}\.(?:png|jpg|webp|gif)$/;
 export const filePath = name => '/user/files/' + name;
 
 export function readJson(text, label, lines = false) {
@@ -31,7 +31,7 @@ export function collectReferences() {
                 if (value.startsWith('data:image/')) continue;
                 let raw = value;
                 raw = raw.replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-                for (const [name] of raw.matchAll(/bp-live-img-[\w.-]+?\.(?:png|jpg|webp|gif)(?![\w-])/gi)) images.add(name.toLowerCase());
+                for (const [name] of raw.matchAll(/bp-live-(?:img|avatar-box)-[\w.-]+?\.(?:png|jpg|webp|gif)(?![\w-])/gi)) images.add(name.toLowerCase());
                 if (/^\s*[\[{]/.test(raw) && /archiveShards|bp-live|\\u00/i.test(raw)) {
                     try { pending.push(JSON.parse(raw)); } catch { /* 也可能只是正文 */ }
                 }

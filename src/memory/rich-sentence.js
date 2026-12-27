@@ -22,6 +22,7 @@ export function richSentence(msg, userName) {
         return `发了${clip(site)}的链接${title ? `「${clip(title)}」` : ''}${detail(msg.kind === 'link' ? msg.desc || desc : desc)}${said ? `，并说：“${clip(said)}”` : ''}`;
     }
     switch (msg?.kind) {
+        case 'avatar': return '换了头像';
         case 'sticker': return `发了表情「${clip(msg.sticker)}」`;
         case 'image': {
             const seen = msg.from === 'me' ? msg.vision?.caption : '';

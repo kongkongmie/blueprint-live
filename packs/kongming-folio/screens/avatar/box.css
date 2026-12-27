@@ -1,0 +1,41 @@
+#bp-live-root .lv-facebox {display:grid;gap:12px;min-width:0;}
+#bp-live-root .lv-facebox header,#bp-live-root .lv-face-bar,#bp-live-root .lv-face-now {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+#bp-live-root .lv-facebox header {border-bottom:1px solid var(--lv-border);padding-bottom:5px;}
+#bp-live-root .lv-facebox header h2 {margin:0;font:500 calc(23px*var(--lv-fs))/1.4 var(--lv-font-title);overflow-wrap:anywhere;}
+#bp-live-root .lv-facebox .lv-btn,#bp-live-root .lv-face-open {min-height:42px;min-width:42px;}
+#bp-live-root .lv-face-now {justify-content:flex-start;padding:6px 0;}
+#bp-live-root .lv-face-now div {min-width:0;}
+#bp-live-root .lv-face-now b,#bp-live-root .lv-face-now small,#bp-live-root .lv-face-tile small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#bp-live-root .lv-face-now small {margin-top:5px;color:var(--lv-ink-muted);}
+#bp-live-root .lv-face-now img,#bp-live-root .lv-face-now .lv-portrait {width:64px;height:64px;object-fit:cover;border-radius:var(--lv-r-m);}
+#bp-live-root .lv-facebox .lv-switch {padding:10px 0;border-block:1px solid var(--lv-border-soft);}
+#bp-live-root .lv-facebox .lv-switch small {display:none;}
+#bp-live-root .lv-face-bar {font-family:var(--lv-font-title);color:var(--lv-accent-ink);min-height:40px;}
+#bp-live-root .lv-face-put {position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 16px;cursor:pointer;font-family:var(--lv-font-sans);}
+#bp-live-root .lv-face-empty {text-align:center;padding:36px 0 42px;color:var(--lv-ink-muted);text-wrap:balance;}
+#bp-live-root .lv-face-empty p {margin:14px auto 22px;}
+#bp-live-root .lv-face-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 12px;}
+#bp-live-root .lv-face-tile {display:block;position:relative;text-align:center;padding:0;}
+#bp-live-root .lv-face-tile span {display:block;position:relative;padding:4px;background:var(--lv-sheet);border:1px solid var(--lv-border);border-radius:var(--lv-r-s);box-shadow:var(--lv-shadow-1);}
+#bp-live-root .lv-face-tile.lv-face-active {background:var(--lv-clear);color:var(--lv-accent-ink);}
+#bp-live-root .lv-face-tile.lv-face-active span {border-color:var(--lv-accent);outline:1px solid var(--lv-accent);}
+#bp-live-root .lv-face-grid img,#bp-live-root .lv-face-past .lv-portrait {display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:var(--lv-r-s);}
+#bp-live-root .lv-face-tile i {position:absolute;right:6px;bottom:6px;background:var(--lv-sheet);color:var(--lv-accent-ink);padding:4px;display:flex;align-items:center;font-style:normal;border-radius:var(--lv-r-pill);}
+#bp-live-root .lv-face-tile i svg {fill:currentColor;}
+#bp-live-root .lv-face-tile small {margin-top:6px;font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-face-tile small svg {vertical-align:middle;margin-right:3px;}
+#bp-live-root .lv-face-past {grid-template-columns:repeat(4,minmax(0,1fr));}
+#bp-live-root .lv-face-large {display:grid;place-items:center;margin:auto;width:min(100%,32vh);aspect-ratio:1;}
+#bp-live-root .lv-face-large img,#bp-live-root .lv-face-large .lv-portrait {width:100%;height:100%;object-fit:contain;border-radius:var(--lv-r-m);}
+#bp-live-root .lv-face-sample {width:min(100%,16vh);}
+#bp-live-root .lv-facebox .lv-field {margin:0;}
+#bp-live-root .lv-facebox .lv-face-remove {color:var(--lv-danger);}
+#bp-live-root .lv-face-note {display:flex;justify-content:center;margin:8px 0;}
+#bp-live-root .lv-face-note button {display:flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;background:var(--lv-sheet);color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));border-radius:var(--lv-r-pill);}
+#bp-live-root .lv-face-note img {width:26px;height:26px;object-fit:cover;border-radius:var(--lv-r-s);}
+#bp-live-root .lv-face-open {padding:0;display:grid;justify-items:center;gap:3px;}
+#bp-live-root .lv-face-open small {color:var(--lv-accent-ink);}
+#bp-live-root[data-mode="night"] .lv-facebox img,
+#bp-live-root[data-mode="night"] .lv-face-note img,
+#bp-live-root[data-mode="night"] .lv-face-large img,
+#bp-live-root[data-mode="night"] .lv-portrait[data-photo] img {background:var(--lv-ink);}

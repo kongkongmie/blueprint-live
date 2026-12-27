@@ -62,10 +62,10 @@ export function paint(canvas,{post,local},assets) {
                 x+=g.measureText(part).width;
             }
         };
-        const photo = (url,x,y,w,h,r) => {
+        const photo = (url,x,y,w,h,r,contain=false) => {
             const img = assets.get(url);
             if (!draw || !img) return false;
-            const scale = Math.max(w/img.width,h/img.height);
+            const scale = (contain ? Math.min : Math.max)(w/img.width,h/img.height);
             g.save();
             g.beginPath(); g.roundRect(x,y,w,h,r); g.clip();
             g.drawImage(img,x+(w-img.width*scale)/2,y+(h-img.height*scale)/2,img.width*scale,img.height*scale);
@@ -93,28 +93,28 @@ export function paint(canvas,{post,local},assets) {
         label(({chat:'聊天片段',moment:'朋友圈',weibo:'微博'})[type],22,35,16,'accent-ink');
         rect(112,29,226,1,0,'border-soft');
         let y = 55;
-        if (local.rows) for (const {speaker,text,mine,avatar,photo:src} of local.rows) {
+        if (local.rows) for (const {speaker,text,mine,avatar,photo:src,title,money,quote,kind} of local.rows) {
             const top=y;
+            if (kind==="note") { y=paragraph(text,35,y,290,13,"ink-muted")+8; continue; }
             face(avatar,mine?306:22,y,mine);
             label('',0,0,12,'ink-muted');
             for (const line of lines(g,speaker,230)) {
                 label(line,mine?298-measure(g,line):62,y+12,12,'ink-muted'); y+=17;
             }
-            const tag = text.match(/^［(语音|转账|红包|图片|表情)］/)?.[1];
-            const title = ({语音:'▸ ılılıı  语音',转账:'¥  转账',红包:'◇  红包',图片:'▧  图片',表情:'☺  表情'})[tag];
-            const money = tag==='转账' || tag==='红包';
+            if (quote) y=paragraph("↳ "+quote,62,y,230,12,"ink-muted");
             const ink = money?'gold-ink':mine?'bubble-me-ink':'ink';
-            const body = title ? text.slice(4) : text;
+            const body = text;
             label('',0,0,16,ink);
             const parts = body ? lines(g,body,207) : [];
-            const w = Math.max(src?203:title?115:44,...parts.map(l => measure(g,l)+24));
+            const w = Math.max(src?(kind==="sticker"?132:203):title?Math.min(230,measure(g,title)+26):44,...parts.map(l => measure(g,l)+24));
             const x = mine?298-w:62;
             const h = 16+parts.length*24+(title?23:0)+(src?115:0);
             rect(x,y,w,h,mine?[12,3,12,12]:[3,12,12,12],money?'gold-soft':mine?'bubble-me':'surface');
             y+=8;
             if (title) { label(title,x+12,y+15,13,ink); y+=23; }
             if (src) {
-                if (!photo(src,x+12,y,w-24,108,6)) {
+                if (kind==="sticker") rect(x+12,y,w-24,108,6,night?"ink":"sheet");
+                if (!photo(src,x+12,y,w-24,108,6,kind==="sticker")) {
                     rect(x+12,y,w-24,108,6,'accent-soft');
                     label('图片暂不可用',x+58,y+59,13,'accent-ink');
                 }
@@ -126,15 +126,18 @@ export function paint(canvas,{post,local},assets) {
         } else {
             const wb = type === 'weibo';
             face(local.avatar,22,y,false);
-            y = Math.max(y+43,paragraph((wb?'@':'')+card.author,64,y+5,267,16,wb?'gold-ink':'accent-ink')+10);
+            y = Math.max(y+43,paragraph((wb?'@':'')+card.author.name,64,y+5,267,16,wb?'gold-ink':'accent-ink')+10);
             const x = wb?22:64, w = 338-x;
             y = paragraph(card.text,x,y,w,17,'ink')+10;
-            for (const pic of local.photos) {
-                if (!photo(pic.src,x,y,w,160,6)) {
-                    rect(x,y,w,160,6,'accent-soft');
-                    label('▧  配图',x+w/2-24,y+85,15,'accent-ink');
+            const cols=local.photos.length>1?3:1;
+            const size=(w+4)/cols-4, h=cols===1?size*.75:size;
+            for (const [i,pic] of local.photos.entries()) {
+                const left=x+i%cols*(size+4);
+                if (!photo(pic.src,left,y,size,h,6)) {
+                    rect(left,y,size,h,6,'accent-soft');
+                    label('图片暂缺',left+8,y+h/2,13,'accent-ink');
                 }
-                y = paragraph(pic.desc,x,y+166,w,13,'ink-muted')+10;
+                if (i%cols===cols-1 || i===local.photos.length-1) y+=h+4;
             }
             if (local.comments.length) {
                 rect(x,y,w,1,0,'border'); y+=12;

@@ -25,6 +25,8 @@ const PHONES = {
     life: ['我的手机', '这部手机是你自己的：TA 和你过现实里的日子，跟正文互不影响。'],
 };
 
+import { cardPeopleHint, pickWorldCardPeople } from './world-card-people.js';
+
 export function home(el, ctx) {
     const { data, ui } = ctx;
     const settings = data.getSettings();
@@ -63,7 +65,7 @@ export function home(el, ctx) {
     const worldFirst = prompt?.canClean && prompt.kind === 'world' && prompt.requiresClean && !prompt.cleanFailed && !prompt.missing?.length;
     const cleanBanner = worldFirst ? `<div class="lv-homeask"><span><b>先整理这张世界卡</b><small>整理完就能挑里面的人加好友。</small></span>${btn('clean-pick', '去整理', 'lv-smallprimary')}</div>`
         : prompt?.canClean ? `<div class="lv-note">${btn('clean-pick', prompt.cleanFailed || prompt.missing?.length ? '重新整理' : '整理设定卡', 'lv-link')}</div>` : '';
-    const notes = `${offNote(ctx)}${lineNote(ctx)}${worldFirst ? '' : askRoutine(ctx)}${data.capabilities?.storyInjection === false ? '' : storyImportNote(ctx)}${wizardBanner}${cleanBanner}${resume}`;
+    const notes = `${offNote(ctx)}${lineNote(ctx)}${worldFirst ? '' : askRoutine(ctx)}${data.capabilities?.storyInjection === false ? '' : storyImportNote(ctx)}${wizardBanner}${ctx.isEnabled() ? cardPeopleHint(data) : ''}${cleanBanner}${resume}`;
 
     const shortcuts = {
         peek: () => pickContact(ctx, '看谁的手机？', async id => {
@@ -178,6 +180,7 @@ export function home(el, ctx) {
                 ui.refresh();
             } catch (error) { showError(ctx, error); }
         },
+        'pick-card-people': () => pickWorldCardPeople(ctx, ui.refresh, { quick: true }),
         'clean-pick': async (_value, button) => {
             button.disabled = true;
             try {

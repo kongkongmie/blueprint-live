@@ -2,7 +2,7 @@ import { nameBook, shownName } from '../../../src/apps/kit.js';
 import { btn, esc, portrait } from '../parts.js';
 import { showError, wire } from './shared.js';
 import { experienceSection, openExperience } from './experiences.js';
-import { floorTarget, nickBlock, sameTarget } from './nickname.js';
+import { floorTarget, sameTarget } from './nickname.js';
 
 export function personFace(c, avatar, cls = '') {
     return btn('person:' + c.id, portrait(c, '', avatar), cls, shownName(c) + '的个人主页');
@@ -56,58 +56,46 @@ function identityHTML(who, editable) {
     return rows.length ? `<section class="lv-importitem lv-whois" data-identity-card>${rows.join('')}</section>` : '';
 }
 
-export function openPersonHome(ctx, id) {
+export function personDetails(ctx, id) {
     const { data, ui } = ctx;
     const c = data.getContact(id);
     if (!c || c.kind === 'group') return;
-    const floor = data.floor.status();
+    const floor = data.floor?.status();
     const expectedFloor = floorTarget(floor);
-    const editable = sameTarget(expectedFloor, floor);
+    const editable = ctx.isEnabled?.() !== false && sameTarget(expectedFloor, floor);
     const bound = editable ? (data.getPendingStoryImports?.({ includeBound: true }) ?? [])
         .filter(p => p.status === 'bound' && p.boundContactId === id && p.identityChoices) : [];
-    const head = nickBlock(ctx, c, { tag: 'b', extra: [`签名 · ${c.signature || '还没有签名'}`] });
     const aliases = (c.aliases || []).filter(a => a && a !== c.remark && a !== c.name);
     const experiences = data.experiences?.list(id) ?? [];
     const found = data.getStoryIdentity?.(id), book = nameBook(data.getContacts?.());
     // 「TA 是谁的小号」给用户看；name / merged 是拿去写身份的正文显示名，保持原样。
     const who = found && { ...found, altOf: found.altOf && book.of(found.altOf) };
-    ui.sheet(`<h2>个人主页</h2><div class="lv-appitem">${portrait(c, '', data.getContactAvatar?.(id))}
-        ${head.html}</div>
-        ${aliases.length ? '<p class="lv-note">别名 · ' + esc(aliases.join('、')) + '</p>' : ''}
+    return { html: `        ${aliases.length ? '<p class="lv-note">别名 · ' + esc(aliases.join('、')) + '</p>' : ''}
         ${editable ? `<form><label class="lv-field">个性签名<input name="signature" maxlength="80" value="${esc(c.signature)}" placeholder="还没有签名"></label>
         <button type="submit" class="lv-btn lv-paperbtn">保存签名</button></form>` : ''}
         ${identityHTML(who, editable)}
         ${who?.claimable ? '' : bound.map(correctionHTML).join('')}
         ${experienceSection(experiences)}
-        <details><summary class="lv-invitations">朋友圈</summary><div data-person-posts></div></details>
-        <div class="lv-sheetactions">${btn('close', '完成', 'lv-primary')}</div>`, {
-        ariaLabel: shownName(c) + '的个人主页',
-        wire: (sheet, close) => {
+`,
+        wire: (sheet, close = () => ui.closeSheet?.()) => {
             const canSave = () => {
                 if (editable && sameTarget(expectedFloor, data.floor.status())) return true;
                 close();
                 ui.toast('楼层或候选已变化，请重新打开个人主页');
                 return false;
             };
-            sheet.querySelector('details').ontoggle = e => {
-                if (!e.target.open) return;
-                const posts = data.feed?.list('moments').filter(p => p.author.contactId === id
-                    && (p.visibleTo == null || p.visibleTo === 'all' || (Array.isArray(p.visibleTo) && p.visibleTo.includes('me')))) ?? [];
-                sheet.querySelector('[data-person-posts]').innerHTML = posts.map(p =>
-                    `<p>${esc([p.text, ...(p.images || []).map(i => i.desc || '图片')].filter(Boolean).join(' · '))}</p>`
-                ).join('') || '<p class="lv-note">暂无可见动态</p>';
-            };
             const claim = async (name, choice, done) => {
                 if (!canSave()) return;
                 try {
                     await data.setStoryIdentity(name, choice);
                     close();
-                    ui.refresh();
+                    if (choice.as === 'nick') ui.navigate('chat/' + choice.of + '/profile');
+                    else ui.refresh();
                     ui.toast(done);
                 } catch (error) { showError({ data, ui }, error); }
             };
             wire(sheet, {
-                ...head.handlers,
+
                 identity: (as, button) => {
                     if (as === 'self') return claim(who.name, { as }, '已改回单独的联系人');
                     const of = button.closest('section').querySelector('select').value;
@@ -116,7 +104,7 @@ export function openPersonHome(ctx, id) {
                     return claim(who.name, { as, of }, as === 'nick' ? `已并到${shownName(real)}` : `记下了，是${shownName(real)}的小号`);
                 },
                 split: i => claim(who.merged[Number(i)], { as: 'self' }, '已拆开，从这一楼起分开聊'),
-                experience: key => openExperience(ctx, experiences[Number(key)], { back: () => openPersonHome(ctx, id), backLabel: '返回主页' }),
+                experience: key => openExperience(ctx, experiences[Number(key)], { back: close, backLabel: '返回主页' }),
                 rebind: async (key, button) => {
                     if (!canSave()) return;
                     const item = bound.find(p => p.id === key);
@@ -139,5 +127,5 @@ export function openPersonHome(ctx, id) {
                 } catch (error) { showError({ data, ui }, error); }
             } });
         },
-    });
+    };
 }

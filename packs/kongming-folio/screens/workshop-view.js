@@ -22,7 +22,7 @@ function snippet(t, needle) {
     return esc(t.purpose);
 }
 const row = (t, id, needle = '') => `<button type="button" class="lv-w-row" data-do="edit:${esc(t.id)}" ${chosen(t.id === id)}>
-    <b>${esc(cleanName(t))}${t.overridden ? '<i>已改</i>' : ''}</b><small>${needle ? snippet(t, needle) : esc(t.purpose)}</small></button>`;
+    <b>${esc(cleanName(t))}${t.stale ? '<i>默认有更新</i>' : t.overridden ? '<i>已改</i>' : ''}</b><small>${needle ? snippet(t, needle) : esc(t.purpose)}</small></button>`;
 
 /** 分册：常用、已改、全部，再按模块。 */
 export function shelves(modules) {
@@ -113,6 +113,7 @@ export function importPlan(api, raw, templates) {
         const t = templates.find(item => item.id === id);
         if (!t || !fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error('有无法识别的提示词，请检查文件。');
         for (const [key, text] of Object.entries(fields)) {
+            if (key === 'base') continue;
             if (!Object.hasOwn(t.fields, key) || typeof text !== 'string' || text.length > 12000 || !text.trim())
                 throw new Error('请检查「' + t.name + '」的内容。');
         }

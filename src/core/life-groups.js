@@ -58,7 +58,8 @@ export function createLifeGroups(ctx) {
     };
     const cleanName = name => [...String(name ?? '').replace(/\s+/g, ' ').trim()].slice(0, 24).join('');
     function cleanMembers(phone, ids) {
-        const members = [...new Set(Array.isArray(ids) ? ids : [])].filter(id => phone.contacts[id] && !phone.contacts[id].isBrain);
+        const visible = ctx.getComposedState().contacts;
+        const members = [...new Set(Array.isArray(ids) ? ids : [])].filter(id => visible[id] && phone.contacts[id] && !phone.contacts[id].isBrain);
         if (members.length < MIN_MEMBERS) throw new LiveError('rejected', '群里至少要有两位好友');
         if (members.length > MAX_MEMBERS) throw new LiveError('rejected', `一个群最多 ${MAX_MEMBERS} 位好友`);
         return members;
@@ -74,7 +75,7 @@ export function createLifeGroups(ctx) {
     const api = {
         available,
         /** 能拉进群的好友。 */
-        options: () => (available() ? Object.values(store.getPhoneState().contacts).filter(c => !c.isBrain)
+        options: () => (available() ? Object.values(ctx.getComposedState().contacts).filter(c => !c.isBrain && c.kind !== 'group')
             .map(({ id, name, remark }) => ({ id, name, remark })) : []),
         limits: { min: MIN_MEMBERS, max: MAX_MEMBERS },
         async create({ name, memberIds } = {}) {

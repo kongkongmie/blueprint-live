@@ -75,7 +75,7 @@ function validPatches(patches) {
 }
 
 function validReply(reply) {
-    return !!reply?.id && Array.isArray(reply.messages) && (reply.messages.length > 0 || reply.events?.some(event => event.bond))
+    return !!reply?.id && Array.isArray(reply.messages) && (reply.messages.length > 0 || reply.ignoredAvatar === true || reply.events?.some(event => event.bond))
         && validRecords(reply.messages) && validRecords(reply.events) && validPatches(reply.patches);
 }
 
@@ -163,6 +163,11 @@ export function replayFloors(rows, {
         if (notes.length) phoneByFloor[floorIndex] = notes.join('；');
     }
 
+    // 仅撤回使对应的换头像失效；隐藏或清理聊天图不影响已复制的小图。
+    const revoked = new Set(messages.filter(m => m.kind === 'retracted' && m.from === 'me').map(m => m.id));
+    if (revoked.size) for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i].kind === 'avatar' && revoked.has(messages[i].avatarSource)) messages.splice(i, 1);
+    }
     const count = originalLimit(limit);
     const historyEnd = messages.length - pendingInput.length;
     const originals = count ? messages.slice(0, historyEnd).filter(m => knownMessage(m) && visible(m)).slice(-count) : [];

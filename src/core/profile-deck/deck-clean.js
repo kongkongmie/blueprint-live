@@ -272,6 +272,7 @@ export function createDeckClean(deck, sources, { saveRawPersona }) {
             const contact = inLife && !contactId
                 ? Object.values(getComposedState().contacts).find(value => value.name === raw.charName && value.cardAvatar === raw.avatar)
                 : resolveTarget(contactId, raw);
+            if (inLife && !contact) return none;
             const candidate = !contactId && !contact
                 ? ctx.api?.getPendingFriends?.().find(friend => friend.name === raw.charName)
                 : null;

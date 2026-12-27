@@ -1,3 +1,4 @@
+import { isHolderName } from '../card-contacts.js';
 import { sameStoryChat, storyChatKey } from '../story-chat-key.js';
 import { FLOOR_KEY } from '../../storage/floor-replay.js';
 import { mergedPeople, resolveStoryNames, storyPersonId } from '../../memory/story-names.js';
@@ -36,7 +37,7 @@ export function createImportPeople(context) {
         const phone = store.getPhoneState();
         const merged = mergedPeople(names, storyChatKey(host.getHomeChatRef?.()));
         const wanted = new Map();
-        const want = name => wanted.set(storyPersonId(storyChatKey(host.getHomeChatRef?.()), name), name);
+        const want = name => { if (!isHolderName(view, name)) wanted.set(storyPersonId(storyChatKey(home), name), name); };
         for (const item of items) {
             if (item.group) continue;
             const known = names[item.peer];

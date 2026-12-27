@@ -1,4 +1,4 @@
-import { pickWorldCardPeople } from './world-card-people.js';
+import { cardPeopleHint, pickWorldCardPeople } from './world-card-people.js';
 // 空明手札 · 设定卡组、选材清洗和世界书插页。所有选材状态只活在当前抽屉。
 import { appendMermaidRelation, renderMermaidSVG } from '../../../src/ui/mermaid-lite.js';
 import { buildCleanPlanFromSelection, buildProfileDeckView, CARD_KIND_META, DECK_SOFT_TOKENS, estimateTextTokens, fieldRole, filterWorldBookEntries, loreKey } from '../../../src/apps/profile-deck-view.js';
@@ -319,7 +319,7 @@ export function openCardCleanSheet(ctx, contactId, { onDone, onCancel, firstRun 
             ${roleButtons(i, storySelections.get(source.type) ?? 'world', 'story')}</section>`).join('');
         ui.sheet(`<div class="lv-clean-heading"><h2>${missing.length || deck?.cleanFailed ? '重新整理' : '挑选要整理的设定'}</h2>${paper('clean-back', firstRun ? '稍后' : '关闭')}</div>${line(shownName(data.getContact?.(contactId)) || catalog.charName || '当前角色卡')}
             ${catalog.kind ? select('cardKind', '角色卡类型', [['person', '单人设定'], ['people', '多人设定'], ['world', '世界设定']]) : ''}
-            ${notice}
+            ${notice}${catalog.kind === 'people' ? cardPeopleHint(data) : ''}
             ${select('apiRoute', '用哪个模型整理', [['main', '写正文的模型'], ['subapi', '手机用的模型']])}
             ${line(cardCleanProtectionText(state))}<div data-route-hint class="lv-deck-meta">${esc(routeHint() || '')}</div>
             ${select('aiPersona', '人设处理', [['no', '保留原文'], ['yes', 'AI 精简人设']])}
@@ -335,6 +335,7 @@ export function openCardCleanSheet(ctx, contactId, { onDone, onCancel, firstRun 
                 const actions = { ...controls.actions, 'clean-back': onCancel || (() => { close(); ui.refresh(); }),
                     'clean-run': () => { scroll = s.scrollTop; return runClean(); },
                     'clean-persona-only': async () => { try { await data.useRawCardPersona(contactId, catalog.chatId); if (catalog.kind === 'world') return pickWorldCardPeople(ctx, () => { ui.closeSheet(); ui.refresh(); }); close(); ui.refresh(); } catch (error) { showError(ctx, error); } },
+                    'pick-card-people': () => pickWorldCardPeople(ctx, paint, { quick: true }),
                     'clean-complete': () => { scroll = 0; return runClean(true); } };
                 for (const type of ['field', 'lore', 'story']) for (const role of ['persona', 'world', 'ignore']) {
                     actions[`${type}-${role}`] = (i, button) => {
@@ -347,7 +348,7 @@ export function openCardCleanSheet(ctx, contactId, { onDone, onCancel, firstRun 
                 }
                 wire(s, actions, { input: controls.input, change: async e => {
                     if (e.target.name === 'cardKind') {
-                        try { await data.setCardKind(catalog.chatId, e.target.value, catalog.lifeId); catalog.kind = e.target.value; } catch (error) { showError(ctx, error); }
+                        try { await data.setCardKind(catalog.chatId, e.target.value, catalog.lifeId); catalog.kind = e.target.value; scroll = s.scrollTop; paint(); } catch (error) { showError(ctx, error); }
                     } else if (Object.hasOwn(options, e.target.name)) {
                         options[e.target.name] = e.target.value;
                         s.querySelector('[data-route-hint]').textContent = routeHint() || '';

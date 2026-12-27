@@ -1,7 +1,7 @@
 import { stripThinking } from '../memory/output-protocol.js';
 import { commentRequest } from './comment-prompt.js';
 
-export function commenting(ctx,guard,send) {
+export function commenting(ctx,guard,send,upload) {
     return function compose(post,comments,{ replyTo, anonymous, text, contactId }) {
         const session = guard();
         const body = { post:post.id, anonymous:!!anonymous, ...(replyTo && { replyTo }) };
@@ -14,7 +14,7 @@ export function commenting(ctx,guard,send) {
                 throw Error('已切换身份，请重新打开帖子');
         };
         // 同一次点击的重试只补发已有文字，避免重复请求副 API。
-        let payload;
+        let payload; const uploads = new Map();
         return async function submit() {
             check();
             if (!payload) {
@@ -31,7 +31,12 @@ export function commenting(ctx,guard,send) {
                     payload = { ...body,kind:'person',text:text.trim() };
                 }
             }
-            try { return await send('/comments',payload); }
+            try {
+                const src = actor && (ctx.api.getContactAvatar?.(actor.id) || actor.avatar);
+                if (src && upload && payload.roleAvatar === undefined) payload.roleAvatar = await upload(src,true,uploads);
+                check();
+                return await send('/comments',payload);
+            }
             catch (e) { if (actor) e.retryComment = submit; throw e; }
         };
     };

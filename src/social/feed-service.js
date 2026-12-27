@@ -25,11 +25,14 @@ const findPost = (feed, id) => feed.posts.find(p => p.id === id) || reject('找�
 export function createFeedService(ctx) {
     const { host, store, clock, bus, kernel, getSettings, getComposedState, subApi, storyNow, search } = ctx;
     // 同层接管时动态读写当前楼层路径，否则读写这段人生自己的 feed。
-    const publicPosts = feed => (feed?.posts ?? []).map(post => visibleBondPost(getComposedState().threads, post, { hidden: true })).filter(Boolean);
+    const publicPosts = feed => {
+        const { threads, hiddenCardIds } = getComposedState();
+        return (feed?.posts ?? []).map(post => visibleBondPost(threads, post, { hidden: true, exclude: hiddenCardIds })).filter(Boolean);
+    };
     const guardPost = (post, reply) => {
-        const threads = getComposedState().threads;
+        const { threads, hiddenCardIds } = getComposedState();
         for (const author of [post.author, post.original?.author, reply?.author]) {
-            if (bondReason(threads[authorContact(author)]?.bond, { channel: post.app, hidden: true })) reject('这条动态当前无法互动');
+            if (hiddenCardIds?.has(authorContact(author)) || bondReason(threads[authorContact(author)]?.bond, { channel: post.app, hidden: true })) reject('这条动态当前无法互动');
         }
     };
     const floor = () => (store.getLifeId() == null && ctx.floor?.feed.active() ? ctx.floor.feed : null);
