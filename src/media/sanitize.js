@@ -1,6 +1,8 @@
 // 链接 / 图片源消毒（内核统一做，版式包只拿消毒后的结果）。
 // 链接只放行 http(s)；图片只放行 https、酒馆站内相对路径、以及 png/jpeg/webp/gif 的 data URL（拒 svg，防脚本）。
 
+import { isDrawPath } from './draw-path.js';
+
 export function safeHttpUrl(raw) {
     const s = String(raw ?? '').trim();
     if (!s) return '';
@@ -13,7 +15,7 @@ export function safeHttpUrl(raw) {
 export function chatImageSrc(raw, allowLocalData = false) {
     const src = String(raw ?? '');
     return /^\/user\/files\/bp-live-img-[\w-]+\.(?:png|jpg|webp|gif)$/.test(src)
-        || (allowLocalData && src.length <= 2800000 && DATA_IMG.test(src)) ? src : '';
+        || isDrawPath(src) || (allowLocalData && src.length <= 2800000 && DATA_IMG.test(src)) ? src : '';
 }
 
 const DATA_IMG = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;

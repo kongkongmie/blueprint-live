@@ -47,7 +47,7 @@ const record = value => !!value && typeof value === 'object' && !Array.isArray(v
 const validPhone = value => record(value) && record(value.contacts) && record(value.threads);
 const isDataImage = value => typeof value === 'string' && /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(value);
 const omitImages = value => JSON.parse(JSON.stringify(value), (_, item) =>
-    typeof item === 'string' && (isDataImage(item) || portableImage.test(item)) ? '' : item);
+    typeof item === 'string' && (isDataImage(item) || portableImage(item)) ? '' : item);
 const countMessages = phone => Object.values(phone?.threads ?? {}).reduce((n, thread) => n + (thread?.hotMessages?.length ?? 0) + (thread?.archiveShards ?? []).reduce((sum, shard) => sum + (shard?.count ?? 0), 0), 0);
 
 function decode(json) {

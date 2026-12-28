@@ -1,4 +1,4 @@
-import { collectReferences, IMAGE_NAME, OWNED_NAME, readJson } from './refs.js';
+import { collectReferences, isImageFile, isOwnedImage, imageBaseName, readJson } from './refs.js';
 
 export function createImageCleanup({ host, store, now = Date.now }) {
     const storage = host.imageCleanup;
@@ -23,9 +23,9 @@ export function createImageCleanup({ host, store, now = Date.now }) {
             refs.add(readJson(await file.text(), '选中的旧备份'));
         }
         const disk = await snapshot.readSaves(refs.add, stopped);
-        const all = snapshot.files.filter(file => IMAGE_NAME.test(file.name));
+        const all = snapshot.files.filter(file => isImageFile(file.name));
         // 旧生图与发进楼层的图同名制。只有已随人生图册落档的专用文件能证明归属。
-        const owned = ({ name, mtime }) => OWNED_NAME.test(name) && Number.isFinite(disk.owned[name])
+        const owned = ({ name, mtime }) => isOwnedImage(name) && Number.isFinite(disk.owned[name])
             && disk.owned[name] === settings.drawImageFiles?.[name] && Math.max(mtime, disk.owned[name]) <= now() - 10 * 60_000;
         if (all.some(owned)) await snapshot.readChats(refs.add, stopped);
         refs.add(storage.currentChat());
@@ -33,7 +33,7 @@ export function createImageCleanup({ host, store, now = Date.now }) {
         await disk.check();
         stopped();
         if (store.getSettings() !== settings) throw new Error('存档刚有变动，请重新扫描');
-        const unused = all.filter(file => !refs.images.has(file.name.toLowerCase()));
+        const unused = all.filter(file => !refs.images.has(imageBaseName(file.name)));
         return {
             files: unused.filter(owned), uncertain: unused.filter(file => !owned(file)).length,
             async check(file) {
@@ -41,7 +41,7 @@ export function createImageCleanup({ host, store, now = Date.now }) {
                 if (store.getSettings() !== settings) throw new Error('存档刚有变动');
                 const current = collectReferences();
                 current.add(storage.currentChat());
-                if (current.images.has(file.name.toLowerCase())) throw new Error('有图片刚被聊天引用');
+                if (current.images.has(imageBaseName(file.name))) throw new Error('有图片刚被聊天引用');
             },
         };
     }

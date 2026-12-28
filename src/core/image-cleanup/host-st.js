@@ -1,6 +1,8 @@
 import { INDEX_FILE } from '../../storage/save-files.js';
 import { validateShardFileRef } from '../../storage/archive.js';
-import { filePath, OWNED_NAME, readJson } from './refs.js';
+import { filePath, imageFilePath, isOwnedImage, readJson } from './refs.js';
+
+import { DRAW_FOLDER, DRAW_NAME, isDrawFileKey } from '../../media/draw-path.js';
 
 const nameSafe = name => typeof name === 'string' && /^[^/\\\u0000-\u001f]+$/.test(name) && name !== '.' && name !== '..';
 const partSafe = name => /^bp-live-save-[\w-]+\.json$/.test(name);
@@ -54,7 +56,10 @@ export function createTavernImageCleanup({ win, ctx }) {
                     return readJson(await res.text(), kind, lines);
                 };
                 return {
-                    files: report.files,
+                    files: [...report.files, ...(Array.isArray(report.images) ? report.images.filter(file =>
+                        file?.parent === DRAW_FOLDER && DRAW_NAME.test(file.name) && Number.isSafeInteger(file.size)
+                        && file.size >= 0 && Number.isFinite(file.mtime) && typeof file.hash === 'string').map(file =>
+                        ({ ...file, name: DRAW_FOLDER + '/' + file.name })) : [])],
                     close: () => post('/api/data-maid/finalize', { token }).catch(() => {}),
                     readShard: async ref => readJson(await read(validateShardFileRef(ref).split('/').at(-1)), '有归档分片'),
                     async readSaves(add, stopped) {
@@ -66,7 +71,7 @@ export function createTavernImageCleanup({ win, ctx }) {
                         ];
                         let owned = {};
                         async function readParts(index, active) {
-                            if (index?.kind !== 'blueprint-live-save' || index.version !== 1 || !Array.isArray(index.past)) throw bad('存档索引');
+                            if (index?.kind !== 'blueprint-live-save' || ![1, 2].includes(index.version) || !Array.isArray(index.past)) throw bad('存档索引');
                             const parts = [index.parts, ...index.past.map(item => item?.parts)];
                             if (!parts.every(part => object(part) && partSafe(part.main) && Object.values(part).every(partSafe))
                                 || (index.trash != null && (!object(index.trash) || !Object.keys(index.trash).every(partSafe)))) throw bad('存档分块目录');
@@ -131,8 +136,8 @@ export function createTavernImageCleanup({ win, ctx }) {
                 };
             },
             async remove(name) {
-                if (!OWNED_NAME.test(name)) throw new Error('图片归属无法确认');
-                const res = await post('/api/files/delete', { path: filePath(name) });
+                if (!isOwnedImage(name)) throw new Error('图片归属无法确认');
+                const res = await post(isDrawFileKey(name) ? '/api/images/delete' : '/api/files/delete', { path: imageFilePath(name) });
                 if (!res.ok) throw new Error('有一张没删掉，请重新扫描');
             },
         },

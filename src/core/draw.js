@@ -8,8 +8,9 @@ import { chatImageSrc } from '../media/sanitize.js';
 import { resolveZoneParts } from '../realtime/clocks.js';
 import { DRAW_MODELS, DRAW_SAMPLERS, DRAW_SCHEDULES, DRAW_SIZES, DRAW_TIMEOUT_MS, drawDirect, drawPlan, drawRelay } from '../transport/adapters/novelai.js';
 import { ownedByUser } from '../social/feed-alts.js';
-import { prepareChatImage, prepareLifeDrawImage } from './avatar-upload.js';
-import { OWNED_NAME } from './image-cleanup/refs.js';
+import { prepareLifeDrawImage } from './avatar-upload.js';
+import { drawFileKey } from '../media/draw-path.js';
+import { isOwnedImage } from './image-cleanup/refs.js';
 import { createDrawLine } from './draw-line.js';
 import { syncMiao } from './draw-miao/sync.js';
 import { createDrawKeyApi } from './draw-key-api.js';
@@ -35,9 +36,8 @@ export function drawKey(desc) {
     return 'd' + a.toString(36) + b.toString(36);
 }
 
-export function createDraw(ctx, { convert = (blob, lifeId) => {
-    const prepare = lifeId != null && ctx.host.imageCleanup ? prepareLifeDrawImage : prepareChatImage;
-    return prepare(new File([blob], 'draw', { type: blob.type }), ctx.host, () => ctx.kernel.guard());
+export function createDraw(ctx, { convert = blob => {
+    return prepareLifeDrawImage(new File([blob], 'draw', { type: blob.type }), ctx.host, () => ctx.kernel.guard());
 }, random = Math.random } = {}) {
     const { store, kernel, clock, bus, host, subApi, getSettings, getComposedState, me, logger = console } = ctx;
     const keys = host.drawKey;
@@ -162,8 +162,8 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
         drafts.delete(slot(lifeId, key));
         await store.scoped(lifeId).mutatePhone((phone, all) => {
             const drawings = phone.drawings ??= {}, before = drawings[key];
-            const name = src.split('/').at(-1);
-            if (lifeId != null && OWNED_NAME.test(name)) (all.drawImageFiles ??= {})[name] = clock.now();
+            const name = drawFileKey(src);
+            if (lifeId != null && isOwnedImage(name)) (all.drawImageFiles ??= {})[name] = clock.now();
             drawings[key] = {
                 desc, src, prompt, model: plan.model, style: style.id, seed, at: clock.now(),
                 ...keptVersions(before, src, style.id, KEEP),

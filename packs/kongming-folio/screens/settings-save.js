@@ -8,18 +8,23 @@ const when = at => { const d = new Date(at); return `${d.getMonth() + 1} 月 ${d
 const sizeText = n => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const full = n => Number(n).toLocaleString('en-US');
 
+const backupLabel = item => {
+    const names = { daily: '每日备份', upgrade: '版本切换前', conflict: '设备冲突', restore: '恢复前', legacy: '旧备份' };
+    return (Array.isArray(item.reasons) ? item.reasons : []).filter(reason => Object.hasOwn(names, reason)).map(reason => names[reason]).join(' · ') || (item.clash ? names.conflict : names.legacy);
+};
+
 function savePage(data) {
     const s = data.save.status();
     const state = s.frozen ? `<p class="lv-warning">${esc(s.error)}</p>`
         : s.error ? `<p class="lv-warning">刚才没写进去，会自动重试：${esc(s.error)}</p>`
         : `<p class="lv-note">存在酒馆的用户文件里，约 ${sizeText(s.size)}。${s.at ? `上次保存：${when(s.at)}` : '还没有保存过'}</p>`;
-    const past = s.past.map(item => `<div class="lv-packrow"><div><b>${when(item.at)}</b><small>${item.clash ? '两台设备同时改过，这是让掉的那份' : `当时是 ${esc(item.app || '旧')} 版`}</small></div>${btn('save-restore:' + item.id, '换回这份', 'lv-paperbtn')}</div>`).join('');
+    const past = s.past.map(item => `<div class="lv-packrow"><div><b>${when(item.at)}</b><small>${esc(backupLabel(item))} · ${esc(item.app || '旧')} 版</small></div>${btn('save-restore:' + item.id, '换回这份', 'lv-paperbtn')}</div>`).join('');
     return state
         + sub('整机导出') + `<p class="lv-note">所有人生、剧情手机、主脑、角色卡、旧聊天和设置，装进一个文件。密钥和锁屏密码不会带走。</p>
             <label class="lv-check"><input type="checkbox" name="saveImages" checked><span><b>连图片一起</b><small>文件会大一些，换设备时头像和照片都在</small></span></label>${btn('save-export', '导出整机', 'lv-primary')}
             <p class="lv-warning" data-backup-warning hidden></p><p class="lv-note">写在正文楼层里的手机聊天属于那份正文，换酒馆时要连酒馆聊天一起搬。</p>`
         + sub('整机导入') + `<label class="lv-btn lv-paperbtn">选择备份文件<input type="file" name="saveImport" accept=".json,application/json" class="lv-filepick"></label>`
-        + sub('自动备份') + `<p class="lv-note">每天第一次保存前、扩展更新后，会自动留下前一份，共留 5 份。</p><div class="lv-packlist">${past || '<p class="lv-note">还没有，用过一天就有了。</p>'}</div>`
+        + sub('自动备份') + `<p class="lv-note">跨日第一次有变动的保存前，留住上一保存日的整机存档，最近 7 个有保存的日期各一份。版本切换、设备冲突、手动恢复前的备份各另留 5 份。关闭手机或没有改动时不会生成空备份。</p><div class="lv-packlist">${past || '<p class="lv-note">还没有，跨日保存有变动时会自动留下前一份。</p>'}</div>`
         + sub('从头开始') + `<p class="lv-note">把这部手机清空，回到刚装好的样子。</p>${btn('save-wipe', '清空整部手机', 'lv-paperbtn')}`;
 }
 

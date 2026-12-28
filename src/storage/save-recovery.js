@@ -48,10 +48,14 @@ export function recoverJournal(slots, doc, base) {
 
 export async function recoverBackup(past, readParts) {
     const valid = [];
+    let chosen;
     for (const item of past) {
-        try { valid.push({ item, parts: await readParts(item.parts) }); }
-        catch (cause) { if (cause.code !== 'SAVE_BROKEN') throw cause; }
+        if (!item?.parts?.main) continue;
+        try {
+            const parts = await readParts(item.parts);
+            chosen ??= { item, parts };
+            valid.push(item);
+        } catch (cause) { if (cause.code !== 'SAVE_BROKEN') throw cause; }
     }
-    if (!valid.length) return null;
-    return { ...valid[0], past: valid.map(entry => entry.item) };
+    return chosen ? { ...chosen, past: valid } : null;
 }

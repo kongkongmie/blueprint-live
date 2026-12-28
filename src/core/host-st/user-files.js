@@ -1,5 +1,6 @@
 import { utf8ToBase64 } from '../../storage/basics.js';
 import { SHARD_FILE_RE, validateShardFileRef } from '../../storage/archive.js';
+import { DRAW_FOLDER, DRAW_NAME, DRAW_PATH } from '../../media/draw-path.js';
 import { chatImageSrc } from '../../media/sanitize.js';
 import { digestHex } from '../account.js';
 import { compressModelImage } from '../../media/model-image.js';
@@ -12,6 +13,20 @@ export function createUserFiles({ ctx, win }) {
             const fetchFn = win.fetch ?? globalThis.fetch;
             if (typeof fetchFn !== 'function') throw new Error('当前环境无法上传图片');
             const headers = { 'Content-Type': 'application/json', ...(ctx().getRequestHeaders?.() ?? {}) };
+            // 只有新生图走媒体目录；普通上传、头像和背景仍走原接口。
+            if (DRAW_NAME.test(name)) {
+                const format = name.split('.').at(-1);
+                const res = await fetchFn('/api/images/upload', { method: 'POST', headers,
+                    body: JSON.stringify({ image: data, format, filename: name, ch_name: DRAW_FOLDER }) });
+                if (res?.ok) {
+                    const path = String((await res.json())?.path ?? '');
+                    const normalized = path.startsWith('/') ? path : '/' + path;
+                    if (normalized !== DRAW_PATH + name) throw new Error('生图上传返回路径无效');
+                    return normalized;
+                }
+                // 旧酒馆没有这个接口时继续用原目录；其他错误不二次写入。
+                if (![404, 405, 501].includes(res?.status)) throw new Error('生图上传失败');
+            }
             const res = await fetchFn('/api/files/upload', { method: 'POST', headers, body: JSON.stringify({ name, data }) });
             if (!res?.ok) throw new Error('上传图片失败');
             const path = String((await res.json())?.path ?? '');
