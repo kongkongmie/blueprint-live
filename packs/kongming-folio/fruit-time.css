@@ -1,0 +1,52 @@
+/* 果实时间 · 蓝晒手札里的植物学插画。不另下载图，不循环动画。 */
+#bp-live-root .lv-fruit-screen {padding:8px 18px 22px;gap:12px;}
+#bp-live-root .lv-fruit-form {display:flex;flex-direction:column;gap:10px;}
+#bp-live-root .lv-fruit-hero {display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 6px;padding:14px 18px 13px;border:1px solid var(--lv-border-soft);border-radius:var(--lv-r-l);background:radial-gradient(ellipse at 90% 20%,var(--lv-gold-soft),transparent 65%),linear-gradient(135deg,var(--lv-sheet),var(--lv-surface));}
+#bp-live-root .lv-fruit-hero > .lv-fruit-art {grid-column:2;grid-row:1 / 4;width:clamp(70px,24vw,100px);height:auto;}
+#bp-live-root .lv-fruit-hero > small {grid-column:1;color:var(--lv-gold-ink);font:500 calc(12px*var(--lv-fs))/1.4 var(--lv-font-sans);letter-spacing:.12em;}
+#bp-live-root .lv-fruit-hero > strong {grid-column:1;font:400 clamp(42px,12vw,60px)/1.07 var(--lv-font-num);color:var(--lv-ink);font-variant-numeric:tabular-nums;}
+#bp-live-root .lv-fruit-hero > p {grid-column:1/-1;margin:7px 0 0;color:var(--lv-ink-muted);font:400 calc(13px*var(--lv-fs))/1.5 var(--lv-font-sans);text-wrap:balance;}
+#bp-live-root .lv-fruit-hero > .lv-fruit-start {grid-column:1/-1;margin-top:12px;}
+#bp-live-root .lv-fruit-person {display:flex;width:100%;text-align:left;align-items:center;gap:11px;padding:9px 13px;border:1px solid var(--lv-border-soft);border-radius:var(--lv-r-m);background:var(--lv-sheet);color:var(--lv-ink);}
+#bp-live-root .lv-fruit-person > .lv-portrait {flex:none;width:45px;height:45px;}
+#bp-live-root .lv-fruit-person > span {display:grid;gap:2px;flex:1;min-width:0;}
+#bp-live-root .lv-fruit-person > span > small {color:var(--lv-ink-muted);font-size:calc(11px*var(--lv-fs));}
+#bp-live-root .lv-fruit-person > span > b {font-size:calc(15px*var(--lv-fs));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#bp-live-root .lv-fruit-form .lv-staypick {margin:0;}
+#bp-live-root .lv-fruit-kinds {grid-template-columns:repeat(3,minmax(0,1fr));}
+#bp-live-root .lv-fruit-goal {margin:0;}
+#bp-live-root .lv-fruit-start {display:flex;justify-content:center;align-items:center;gap:7px;min-height:48px;width:100%;}
+#bp-live-root .lv-fruit-foot {margin:2px 0 0;color:var(--lv-ink-muted);font:400 calc(11px*var(--lv-fs))/1.5 var(--lv-font-sans);text-align:center;text-wrap:balance;}
+#bp-live-root .lv-fruit-basket {display:flex;align-items:center;gap:10px;border-top:1px solid var(--lv-border-soft);padding:12px 0 0;margin-top:4px;}
+#bp-live-root .lv-fruit-basket > div:first-child {display:grid;white-space:nowrap;gap:3px;}
+#bp-live-root .lv-fruit-basket small {font-size:calc(11px*var(--lv-fs));color:var(--lv-ink-muted);}
+#bp-live-root .lv-fruit-basket b {font:500 calc(24px*var(--lv-fs))/1 var(--lv-font-num);color:var(--lv-gold-ink);}
+#bp-live-root .lv-fruit-basket em {font:400 calc(11px*var(--lv-fs))/1 var(--lv-font-sans);font-style:normal;}
+#bp-live-root .lv-fruit-tray {display:flex;flex:1;align-items:center;justify-content:center;min-width:0;gap:0;}
+#bp-live-root .lv-fruit-tray .lv-fruit-art {width:clamp(22px,8vw,33px);height:auto;flex-shrink:1;min-width:0;}
+#bp-live-root .lv-fruit-tray > span {font-size:calc(11px*var(--lv-fs));color:var(--lv-gold-ink);}
+#bp-live-root .lv-fruit-basket .lv-link {white-space:nowrap;flex:none;display:flex;align-items:center;gap:3px;min-height:44px;}
+#bp-live-root .lv-fruit-art {stroke:var(--lv-accent-ink);stroke-width:1.55;}
+#bp-live-root .lv-fruit-art [data-stage] {display:none;}
+#bp-live-root .lv-fruit-art[data-growth="0"] [data-stage="0"],#bp-live-root .lv-fruit-art[data-growth="1"] [data-stage="1"],#bp-live-root .lv-fruit-art[data-growth="2"] [data-stage="2"],#bp-live-root .lv-fruit-art[data-growth="3"] [data-stage="3"] {display:block;}
+#bp-live-root .lv-fruit-ground {stroke:var(--lv-border);}
+#bp-live-root .lv-fruit-seed {fill:var(--lv-gold);stroke:var(--lv-gold-ink);}
+#bp-live-root .lv-fruit-stem {stroke:var(--lv-accent-ink);stroke-width:2;}
+#bp-live-root .lv-fruit-leaf {fill:var(--lv-accent-soft);stroke:var(--lv-accent-ink);}
+#bp-live-root .lv-fruit-flower {fill:var(--lv-gold-soft);stroke:var(--lv-gold-ink);}
+#bp-live-root .lv-fruit-unripe {fill:color-mix(in srgb,var(--lv-accent) 28%,var(--lv-sheet));stroke:var(--lv-accent-ink);}
+#bp-live-root .lv-fruit-ripe {fill:color-mix(in srgb,var(--lv-gold) 80%,var(--lv-surface));stroke:var(--lv-gold-ink);}
+#bp-live-root .lv-fruit-vein {stroke:var(--lv-accent-ink);stroke-width:1.2;}
+#bp-live-root .lv-fruit-glint {stroke:var(--lv-surface);stroke-width:2;opacity:.72;}
+#bp-live-root .lv-fruit-duet {display:grid;grid-template-columns:1fr 1fr;align-items:center;justify-items:center;gap:12px;width:min(100%,268px);}
+#bp-live-root .lv-fruit-growing {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;color:var(--lv-gold-ink);font:500 calc(12px*var(--lv-fs))/1.4 var(--lv-font-sans);text-align:center;text-wrap:balance;}
+#bp-live-root .lv-fruit-growing .lv-fruit-art {width:102px;height:102px;max-width:100%;}
+#bp-live-root .lv-fruit-growing[data-phase=ended] .lv-fruit-art {width:108px;height:108px;}
+#bp-live-root .lv-fruit-duet .lv-stayface {width:112px;height:112px;}
+#bp-live-root .lv-fruit-duet .lv-stayface .lv-stayportrait {width:88px;height:88px;}
+#bp-live-root .lv-staypage[data-fruit] .lv-stayclock {margin-bottom:20px;}
+#bp-live-root .lv-staypage[data-fruit] .lv-fruit-growing {margin:0;}
+#bp-live-root[data-keyboard=yes] .lv-fruit-duet {display:flex;justify-content:center;}
+#bp-live-root[data-keyboard=yes] .lv-fruit-duet .lv-stayface {width:72px;height:72px;}
+#bp-live-root[data-keyboard=yes] .lv-fruit-duet .lv-stayface .lv-stayportrait {width:56px;height:56px;}
+#bp-live-root[data-keyboard=yes] .lv-staypage[data-fruit] .lv-fruit-growing {display:none;}

@@ -5,6 +5,7 @@ export const BUILTIN_APPS = [
     { id: 'contacts', name: '通讯录', iconName: 'contacts', visibility: 'relationship', phase: 1 },
     { id: 'my-info', name: '我的信息', iconName: 'pen', visibility: 'private', phase: 3 },
     { id: 'weather', name: '天气', iconName: 'weather', visibility: 'public', phase: 2 },
+    { id: 'fruit-time', name: '果实时间', iconName: 'fruit-time', visibility: 'relationship', phase: 3, lifeOnly: true },
     { id: 'schedule', name: 'TA 的日程', iconName: 'schedule', visibility: 'relationship', phase: 2 },
     { id: 'mail', name: '信箱', iconName: 'envelope', visibility: 'relationship', phase: 4, lifeOnly: true },
     { id: 'diary', name: '日记', iconName: 'book', visibility: 'relationship', phase: 4, lifeOnly: true },

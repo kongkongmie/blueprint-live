@@ -43,7 +43,7 @@ export function cleanItem(raw) {
 
 /** 收拾一份存下来的布局：认不得的丢掉，重复的只留第一个；没放过的 App 补到最后一页，用户拿下来的（off）不补。
  *  newcomers：后来才有的小组件，没给过的（offered）补一次：第一页空就放「今天」后面，摆满了就放第二页最前，不挤开用户的图标。 */
-export function cleanLayout(raw, { fallback, apps = [], newcomers = [] } = {}) {
+export function cleanLayout(raw, { fallback, apps = [], newcomers = [], frontApps = [] } = {}) {
     const from = Array.isArray(raw?.pages) && raw.pages.length ? raw : fallback;
     const seen = new Set(), ids = new Set();
     const pages = from.pages.slice(0, MAX_PAGES).map(page => (Array.isArray(page) ? page : []).slice(0, MAX_ITEMS).map(cleanItem).filter(item => {
@@ -54,7 +54,10 @@ export function cleanLayout(raw, { fallback, apps = [], newcomers = [] } = {}) {
         return true;
     }));
     const off = [...new Set((Array.isArray(from.off) ? from.off : []).filter(id => typeof id === 'string' && !seen.has('app:' + id)))].slice(0, 100);
-    for (const ref of apps) if (!seen.has('app:' + ref) && !off.includes(ref)) pages.at(-1).push({ id: 'app-' + ref.replace(/[^\w-]/g, '_').slice(0, 30), kind: 'app', ref });
+    for (const ref of apps) if (!seen.has('app:' + ref) && !off.includes(ref)) {
+        const page = frontApps.includes(ref) && pages[0].length < MAX_ITEMS ? pages[0] : pages.at(-1);
+        page.push({ id: 'app-' + ref.replace(/[^\w-]/g, '_').slice(0, 30), kind: 'app', ref });
+    }
     const given = new Set(Array.isArray(from.offered) ? from.offered : []);
     const late = newcomers.filter(item => !given.has(item.kind) && !seen.has(item.kind) && !ids.has(item.id));
     const cells = pages[0].reduce((n, item) => { const [w, h] = (item.size ?? '1x1').split('x'); return n + w * h; }, 0);

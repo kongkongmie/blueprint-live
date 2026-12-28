@@ -114,7 +114,7 @@ function openFloorInfo({ data, ui }) {
 }
 
 function renderShell(el) {
-    el.innerHTML = `<div class="lv-handset"><section class="lv-device" aria-label="蓝图 Live 虚拟手机"><div class="lv-screen"><div class="lv-status"><span><button type="button" class="lv-btn lv-statusback" data-act="collapse" aria-label="收起手机，回到正文">${icon('back', 14)}收起</button><b class="lv-clock"></b></span><div class="lv-sensor"></div><span class="lv-window-controls"><button type="button" class="lv-floortag" hidden></button><button type="button" class="lv-btn lv-statuslock" data-act="lock" aria-label="锁屏" title="锁屏" hidden>${icon('lock', 14)}</button><i class="lv-signal">${icon('signal', 13)}</i> ${icon('battery', 19)}</span></div><div class="lv-page"></div><div class="lv-overlay"></div><div class="lv-toast" role="status"></div><div class="lv-chin"><i></i></div></div></section></div>`
+    el.innerHTML = `<div class="lv-handset"><section class="lv-device" aria-label="蓝图 Live 虚拟手机"><div class="lv-screen"><div class="lv-status"><span><button type="button" class="lv-btn lv-statusback" data-act="collapse" aria-label="收起手机，回到正文">${icon('back', 14)}收起</button><b class="lv-clock"></b></span><div class="lv-sensor"></div><span class="lv-window-controls"><button type="button" class="lv-floortag" hidden></button><span class="lv-runtime-version" hidden></span><button type="button" class="lv-btn lv-statuslock" data-act="lock" aria-label="锁屏" title="锁屏" hidden>${icon('lock', 14)}</button><i class="lv-signal">${icon('signal', 13)}</i> ${icon('battery', 19)}</span></div><div class="lv-page"></div><div class="lv-overlay"></div><div class="lv-toast" role="status"></div><div class="lv-chin"><i></i></div></div></section></div>`
         + `<button type="button" class="lv-btn lv-capsule" data-act="expand" aria-label="打开手机"></button>`;
     attachOpening(el);
     const q = s => el.querySelector(s);
@@ -123,7 +123,7 @@ function renderShell(el) {
 
 export const kongmingFolio = {
     id: 'kongming-folio', name: '空明手札', version: '1.0.0', apiVersion: 1, author: 'KKM', description: '蓝晒封面、银杏、纸页风格的小手机。',
-    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'my-info.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'stage.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'word-card.css', 'translation.css', 'link-card.css', 'feed-follow.css', 'chat-header.css', 'file-pick.css', 'opening.css', 'bond.css', 'plaza.css', 'outlink.css', 'screens/avatar/box.css', 'looks/frames.css', 'looks/bubbles.css', 'screens/looks/looks.css'],
+    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'my-info.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'stage.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'fruit-time.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'word-card.css', 'translation.css', 'link-card.css', 'feed-follow.css', 'chat-header.css', 'file-pick.css', 'opening.css', 'bond.css', 'plaza.css', 'outlink.css', 'screens/avatar/box.css', 'looks/frames.css', 'looks/bubbles.css', 'screens/looks/looks.css'],
     capabilities: {
         palettes: ['fern', 'plum'].map(id => ({ id, name: id === 'fern' ? '月台青' : '梅子灰', kind: 'builtin', day: seedsFor(id, 'day'), night: seedsFor(id, 'night') })),
         bubbles: BUBBLES, frames: FRAMES.map(({ id, name }) => ({ id, name })),
@@ -140,10 +140,16 @@ export const kongmingFolio = {
         if (lockButton) lockButton.hidden = !ctx.canLock;
         const tag = el.querySelector('.lv-floortag');
         if (tag) {
-            // 同层：手机时间锁在正文，状态栏常显楼号；回看历史楼时标明只读。人生里同一位置只写 Live，点开是人生列表。
+            // 同层显示楼号与只读状态，人生显示运行版本，点开仍是人生列表。
             const life = ctx.life ?? null;
             const f = !life && ctx.floor?.gated ? ctx.floor : null;
             tag.hidden = !f && !life;
+            const version = life && ctx.app?.data?.updates?.state().version;
+            const label = el.querySelector('.lv-runtime-version');
+            if (label) {
+                label.hidden = !version;
+                label.textContent = version ? ' ' + version : '';
+            }
             tag.textContent = life ? 'Live' : f ? f.label + (f.historical || f.readOnly ? ' · 只读' : '') : '';
             tag.toggleAttribute?.('data-life', !!life);
             el.dataset.phone = life ? 'life' : 'story';

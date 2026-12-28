@@ -4,6 +4,7 @@ import { btn, esc, icon, portrait } from '../parts.js';
 import { createSpeaker } from '../speak.js';
 import { voiceSheet } from './call.js';
 import { showError, wire } from './shared.js';
+import { fruitArt, growthStage, growthLabels } from './fruit-art.js';
 import { stayTyping, typeForm, typeKey } from './stay-type.js';
 
 const VOICE_KEY = 'bp-live-stay-voice'; // 和电话分开记，默认都是关的
@@ -67,9 +68,9 @@ function keepAwake(win, wanted) {
     return { sync, stop() { off = true; doc.removeEventListener('visibilitychange', sync); drop(); } };
 }
 
-export function stayPage(el, ctx, id) {
+export function stayPage(el, ctx, id, { backPath = 'chat/' + id, backText = '回聊天', again = null, fruit = false } = {}) {
     const { data, ui } = ctx, win = el.ownerDocument.defaultView;
-    const contact = data.getContact(id), back = () => ui.navigate('chat/' + id);
+    const contact = data.getContact(id), back = () => ui.navigate(backPath);
     const first = data.stay?.get();
     if (!contact || first?.contactId !== id || first.phase === 'ended') return back();
     const name = shownName(contact), speaker = createSpeaker(win, VOICE_KEY);
@@ -77,9 +78,9 @@ export function stayPage(el, ctx, id) {
     const mine = () => { const s = data.stay.get(); return s?.contactId === id ? s : null; };
     let sid = first.id, gone = false, fade = null, seen = first.line ? first.line.at - (first.line.ago > RECENT ? 0 : 1) : 0, poked = 0, drawn = '', bye = false, touched = false;
 
-    el.innerHTML = `<div class="lv-staypage"><header>${btn('leave', icon('down', 20), 'lv-iconbtn', '先回聊天，不会中断')}<span></span>${speaker.supported ? btn('voice', '', 'lv-callvoice') : ''}</header>
-        <main><p class="lv-stayask"></p><div class="lv-stayclock" role="timer"></div>
-        <button type="button" class="lv-btn lv-stayface" data-act="poke" aria-label="点一下 ${esc(name)}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="57"/><circle class="lv-staygone" cx="60" cy="60" r="57" pathLength="100"/></svg>${portrait(contact, 'lv-stayportrait', data.getContactAvatar?.(id) ?? '')}</button>
+    el.innerHTML = `<div class="lv-staypage" ${fruit ? 'data-fruit' : ''}><header>${btn('leave', icon('down', 20), 'lv-iconbtn', '先' + backText + '，不会中断')}<span></span>${speaker.supported ? btn('voice', '', 'lv-callvoice') : ''}</header>
+        <main><p class="lv-stayask"></p><div class="lv-stayclock" role="timer"></div>${fruit ? `<div class="lv-fruit-duet"><div class="lv-fruit-growing">${fruitArt(0)}<span>萌芽</span></div>` : ''}
+        <button type="button" class="lv-btn lv-stayface" data-act="poke" aria-label="点一下 ${esc(name)}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="57"/><circle class="lv-staygone" cx="60" cy="60" r="57" pathLength="100"/></svg>${portrait(contact, 'lv-stayportrait', data.getContactAvatar?.(id) ?? '')}</button>${fruit ? '</div>' : ''}
         <p class="lv-staydoing"></p><div class="lv-staysay" aria-live="polite"></div></main>${typeForm}<footer></footer></div>`;
     const $ = selector => el.querySelector(selector), page = $('.lv-staypage');
     const rootStyle = el.closest?.('#bp-live-root')?.style; // 提示条让开底下的按钮
@@ -115,6 +116,13 @@ export function stayPage(el, ctx, id) {
         page.toggleAttribute('data-sleep', s.what === 'sleep');
         $('.lv-stayask').textContent = askedAs(s);
         $('.lv-stayclock').textContent = clock(ended && s.full ? 0 : s.total - s.elapsed);
+        if (fruit) {
+            const level = growthStage(s.elapsed, s.total, ended && s.full);
+            const art = $('.lv-fruit-growing .lv-fruit-art'), label = $('.lv-fruit-growing span');
+            if (art.dataset.growth !== String(level)) art.dataset.growth = String(level);
+            const text = ended ? s.full ? '收获一颗果实' : '未成熟 · 本轮未收获' : growthLabels[level];
+            if (label.textContent !== text) label.textContent = text;
+        }
         $('.lv-staygone').style.strokeDashoffset = String(100 - s.elapsed / s.total * 100);
         const doing = { waiting: `${name}正在准备`, error: s.error, paused: '已暂停', ended: s.full ? `待满了 ${s.minutes} 分钟` : s.kept ? '先到这儿' : '时间太短，这次不记录' }[state]
             ?? (s.doing || `${name}在旁边`);
@@ -124,7 +132,7 @@ export function stayPage(el, ctx, id) {
             const act = (op, glyph, text) => btn(op, icon(glyph, 18) + text, 'lv-stayact');
             $('footer').innerHTML = { waiting: act('stop', 'close', '算了'), error: act('retry', 'refresh', '再试一次') + act('stop', 'close', '算了'),
                 paused: act('resume', 'play', '继续') + act('stop', 'check', '结束'), running: act('pause', 'pause', '暂停') + typeKey + act('stop', 'check', '结束'),
-                ended: act('again', 'refresh', '再待一会儿') + act('leave', 'chat', '回聊天') }[state];
+                ended: act('again', 'refresh', '再待一会儿') + act('leave', 'chat', backText) }[state];
             $('.lv-stayface').disabled = state !== 'running';
             void awake.sync();
         }
@@ -157,7 +165,7 @@ export function stayPage(el, ctx, id) {
         resume: () => attempt(() => data.stay.resume()),
         retry: () => attempt(() => data.stay.retry()),
         stop: () => attempt(async () => { const s = mine(); await data.stay.end(); if (s?.phase === 'preparing') back(); }),
-        again: () => openStayForm(ctx, id),
+        again: again ?? (() => openStayForm(ctx, id)),
         ...typing.handlers,
     }, { submit: typing.submit });
     paintVoice();

@@ -1,9 +1,9 @@
-/* 对戏是手札中的一页剧本。窗景只在页眉，所有文字都落在实色纸面上。 */
+/* 窗景固定在阅读区背后，渐变随视口铺满，不随正文滚动。 */
 #bp-live-root .lv-meet-ui .lv-stage{
  --lv-stage-aside:color-mix(in srgb,var(--lv-ink) 77%,var(--lv-surface));
  --lv-stage-gold:color-mix(in srgb,var(--lv-gold) 56%,var(--lv-ink));
  --lv-stage-gutter:clamp(18px,6.6cqw,32px);
- --lv-stage-type:calc(18px*var(--lv-fs)*var(--lv-reading));
+ --lv-stage-type:calc(17px*var(--lv-fs)*var(--lv-reading));
 }
 #bp-live-root .lv-meet-ui .lv-stage .lv-meetbar{
  order:-1;position:relative;flex:none;padding:4px 10px;gap:2px;background:var(--lv-surface);
@@ -28,14 +28,13 @@
 }
 #bp-live-root .lv-meet-ui .lv-stage .lv-meetbar .lv-part{margin:0;padding:0 6px;color:var(--lv-accent-ink)}
 #bp-live-root .lv-meet-ui .lv-stage .lv-meetbar:not(:has(.lv-part))::after{content:"";width:40px}
-#bp-live-root .lv-meet-ui .lv-stage .lv-scene{
- position:relative;flex:0 0 clamp(76px,calc(42cqh - 182px),210px);min-height:0;
- mask:linear-gradient(var(--lv-ink) 33%,var(--lv-clear));
-}
 #bp-live-root .lv-meet-ui .lv-stage .lv-scene :is(img,video){object-position:50% 40%}
-#bp-live-root .lv-meet-ui .lv-stage .lv-scene:has(~.lv-play .lv-acttitle){flex-basis:42cqh}
-@container (height < 500px){
- #bp-live-root .lv-meet-ui .lv-stage .lv-scene{display:none}
+#bp-live-root .lv-meet-ui .lv-stage .lv-scene::after{
+ content:"";position:absolute;inset:0;
+ background:linear-gradient(165deg,
+  color-mix(in srgb,var(--lv-surface) 63%,var(--lv-clear)),
+  color-mix(in srgb,var(--lv-surface) 81%,var(--lv-clear)) 48%,
+  color-mix(in srgb,var(--lv-surface) 71%,var(--lv-clear)));
 }
 @container (width < 340px){
  #bp-live-root .lv-meet-ui .lv-stage .lv-meetbar{padding-inline:3px;gap:0}
@@ -46,7 +45,7 @@
 #bp-live-root .lv-meet-ui .lv-play{
  position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
  padding:10px var(--lv-stage-gutter) 8px;scrollbar-width:thin;scrollbar-color:var(--lv-border) var(--lv-clear);
- background:var(--lv-surface);color:var(--lv-ink);
+ color:var(--lv-ink);
 }
 #bp-live-root .lv-meet-ui .lv-stage .lv-acttitle{text-align:center}
 #bp-live-root .lv-meet-ui .lv-stage .lv-acttitle svg{margin:0 auto 10px;color:var(--lv-gold);width:30px;height:30px;stroke-width:1}
@@ -56,7 +55,7 @@
 #bp-live-root .lv-meet-ui .lv-stage .lv-slate{
  display:flex;align-items:center;justify-content:center;gap:2px 1em;flex-wrap:wrap;
  margin:14px auto 8px;padding:0;max-width:100%;font:400 calc(14px*var(--lv-fs)*var(--lv-reading))/1.65 var(--lv-font-serif);
- color:var(--lv-stage-gold);letter-spacing:.05em;text-wrap:balance;
+ background:none;color:var(--lv-stage-gold);letter-spacing:.05em;text-wrap:balance;
 }
 #bp-live-root .lv-meet-ui .lv-stage .lv-slate span{margin:0}
 #bp-live-root .lv-meet-ui .lv-stage .lv-slate span+span::before{content:"";display:inline-block;width:4px;height:4px;margin:0 1em .2em 0;transform:rotate(45deg);background:var(--lv-gold)}
@@ -78,19 +77,11 @@
 #bp-live-root .lv-meet-ui .lv-stage .lv-turn p{
  font:400 var(--lv-stage-type)/1.8 var(--lv-font-serif);text-wrap:pretty;letter-spacing:.025em;
 }
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn .lv-act{
- display:block;color:var(--lv-stage-aside);font:400 .82em/1.75 var(--lv-font-sans);margin-left:-.5em;text-wrap:pretty;
-}
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn .lv-think{
- display:block;position:relative;margin:5px 0 0 .45em;padding-left:1.65em;color:var(--lv-stage-gold);
- font:400 .81em/1.75 var(--lv-font-serif);text-wrap:pretty;
-}
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn .lv-think svg{
- display:block;position:absolute;left:0;top:.22em;width:1.2em;height:1.2em;color:var(--lv-gold);
-}
-#bp-live-root .lv-meet-ui .lv-stage .lv-turn.lv-me{--lv-who:var(--lv-accent);margin-left:auto;width:fit-content;max-width:92%;
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn .lv-act{color:var(--lv-stage-aside);font:inherit}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn .lv-think{color:var(--lv-stage-gold);font:inherit}
+#bp-live-root .lv-meet-ui .lv-stage .lv-turn.lv-me{--lv-who:var(--lv-accent);
  border-right:2px solid color-mix(in srgb,var(--lv-accent) 60%,var(--lv-surface));padding-right:12px}
-#bp-live-root .lv-meet-ui .lv-stage .lv-me h2{color:var(--lv-accent-ink);margin-left:auto}
+#bp-live-root .lv-meet-ui .lv-stage .lv-me h2{color:var(--lv-accent-ink)}
 #bp-live-root .lv-meet-ui .lv-stage .lv-me .lv-say{color:var(--lv-accent-ink);text-align:start}
 #bp-live-root .lv-meet-ui .lv-stage .lv-prose{padding:0;margin-bottom:16px}
 #bp-live-root .lv-meet-ui .lv-stage .lv-stream{font:400 var(--lv-stage-type)/1.75 var(--lv-font-serif);text-align:start}
@@ -99,11 +90,6 @@
 #bp-live-root .lv-meet-ui .lv-stage .lv-versions{padding:2px 0 0;border-top:1px solid var(--lv-border-soft);font-family:var(--lv-font-num);color:var(--lv-stage-aside)}
 #bp-live-root .lv-meet-ui .lv-stage .lv-versions .lv-again{padding-inline:12px 0;font:400 calc(14px*var(--lv-fs))/1.5 var(--lv-font-sans)}
 
-/* 起句动作紧跟署名，长动作独占一行；句中动作保留原来的先后。 */
-#bp-live-root .lv-meet-ui .lv-stage .lv-leadact{display:flex;align-items:baseline;gap:0 16px;flex-wrap:wrap}
-#bp-live-root .lv-meet-ui .lv-stage .lv-leadact h2::after{display:none}
-#bp-live-root .lv-meet-ui .lv-stage .lv-leadact p{flex-basis:100%}
-#bp-live-root .lv-meet-ui .lv-stage .lv-leadact>.lv-act{font-size:calc(var(--lv-stage-type)*.8)}
 #bp-live-root .lv-meet-ui .lv-stage .lv-me h2::after{display:none}
 
 /* 输入、写作与恢复 */

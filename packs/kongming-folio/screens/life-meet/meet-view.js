@@ -1,6 +1,6 @@
 import { readingSize, scale, sizeLabel } from './reading-size.js';
 import { watchArt } from './illustrations.js';
-import { reading } from './modules.js';
+import { nativeBlock, reading } from './modules.js';
 import { mountFrames } from './frames.js';
 import { esc } from '../../parts.js';
 import { LIFT, skyInfo, skyShelf, stockSkies } from '../meet-sky.js';
@@ -21,22 +21,55 @@ export function castOf(segments, lead) {
     const names = [lead, ...segments.flatMap(x => (x.stage?.reply ?? []).filter(item => item.kind === 'turn').map(item => item.name))];
     return new Map([...new Set(names)].map((name, i) => [name, i < HUES ? i : 1 + (i - 1) % (HUES - 1)]));
 }
-const beat = (b, playing) => `<span class="lv-${esc(b.kind)}">${b.kind === 'act' ? `（${esc(b.text)}）` : (playing && b.kind === 'think' ? I.cap : '') + esc(b.text)}</span>`;
+const beat = b => `<span class="lv-${esc(b.kind)}">${b.kind === 'act' ? `（${esc(b.text)}）` : esc(b.text)}</span>`;
 /** who = 这场的联系人：名牌上换成昵称，颜色仍按本名认。 */
 export const userTurns = (items, name = '') => items.filter(x => x.text?.trim()).map(({ text }) =>
     `<section class="lv-turn lv-me">${name ? `<h2>${esc(name)}</h2>` : ''}<p class="lv-say">${esc(text)}</p></section>`).join('');
 
 const slate = (time, place) => time || place ? `<p class="lv-slate">${[time, place].filter(Boolean).map((x, i) => `<span${i || !time ? '' : ' class="lv-when"'}>${esc(x)}</span>`).join('')}</p>` : '';
 
+// 旧对戏里的成就可能跨多行台词。只读展示，不能占用长文网页的楼层槽位。
+export function turnBody(beats, playing) {
+    const gap = playing ? '' : ' ';
+    const blocks = [];
+    let line = [];
+    const flush = () => {
+        if (line.length) blocks.push(`<p>${line.join(gap)}</p>`);
+        line = [];
+    };
+    for (let i = 0; i < beats.length; i++) {
+        const b = beats[i];
+        if (b.kind !== 'say' || !/<成就表?>/.test(b.text)) {
+            line.push(beat(b));
+            continue;
+        }
+        let end = i;
+        while (beats[end + 1]?.kind === 'say') end++;
+        const raw = beats.slice(i, end + 1).map(item => item.text).join('\n');
+        const say = value => value.split('\n').filter(Boolean).forEach(text => line.push(beat({ kind: 'say', text })));
+        let from = 0;
+        for (const match of raw.matchAll(/<(成就表?)>([\s\S]*?)<\/\1>/g)) {
+            say(raw.slice(from, match.index));
+            from = match.index + match[0].length;
+            const text = match[2].trim();
+            if (!text || /^无[。.]?$/.test(text)) continue;
+            flush();
+            const content = nativeBlock({ title: '成就', tag: match[1], text }, false);
+            blocks.push(`<details class="lv-module" open><summary>成就</summary><div class="lv-native">${content}</div></details>`);
+        }
+        say(raw.slice(from));
+        i = end;
+    }
+    flush();
+    return blocks.join('');
+}
+
 function turns(items, cast, who, playing) {
     return items.map(x => {
         if (x.kind === 'scene') return slate(x.time, x.place);
         if (x.kind === 'env') return `<p class="lv-env">${esc(x.text)}</p>`;
         const quiet = x.beats.every(b => b.kind === 'think');
-        const lead = playing && x.beats[0]?.kind === 'act';
-        const rest = lead ? x.beats.slice(1) : x.beats;
-        const lines = rest.length ? `<p>${rest.map(b => beat(b, playing)).join(' ')}</p>` : '';
-        return `<section class="lv-turn${lead ? ' lv-leadact' : ''}${quiet ? ' lv-musing' : ''}" data-hue="${cast?.get(x.name) ?? 0}"><h2>${esc(x.name === who?.name ? shownName(who) : x.name)}</h2>${lead ? beat(x.beats[0], playing) : ''}${lines}</section>`;
+        return `<section class="lv-turn${quiet ? ' lv-musing' : ''}" data-hue="${cast?.get(x.name) ?? 0}"><h2>${esc(x.name === who?.name ? shownName(who) : x.name)}</h2>${turnBody(x.beats, playing)}</section>`;
     }).join('');
 }
 const run = r => r.kind === 'text' ? esc(r.text) : `<span class="lv-n${r.kind}">${esc(r.text)}</span>`;

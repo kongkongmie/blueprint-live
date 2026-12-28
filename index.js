@@ -11,7 +11,7 @@ import { openMeetContact, sameMeetContact } from './src/ui/meet-navigation.js';
 import { createShell } from './src/ui/shell.js';
 import { mountInline, registerPacks } from './packs/index.js';
 
-const VERSION = '0.3.57';
+const VERSION = '0.3.58';
 const MIN_TAVERN = '1.15.0'; // 1.13.5 真跑过：楼层里发出去收不到回信
 
 // 楼层入口独立建档，不依赖主屏的清洗引导。锁屏时由 shell.navigate 保存解锁后的目标。

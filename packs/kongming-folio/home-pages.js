@@ -9,7 +9,7 @@ const act = ref => ({ id: 'act-' + ref, kind: 'act', ref });
 const NEWCOMERS = [{ id: 'read', kind: 'read' }, { id: 'heart', kind: 'heart' }];
 export const DEFAULT_LAYOUT = {
     pages: [
-        [{ id: 'today', kind: 'today' }, ...NEWCOMERS, app('my-info'), app('moments'), app('weibo'), app('settings')],
+        [{ id: 'today', kind: 'today' }, ...NEWCOMERS, app('my-info'), app('fruit-time'), app('moments'), app('weibo'), app('settings')],
         [{ id: 'calendar', kind: 'calendar' }, { id: 'days', kind: 'days' }, { id: 'weather', kind: 'weather' }, app('contacts'), act('peek'), app('mail'), app('diary'), act('meet'), app('schedule'), app('weather'), app('feats'), app('plaza')],
     ],
     off: [],
@@ -45,5 +45,5 @@ export const kindName = kind => (WIDGETS[kind] ?? DECOR[kind])?.[0] ?? '小组�
 
 export const layoutCodec = {
     validate: raw => !!raw && typeof raw === 'object' && !Array.isArray(raw),
-    normalize: (raw, installed) => cleanLayout(raw, { fallback: DEFAULT_LAYOUT, newcomers: NEWCOMERS, apps: installed.filter(a => !a.hideFromHome && !DOCKED.includes(a.id)).map(a => a.id) }),
+    normalize: (raw, installed) => cleanLayout(raw, { fallback: DEFAULT_LAYOUT, newcomers: NEWCOMERS, frontApps: ['fruit-time'], apps: installed.filter(a => !a.hideFromHome && !DOCKED.includes(a.id)).map(a => a.id) }),
 };

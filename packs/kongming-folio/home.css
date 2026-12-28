@@ -50,6 +50,7 @@
 #bp-live-root .lv-screen .lv-status {padding-block:3px 1px;}
 #bp-live-root[data-device=mobile] .lv-screen .lv-status {padding-top:max(3px,env(safe-area-inset-top));}
 #bp-live-root .lv-status :is(.lv-statusback,.lv-pop-status,.lv-statuslock,.lv-floortag) {min-height:40px;min-width:40px;}
+#bp-live-root .lv-status .lv-runtime-version:not([hidden]) {font:500 calc(11px*var(--lv-fs))/1.5 var(--lv-font-num);color:var(--lv-accent-ink);margin-inline-start:-8px;white-space:nowrap;pointer-events:none;}
 #bp-live-root .lv-status .lv-floortag {border:0;background:var(--lv-clear);font-size:calc(13px*var(--lv-fs));}
 #bp-live-root .lv-page .lv-top .lv-iconbtn {width:40px;min-width:40px;min-height:40px;}
 #bp-live-root .lv-homepage:not(:first-child) .lv-app span {background-color:color-mix(in srgb,var(--lv-surface) 60%,var(--lv-clear));}
