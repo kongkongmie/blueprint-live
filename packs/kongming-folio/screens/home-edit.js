@@ -2,14 +2,14 @@
 // 改的是一份草稿，点「完成」才存；点「取消」原样回去。
 import { ITEM_KINDS, addItem, addPage, dropEmptyPages, findItem, itemKey, MAX_PAGES, moveItem, pageOf, patchItem, removeItem } from '../../../src/ui/home-layout.js';
 import { btn, esc, icon } from '../parts.js';
-import { DECOR, DEFAULT_LAYOUT, SHORTCUTS, WIDGETS, kindName } from '../home-pages.js';
+import { DECOR, layoutCodec, SHORTCUTS, WIDGETS, kindName } from '../home-pages.js';
 import { openGallery } from './backgrounds.js';
 import { drawItem, pageDots } from './home-items.js';
 import { showError, wire, withBusy } from './shared.js';
 
 const drafts = new WeakMap();
 export const editing = data => drafts.get(data) ?? null;
-export function startEdit(ctx) { drafts.set(ctx.data, { layout: ctx.ui.homeLayout.get() }); }
+export function startEdit(ctx, layout = ctx.ui.homeLayout.get()) { drafts.set(ctx.data, { layout: structuredClone(layout), changed: false }); }
 
 const SIZE_NAMES = { '1x1': '小', '2x1': '横条', '2x2': '方块', '4x1': '通栏', '4x2': '大', '4x3': '特大' };
 
@@ -81,10 +81,10 @@ export function editHome(el, ctx, { env, memory, backdrop }) {
         scrollTo(at, false);
     }
     const scrollTo = (page, smooth = true) => pager()?.scrollTo?.({ left: page * pager().clientWidth, behavior: smooth ? 'smooth' : 'instant' });
-    const change = next => { draft.layout = next; paint(); };
+    const change = next => { draft.layout = next; draft.changed = true; draft.reset = false; paint(); };
     async function finish() {
         try {
-            await ui.homeLayout.save(dropEmptyPages(draft.layout));
+            if (draft.changed) await ui.homeLayout.save(draft.reset ? null : dropEmptyPages(draft.layout));
             drafts.delete(data);
             ui.refresh();
         } catch (error) { showError(ctx, error); }
@@ -138,7 +138,7 @@ export function editHome(el, ctx, { env, memory, backdrop }) {
                     el.querySelector(`[data-item="${added.id}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
                     if (FIELDS[kind]) openItem(added.id);
                 },
-                'reset-home': () => { close(); memory.page = 0; change(structuredClone(DEFAULT_LAYOUT)); ui.toast('已摆回默认，点「完成」生效'); },
+                'reset-home': () => { close(); memory.page = 0; change(layoutCodec.normalize(null, ui.apps())); draft.reset = true; ui.toast('已摆回默认，点「完成」生效'); },
             }),
         });
     }

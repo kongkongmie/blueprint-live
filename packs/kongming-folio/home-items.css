@@ -187,3 +187,15 @@
 #bp-live-root .lv-sheet .lv-formstack select {min-height:40px;}
 #bp-live-root .lv-sheet .lv-formstack input:not([type=checkbox]) {min-height:40px;}
 #bp-live-root .lv-ports [role=status]:empty {display:none;}
+
+/* 默认摆法按屏幕实际格数分页：第一页和后续页使用同一网格规格。用户自排模式不改变。 */
+#bp-live-root .lv-home[data-automatic]:not([data-editing]) .lv-homepage {gap:8px;padding:12px 20px 10px;}
+#bp-live-root .lv-home[data-automatic] .lv-homepage > .lv-homegrid {margin-top:0;padding-top:0;grid-auto-rows:calc(56px + 18px*var(--lv-fs));gap:8px;}
+#bp-live-root .lv-home[data-automatic] .lv-app {gap:4px;}
+#bp-live-root .lv-home[data-automatic] .lv-homepage .lv-app span {width:52px;height:52px;border-radius:16px;}
+#bp-live-root .lv-home[data-automatic] .lv-homepage .lv-app small {background:none;padding:0;border-radius:0;}
+@container lv-pages (height < 650px) {
+    #bp-live-root .lv-home[data-automatic]:not([data-editing]) .lv-homepage {padding-block:8px;gap:6px;}
+    #bp-live-root .lv-home[data-automatic] .lv-homepage > .lv-homegrid {grid-auto-rows:calc(50px + 18px*var(--lv-fs));row-gap:8px;}
+    #bp-live-root .lv-home[data-automatic] .lv-homepage .lv-app span {width:46px;height:46px;border-radius:14px;}
+}

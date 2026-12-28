@@ -6,7 +6,7 @@ import { STATUS_TEXT } from '../../../src/apps/chat-controller.js';
 import { buildToday } from '../../../src/apps/today-view.js';
 import { buildWeatherView } from '../../../src/apps/weather-view.js';
 import { btn, esc, go, icon, modeButton } from '../parts.js';
-import { SHORTCUTS } from '../home-pages.js';
+import { SHORTCUTS, packDefaultCells } from '../home-pages.js';
 import { editHome, editing, fillItem, startEdit } from './home-edit.js';
 import { badge, calendarDay, drawItem, pageDots, weatherBody } from './home-items.js';
 import { openDaily, startDaily, watchDaily } from './daily.js';
@@ -88,22 +88,40 @@ export function home(el, ctx) {
     };
     const layout = env.layout = edit?.layout ?? ui.homeLayout.get();
     if (!edit) startDaily(ctx, layout);
-    const cell = item => {
-        const drawn = drawItem(env, item);
-        return drawn ? `<div class="lv-cell" data-kind="${item.kind}" data-item="${item.id}" ${drawn.bare ? 'data-bare' : ''} style="--w:${drawn.w};--h:${drawn.h}">${drawn.html}</div>` : '';
-    };
+    const cell = (item, drawn = drawItem(env, item), position = '') => drawn ? `<div class="lv-cell" data-kind="${item.kind}" data-item="${item.id}" ${drawn.bare ? 'data-bare' : ''} style="--w:${drawn.w};--h:${drawn.h}${position}">${drawn.html}</div>` : '';
+    let editLayout = layout;
     const dateLine = [t.date !== t.clock && t.date, t.weekday].filter(Boolean).join(' ');
     const header = `<header class="lv-home-date"><h1>${t.clock ? `<b class="lv-homeclock">${esc(t.clock)}</b>` : ''}<time>${esc(dateLine || '手札')}${t.festival ? ` · ${esc(t.festival)}` : ''}</time></h1>${ctx.isEnabled() ? btn('edit-home', icon('apps'), 'lv-iconbtn', '整理主屏') : ''}${modeButton(ctx.theme.mode)}</header><div class="lv-homeline">${statusBar}${other}</div>${activeMeetRow(ctx)}${morningRow(ctx)}${notes}`;
 
     if (edit) editHome(el, ctx, { env, memory, backdrop: homeBackdrop(ctx) });
     else {
-        const pages = layout.pages.map(items => items.map(cell).join('')).filter((html, i) => !i || html);
-        memory.page = Math.min(memory.page, pages.length - 1);
-        el.innerHTML = `${homeBackdrop(ctx)}<div class="lv-home"><div class="lv-homepages" tabindex="0" aria-label="主屏，可以左右翻">${pages.map((html, i) => `<section class="lv-homepage" aria-label="第 ${i + 1} 页">${i ? '' : header}<div class="lv-homegrid">${html}</div></section>`).join('')}</div>${pageDots(pages.length, memory.page)}</div>${dock('home', unreadOf(ctx))}`;
+        const pageMarkup = (html, i) => `<section class="lv-homepage" aria-label="第 ${i + 1} 页">${i ? '' : header}<div class="lv-homegrid">${html}</div></section>`;
+        const screenMarkup = pages => `${homeBackdrop(ctx)}<div class="lv-home"${layout.automatic ? ' data-automatic' : ''}><div class="lv-homepages" tabindex="0" aria-label="主屏，可以左右翻">${pages.map(pageMarkup).join('')}</div>${pageDots(pages.length, memory.page)}</div>${dock('home', unreadOf(ctx))}`;
+        if (layout.automatic) {
+            // 先测第一屏实际剩余高度（向导、提示、日期都可能变化），再铺满整行。
+            el.innerHTML = screenMarkup(['']);
+            const items = layout.pages.flat(), visible = items.map(item => ({ item, drawn: drawItem(env, item) })).filter(c => c.drawn);
+            const pages = packDefaultCells(visible, ...pageCapacity(el));
+            const shown = new Set(visible.map(c => c.item.id));
+            const draftPages = pages.map(page => page.map(c => c.item));
+            draftPages.at(-1).push(...items.filter(item => !shown.has(item.id)));
+            editLayout = { ...layout, pages: draftPages };
+            const contents = pages.map(page => page.map(({ item, drawn, x, y }) => cell(item, drawn, `;grid-column:${x + 1}/span ${drawn.w};grid-row:${y + 1}/span ${drawn.h}`)).join(''));
+            memory.page = Math.min(memory.page, contents.length - 1);
+            const pager = el.querySelector('.lv-homepages'), dots = el.querySelector('.lv-homedots');
+            if (pager && dots && el.ownerDocument?.defaultView) {
+                pager.innerHTML = contents.map(pageMarkup).join('');
+                dots.outerHTML = pageDots(contents.length, memory.page);
+            } else el.innerHTML = screenMarkup(contents);
+        } else {
+            const pages = layout.pages.map(items => items.map(item => cell(item)).join('')).filter((html, i) => !i || html);
+            memory.page = Math.min(memory.page, pages.length - 1);
+            el.innerHTML = screenMarkup(pages);
+        }
     }
     mountHome(el, ctx);
     const pager = el.querySelector('.lv-homepages');
-    const flip = wirePager(el, pager, memory, edit ? null : () => { if (ctx.isEnabled()) { startEdit(ctx); ui.refresh(); } });
+    const flip = wirePager(el, pager, memory, edit ? null : () => { if (ctx.isEnabled()) { startEdit(ctx, editLayout); ui.refresh(); } });
     if (edit) return;
     watchDaily(el, ctx, env);
     if (ctx.isEnabled()) data.updates?.check().then(() => {
@@ -149,7 +167,7 @@ export function home(el, ctx) {
         'resume-meet': () => resumeActiveMeet(ctx),
         storyimport: () => openStoryImportSheet(ctx, { onChanged: () => ui.refresh() }),
         page: i => flip(Number(i)),
-        'edit-home': () => { startEdit(ctx); ui.refresh(); },
+        'edit-home': () => { startEdit(ctx, editLayout); ui.refresh(); },
         do: ref => shortcuts[ref]?.(),
         daily: kind => openDaily(ctx, kind),
         fill: id => fillItem(ctx, id),
@@ -218,6 +236,19 @@ export function home(el, ctx) {
             wxSlot.innerHTML = weatherBody(wxView, wxSlot.style?.getPropertyValue?.('--w') === '2');
         }).catch(() => {});
     }
+}
+
+/** 网格一行的真实高度和间距。短屏至少保留「今天」+一整排入口，可向下滚。 */
+function pageCapacity(el) {
+    const page = el.querySelector('.lv-homepage'), grid = page?.querySelector?.('.lv-homegrid'), win = el.ownerDocument?.defaultView;
+    if (!grid || !win?.getComputedStyle || !page.clientHeight) return [4, 6];
+    const p = win.getComputedStyle(page), g = win.getComputedStyle(grid);
+    const row = parseFloat(g.gridAutoRows), gap = parseFloat(g.rowGap) || 0;
+    if (!row) return [4, 6];
+    const box = page.getBoundingClientRect(), scale = box.height / page.offsetHeight || 1;
+    const bottom = parseFloat(p.paddingBottom) || 0, top = parseFloat(p.paddingTop) || 0;
+    const fit = h => Math.max(3, Math.min(8, Math.floor((h + gap) / (row + gap))));
+    return [fit((box.bottom - grid.getBoundingClientRect().top) / scale - bottom), fit(page.clientHeight - top - bottom)];
 }
 
 /** 翻页：手指靠浏览器自带的滚动；鼠标能拖，也能点下面的圆点。长按空处或图标进整理。返回翻到第几页的函数。 */

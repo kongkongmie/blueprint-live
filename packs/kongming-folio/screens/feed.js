@@ -153,7 +153,8 @@ export function feedScreen(el, ctx, route) {
             return entry(p, album, avatars.get(key), contacts, historical(), data.draw, wb && feed.follows.has(p.author));
         });
         const scene = coverPrint(album?.name);
-        const cover = wb ? '' : `<div class="lv-feed-cover"><div class="lv-print" data-print="${scene}">${shore(scene)}</div>${who.kind === 'me' ? backdrop(ctx, 'cover') : ''}<div><b>${esc(who.name)}</b></div>${face(data, who)}</div>`;
+        const mine = who?.kind === 'me';
+        const cover = wb ? '' : `<div class="lv-feed-cover${mine ? ' lv-cover-mine' : ''}">${mine ? '<div class="lv-print lv-cover-glass" aria-hidden="true"></div>' : `<div class="lv-print" data-print="${scene}">${shore(scene)}</div>`}${mine ? backdrop(ctx, 'cover') : ''}<div><b>${esc(who.name)}</b></div>${face(data, who)}</div>`;
         const profile = wb && album ? profileHTML({ ...album, realName: contactName(album.contactId) }, { face: face(data, album), count: rows.length, verified: isVerified(album),
             live: enabled() && !historical(), following: feed.follows.has(album), signature: album.kind === 'contact' ? data.getContact?.(album.contactId)?.signature : '' }) : '';
         const accounts = wb && enabled() && !historical() ? accountsHTML(myName(), feed.alts.mine(), label) : '';
