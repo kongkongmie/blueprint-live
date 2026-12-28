@@ -15,7 +15,7 @@ function noteHTML({ locked, batching }, v) {
     const f = v.floor;
     let floorBar = '';
     if (f?.historical) floorBar = `<div class="lv-note lv-chatnote lv-floornote" role="status"><span>正在回看${esc(f.label)} · 手机只读，要发消息请回到最新楼</span>${btn('floor-latest', '回到最新楼', 'lv-link')}</div>`;
-    else if (f && !f.summaryOk && f.readOnly) floorBar = '<div class="lv-note lv-chatnote lv-floornote" role="status">这楼正文没有写摘要，手机暂时只能看，不能发</div>';
+    else if (f?.readOnly) floorBar = `<div class="lv-note lv-chatnote lv-floornote" role="status">${esc(f.note)}</div>`;
     else if (f?.generating) floorBar = '<div class="lv-note lv-chatnote lv-floornote" role="status">正文生成中 · 现在发的消息先存为草稿，本层写完后自动发出</div>';
     else if (f?.round) {
         const r = f.round, i = r.replyIds.indexOf(r.selectedReplyId);

@@ -5,7 +5,8 @@ import { resolveChoice } from './choices.js';
 import { safeImageSrc } from '../../media/sanitize.js';
 
 // 选中的消息与手动事件按所在楼层及条目顺序重放，重抽不能越过后来手选的头像。
-export function floorFaces(base, replay, loc, aliasOf) {
+// ids 是属于这段正文的人；手选只对他们作数，移出正文的人用自己存档里的。
+export function floorFaces(base, replay, loc, aliasOf, ids) {
     const changes = new Map();
     for (const m of replay.messages) {
         if (m.kind !== 'avatar' || m.from === 'me') continue;
@@ -19,7 +20,9 @@ export function floorFaces(base, replay, loc, aliasOf) {
     for (const row of loc.rows) {
         for (const entry of readFloor(row)?.entries ?? []) {
             for (const change of changes.get(entry.id) ?? []) {
-                const person = owner(base, aliasOf(loc, change.id));
+                const id = aliasOf(loc, change.id);
+                if (change.manual && id !== 'me' && !ids.includes(id)) continue;
+                const person = owner(base, id);
                 if (!person || (change.avatar && !safeImageSrc(change.avatar))) continue;
                 setFace(person, change.avatar, change.at, !!change.manual);
                 person.avatarSource = change.source;

@@ -6,6 +6,7 @@ import { describeMessagePlain, quoteText } from '../memory/message-format.js';
 import { createThread, makeId } from '../storage/schema.js';
 import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
 import { appOf, appsOf, sameName } from './peek-apps.js';
+import { hasSecret, SECRET_BOOK, SECRET_SEEN, shownRows } from './peek-books.js';
 import { parsePage, parseVisit } from './peek-output.js';
 import { buildPageRequest, buildVisitRequest, spotLines } from './peek-prompt.js';
 import { addNoteLine, applyPage, applyVisit, cardOf, changeRemark, isStale, markDraftSent, markSeen, pickSpot, readThread } from './peek-record.js';
@@ -69,11 +70,13 @@ export function createPeekService(ctx, random = Math.random) {
         const record = recordOf(t);
         if (!record) return null;
         const { spots: _spots, leads: _leads, traces: _traces, place, ...view } = structuredClone(record);
+        const secret = hasSecret(getSettings(), contact), notes = view.pages.notes;
+        if (notes) notes.rows = shownRows(notes.rows, secret);
         const talk = talkOf(t);
         const visible = talk.filter(m => !m.displayHidden && !m.draft).slice(-40);
         const byId = new Map(visible.map(m => [m.id, m]));
         return {
-            ...view, apps: appsOf(record).map(({ key, name, form }) => ({ key, name, form })),
+            ...view, secret, apps: appsOf(record).map(({ key, name, form }) => ({ key, name, form })),
             stale: isStale(record, { now: clock.now(), talked: talk.length, place: t.layer?.signature() ?? '' }),
             readOnly: !!t.layer?.readOnly(),
             messages: visible.map(source => {
@@ -121,8 +124,9 @@ export function createPeekService(ctx, random = Math.random) {
     }
 
     async function page(t, appKey) {
-        const record = recordOf(t), settings = getSettings();
-        const parsed = await ask(t, input => buildPageRequest(settings, { ...input, record, appKey }), (raw, options) => parsePage(raw, appOf(record, appKey).form, options));
+        const record = recordOf(t), settings = getSettings(), secret = hasSecret(settings, t.contact);
+        const parsed = await ask(t, input => buildPageRequest(settings, { ...input, record, appKey, secret, brain: !!t.contact.isBrain }),
+            (raw, options) => parsePage(raw, appOf(record, appKey).form, { ...options, books: secret && appKey === 'notes' }));
         const own = name => [userName(), recordOf(t)?.remark.text, record.remark.text, record.remark.was?.text, '用户', '我', '你', '<user>', '{{user}}'].some(alias => sameName(alias, name));
         await update(t, latest => {
             if (!latest || latest.visits !== record.visits) reject('手机里的内容已经变了，请重新打开');
@@ -166,6 +170,12 @@ export function createPeekService(ctx, random = Math.random) {
                 if (!t.layer?.readOnly()) await change(contactId, 'view', record => readThread(record, threadId, clock.now()));
                 return snapshot(contactId);
             },
+            /** 翻开藏起来的那本。不请求，只记下看过了，TA 才接得上。 */
+            async openSecret(contactId) {
+                const t = target(contactId), record = recordOf(t);
+                if (!t.layer?.readOnly() && record?.seen.includes('notes') && !record.seen.includes(SECRET_SEEN)) await change(contactId, 'view', latest => markSeen(latest, SECRET_SEEN));
+                return snapshot(contactId);
+            },
             /** 替 TA 把草稿发出去：真的成为聊天里的一条。 */
             async sendDraft(contactId) {
                 const t = target(contactId), draft = recordOf(t)?.draft, now = clock.now();
@@ -186,7 +196,8 @@ export function createPeekService(ctx, random = Math.random) {
             },
             async addLine(contactId, rowId, value) {
                 const text = written(value, 80, '这一行');
-                const done = await change(contactId, 'touch', record => addNoteLine(record, rowId, text, clock.now()), { act: `在备忘录里添了一行“${text}”` });
+                const secret = recordOf(target(contactId))?.pages.notes?.rows.some(row => row.id === rowId && row.secret);
+                const done = await change(contactId, 'touch', record => addNoteLine(record, rowId, text, clock.now()), { act: `在${secret ? SECRET_BOOK : '备忘录'}里添了一行“${text}”` });
                 if (!done) reject('这条备忘录已经不在了');
                 return snapshot(contactId);
             },

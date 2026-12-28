@@ -1,6 +1,7 @@
 // 收发节律：2.5s 防抖聚合 -> 一轮一个 turnId -> 单次非流式请求 -> 按字数 0.8–2.5s 分段冒泡。
 // 失败：用户原文保留，turn 标 failed；同 turnId 重试，已上屏的气泡（按 bubbleIndex）不重复。
 // 关掉总开关（deactivate）：清防抖、中止在途请求、未发出的用户消息标 failed、已拿回的回复立刻无延迟落完。
+import { restoreAppNames } from '../social/feed-names.js';
 import { LiveError, normalizeError } from '../core/errors.js';
 import { makeId } from '../storage/basics.js';
 
@@ -90,7 +91,7 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
                 const req = await deps.buildRequest(turn);
                 if (switched(turn)) return;
                 const res = await subApi.request({ ...req, signal: turn.controller.signal, purpose: 'live-chat', priority: 'interactive', manual: !req.forceSubApi });
-                const parsed = deps.parseReply(res.text, turn);
+                const parsed = deps.parseReply(restoreAppNames(res.text, turn.promptMeta?.feedNames), turn);
                 if (!parsed.bubbles.length && !parsed.candidates.length && !parsed.bondAct) throw new LiveError('empty', parsed.message ?? '模型没有给出可显示的内容', { route: res.route });
                 reply = turn.reply = { ...parsed, route: res.route, text: parsed.cleanText ?? res.text, usage: res.usage };
             } catch (e) {

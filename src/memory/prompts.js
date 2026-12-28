@@ -1,6 +1,7 @@
 import { normalizeLayouts } from './prompt-layout.js';
 // 外部可管理提示词引擎：读取扩展/prompts/templates.js 的默认模板，叠加 settings.prompts.overrides，
 // 渲染 {{var}} 占位符，并支持列出 / 校验 / 导入导出。业务代码不硬编码提示词正文。
+import { appInfo, DEFAULT_NAMES } from '../social/feed-names.js';
 import { PROMPT_LABELS, PROMPT_TEMPLATES } from '../../prompts/templates.js';
 
 /** 动态上限为空（不限）时：默认模板里的硬上限句整句去掉；只限一项就只写那一项。自定义措辞里残留的变量显示「不限」。 */
@@ -39,18 +40,30 @@ export function withFeedAltRule(text, settings, owner) {
 }
 
 /** 动态任务全文：条数上限、路人、小号、正文里的手机，按设置拼好。altOwner 为空 = 这次没人能开小号。 */
-export function feedTask(settings, id, { altOwner = '', floor = false, real } = {}) {
-    let text = withFeedNpcRule(renderFeedTemplate(resolvePrompt(id, settings).text, settings.feed), settings, settings.feed.npcLevel);
+export function feedTask(settings, id, { altOwner = '', floor = false, real, feed } = {}) {
+    const named = appRules(settings, feed), base = renderFeedTemplate(resolvePrompt(id, settings).text, settings.feed);
+    let text = withFeedNpcRule(named ? insertFeedRule(base, named) : base, settings, settings.feed.npcLevel);
     if (altOwner) text = withFeedAltRule(text, settings, altOwner);
     if (floor) text = insertFeedRule(text, resolvePrompt('feed_floor_task', settings).text);
-    return real ? insertFeedRule(text, realRule(settings, real)) : text;
+    return real ? insertFeedRule(text, realRule(settings, real, feed)) : text;
 }
 
-/** 混真热点的写法和候选清单；「看情况」再加一条世界对不上就不放。 */
-function realRule(settings, { mode, content }) {
+/** 应用改过名、写过说明才有的几句；没改过是空的。 */
+function appRules(settings, feed) {
+    return Object.entries(DEFAULT_NAMES).flatMap(([key, app]) => {
+        const { name, about, label } = appInfo(feed, key);
+        return [name && 'feed_app_name', about && 'feed_app_about'].filter(Boolean)
+            .map(id => renderTemplate(resolvePrompt(id, settings).text, { app, appName: label, crowd: about }));
+    }).join('\n');
+}
+
+/** 混真热点的写法和候选清单；「看情况」再加一条世界对不上就不放，应用改过的再看合不合这个应用。 */
+function realRule(settings, { mode, content }, feed) {
     const max = settings.feed.maxPosts;
     const count = max == null ? '几条（和自己编的微博差不多多）' : `最多 ${Math.floor(max / 2)} 条`;
+    const { name, about, label } = appInfo(feed, 'weibo');
     const fit = mode === 'auto' ? [resolvePrompt('feed_real_fit', settings).text] : [];
+    if (fit.length && (name || about)) fit.push(renderTemplate(resolvePrompt('feed_real_fit_app', settings).text, { appName: label }));
     return [...fit, renderTemplate(resolvePrompt('feed_real_rules', settings).text, { count, content })].join('\n');
 }
 

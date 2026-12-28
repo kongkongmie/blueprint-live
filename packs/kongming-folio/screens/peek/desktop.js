@@ -45,8 +45,8 @@ export function lockScreen(phone, { clock, draw, busy, error, queued }) {
         ${btn('put-back', '放回去', 'lv-peek-return')}</div>`;
 }
 
-export function desktop(phone, { clock, draw, seed }) {
-    const apps = [...phone.apps, { key: 'weibo', name: '微博' }];
+export function desktop(phone, { clock, draw, seed, weibo = '微博' }) {
+    const apps = [...phone.apps, { key: 'weibo', name: weibo }];
     const dock = ['messages', seed % 2 ? 'album' : 'notes', 'browser'];
     const grid = apps.filter(a => !dock.includes(a.key));
     grid.push(...grid.splice(0, seed % grid.length));

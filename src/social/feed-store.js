@@ -2,6 +2,7 @@ import { authorContact, visibleBondPost } from '../core/bond/feed.js';
 import { bondReason } from '../core/bond/state.js';
 import { promptLabel } from '../memory/prompts.js';
 import { altAuthor, altNotes, authorName, matchAlt, openAlt, ownedByUser, renameAlt } from './feed-alts.js';
+import { appLabel } from './feed-names.js';
 import { resolveContactProfile } from '../memory/card-cleaner.js';
 import { cleanLine } from '../media/link-card.js';
 import { REAL_MODES } from './feed-real.js';
@@ -25,7 +26,6 @@ export function emptyFeed() {
         postSeq: 0, commentSeq: 0, actionSeq: 0 };
 }
 
-export const appLabel = app => app === 'moments' ? '朋友圈' : '微博';
 const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').replace(/\[/g, '【').replace(/\]/g, '】').trim();
 const clip = (s, n) => Array.from(oneLine(s).slice(0, n * 2)).slice(0, n).join('');
 const mine = item => item.author.kind === 'me';
@@ -184,10 +184,10 @@ export function feedAttachment(state, contactId, postId) {
     const p = state.feed?.posts.find(p => p.id === postId);
     if (!p) throw new Error('这条动态已经不在当前剧情里了');
     if (p.author.kind === 'alt' && p.author.key === contactId && state.feed.alts?.[contactId]?.discovered === 'open') {
-        return { feedPost: { id: p.id, app: p.app, label: '微博小号 @' + authorName(state.feed, p.author) + ' ', text: clip(snippet(p), 120) } };
+        return { feedPost: { id: p.id, app: p.app, label: appLabel(state.feed, 'weibo') + '小号 @' + authorName(state.feed, p.author) + ' ', text: clip(snippet(p), 120) } };
     }
     if (p.author.kind !== 'contact' || p.author.contactId !== contactId) throw new Error('请向原帖作者发消息');
-    return { feedPost: { id: p.id, app: p.app, label: appLabel(p.app), text: clip(snippet(p), 120) } };
+    return { feedPost: { id: p.id, app: p.app, label: appLabel(state.feed, p.app), text: clip(snippet(p), 120) } };
 }
 
 // 字符数保守计费（每个码点最多 1 个项目估算 token）。只确认实际放进请求的动作。
@@ -210,7 +210,7 @@ export function feedContext(state, ids, settings, altKeys = altKeysFor(state.con
     const size = Math.floor(570 / (recent.length + Math.min(6, actions.length) || 1)) - 1;
     for (const p of recent) {
         const c = p.comments.at(-1);
-        const head = p.id + ' ' + appLabel(p.app) + ' @' + clip(nameOf(p.author), p.author.kind === 'alt' ? 16 : 8) + ' ';
+        const head = p.id + ' ' + appLabel(state.feed, p.app) + ' @' + clip(nameOf(p.author), p.author.kind === 'alt' ? 16 : 8) + ' ';
         const reply = c ? ' ' + c.id + '@' + clip(nameOf(c.author), c.author.kind === 'alt' ? 16 : 6) + ' ' : '';
         const space = Math.max(0, size - head.length - reply.length);
         const body = clip(snippet(p, nameOf), c ? Math.ceil(space * 0.6) : space);
@@ -229,13 +229,13 @@ export function feedContext(state, ids, settings, altKeys = altKeysFor(state.con
     return { text: lines.length ? [promptLabel(settings, 'feed'), ...lines].filter(Boolean).join('\n') : '', actionIds, count: lines.length };
 }
 
-export function feedMemories(posts, since = -1) {
+export function feedMemories(posts, since = -1, feed = null) {
     return posts.filter(involved).flatMap(p => {
         const myComments = new Set(p.comments.filter(mine).map(c => c.id));
         const comments = p.comments.filter(c => mine(c) || mine(p) || myComments.has(c.replyTo));
         const last = comments.at(-1);
         if ((last?.at ?? p.at) <= since || (!mine(p) && !comments.some(mine))) return [];
-        const line = appLabel(p.app) + ' · ' + (mine(p) ? '用户' : clip(p.author.name, 20)) + '：' + clip(snippet(p), 60) +
+        const line = appLabel(feed, p.app) + ' · ' + (mine(p) ? '用户' : clip(p.author.name, 20)) + '：' + clip(snippet(p), 60) +
             (last ? ' / ' + (mine(last) ? '用户' : clip(last.author.name, 20)) + '：' + clip(last.text, 60) : '');
         return [{ post: p, text: line, createdAt: last?.at ?? p.at, id: 'feed-' + p.id + '-' + (last?.id ?? 'post') }];
     });

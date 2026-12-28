@@ -4,6 +4,7 @@
 //           | { op: 'alt', key, alt } | { op: 'action', action } | { op: 'consumed', ids } | { op: 'refresh', at } }
 import { newId } from './uuid.js';
 import { ownedByUser } from '../social/feed-alts.js';
+import { appInfo, DEFAULT_NAMES, postPhrase } from '../social/feed-names.js';
 import { applyFeed, emptyFeed, feedAudience } from '../social/feed-store.js';
 import { FLOOR_KEY, readFloor } from '../storage/floor-replay.js';
 import { LiveError } from './errors.js';
@@ -69,17 +70,17 @@ export function feedNotes(replay, index) {
         if (floorIndex !== index || !op || !['post', 'comment'].includes(op.op)) return [];
         const post = posts.get(op.op === 'post' ? op.post.id : op.postId);
         if (!post) return [];
-        const app = post.app === 'weibo' ? '微博' : '朋友圈';
+        const app = op.appName || DEFAULT_NAMES[post.app]; // 写这条时应用叫什么
         const scope = Array.isArray(post.visibleTo) ? '部分可见' : '公开';
         const text = value => clip(String(value ?? '').replace(/\s+/g, ' '), 60) || '（图片）';
         if (op.op === 'post') {
-            return isMine(post) || post.lead ? [`${scope}｜${who(post)}发${app}：“${text(post.text)}”`] : [];
+            return isMine(post) || post.lead ? [`${scope}｜${who(post)}${postPhrase(app)}：“${text(post.text)}”`] : [];
         }
         const comment = op.comment;
         const parent = post.comments.find(c => c.id === comment.replyTo);
         const toUser = comment.author.kind === 'contact' && (isMine(post) || isMine(parent));
         return isMine(comment) || toUser
-            ? [`${scope}｜${who(comment)}评论${who(post)}的${app}：“${text(comment.text)}”`] : [];
+            ? [`${scope}｜${who(comment)}评论${who(post)}${op.appName ? `在${app}的帖子` : `的${app}`}：“${text(comment.text)}”`] : [];
     });
 }
 
@@ -95,13 +96,14 @@ export function diffFeed(before, after, { lead, storyTime } = {}) {
         .map(([key, alt]) => ({ op: 'alt', key, alt }));
     const old = new Map(before.posts.map(p => [p.id, p]));
     const stamp = item => ({ ...(storyTime && { storyTime }), ...(lead && item.author.contactId === lead && { lead: true }) });
+    const named = app => { const { name } = appInfo(after, app); return name && { appName: name }; };
     for (const post of after.posts) {
         const prior = old.get(post.id);
-        if (!prior) ops.push({ op: 'post', post: cleanPost(post, stamp(post)) });
+        if (!prior) ops.push({ op: 'post', post: cleanPost(post, stamp(post)), ...named(post.app) });
         const known = new Set(prior?.comments.map(c => c.id));
         for (const comment of post.comments) {
             if (known.has(comment.id)) continue;
-            ops.push({ op: 'comment', postId: post.id, comment: { ...comment, ...stamp(comment),
+            ops.push({ op: 'comment', postId: post.id, ...named(post.app), comment: { ...comment, ...stamp(comment),
                 ...(!ownedByUser(comment.author) && { text: clip(comment.text, 200) }) } });
         }
         const had = prior?.likes ?? [];
@@ -181,15 +183,19 @@ export function createFloorFeed({ kernel, host, store, session, status, storyTim
         return st.active && st.gated ? st : null;
     };
     const path = st => session.read({ through: st.floorIndex, limit: 0 }).events;
-    const view = (events, chatId) => replayFeed(events, chatState(chatId).floorFeedSeen);
+    /** 帖子跟着楼层，应用名跟着这段聊天。 */
+    const view = (events, chatId) => {
+        const { floorFeedSeen, feed } = chatState(chatId);
+        return { ...replayFeed(events, floorFeedSeen), ...(feed?.apps && { apps: feed.apps }) };
+    };
 
     function writable() {
         kernel.guard();
         const st = active();
         if (!st) throw reject('当前楼层没有可写的动态');
-        if (st.historical) throw reject('正在回看历史楼，动态只读；回到最新楼才能操作');
+        if (st.historical) throw reject(st.note);
         if (st.generating) throw reject('正文正在生成，请等本层落定后再操作');
-        if (st.readOnly) throw reject('这楼正文没有写摘要，手机暂时只能看');
+        if (st.readOnly) throw reject(st.note);
         return st;
     }
 

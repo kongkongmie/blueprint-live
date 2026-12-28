@@ -14,6 +14,9 @@ export function createStoryChat({ ctx, win }, cleanStory) {
         setStoryPhonePrompt(key, text) { ctx().setExtensionPrompt?.(key, text, 1, 4, false, 0); },
         getChatId: () => (chatLoaded(ctx()) ? ctx().getCurrentChatId?.() ?? null : null),
         chatLoading: () => chatLoading(ctx()),
+        /** 酒馆此刻是不是真的在生成。标记和停止键由酒馆同一处一起开关（1.15 到 1.19 都是），任一个还在就算在写。 */
+        storyGenerating: () => win.document?.body?.dataset?.generating === 'true' || win.document?.getElementById?.('mes_stop')?.style.display === 'flex',
+        apiConnected: () => ctx().onlineStatus !== 'no_connection',
         getChat: () => ctx().chat ?? [],
         cleanStory,
         storyDraftKey() {

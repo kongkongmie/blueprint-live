@@ -7,7 +7,6 @@ import { parseReply, stripThinking } from '../../memory/line-protocol.js';
 import { matchQuote } from '../../memory/message-format.js';
 import { clockText } from '../../memory/relative-time.js';
 import { buildRoundRecord } from '../../memory/round-record.js';
-import { patchFloorPhone } from '../../memory/floor-phone.js';
 import { chatFeedEvents } from '../floor-feed.js';
 import { candidateEvents } from '../floor-agreements.js';
 import { lastFloorEntry, readFloor } from '../../storage/floor-replay.js';
@@ -22,7 +21,7 @@ const REPLY_KINDS = new Set(['avatar', 'text', 'sticker', 'image', 'voice', 'tra
 
 export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatPrompt, rich, bond) {
     const { ctx, host, kernel, bus, getSettings, subApi, getBaseState, clock, stickers, offsetMinutes, session, state, changed } = floor;
-    const { scope, nativeGroup, aliasOf, timeAt } = position;
+    const { scope, status, nativeGroup, aliasOf, timeAt } = position;
     const { promptFor, webFeeds, webShares } = chatPrompt;
 
     function inputFrom(s, payloads, useDraftIds) {
@@ -72,12 +71,12 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
         if (!kernel.isEnabled()) throw reject('请先打开 Live 总开关');
         const s = scope(args);
         if (!s && nativeGroup()) throw reject('同层手机暂不支持酒馆原生群聊');
-        if (!s) throw reject('当前剧情没有可用的角色正文楼');
+        if (!s) throw reject(status().note || '当前剧情没有可用的角色正文楼');
         const { row, snapshot, index, thread } = s;
         if (state.gen) throw reject('正文正在生成，请等本层落定后再操作手机');
-        if (state.focus != null && state.focus < s.latest) throw reject('正在回看历史楼，手机只读；回到最新楼才能操作');
+        const { note } = status();
+        if (note) throw reject(note);
         if (snapshot?.floorIndex !== index) throw reject('只有当前剧情最新正文楼可以操作手机');
-        if (!patchFloorPhone(row.mes, null).ok) throw reject('这楼正文没有写摘要，手机暂时只能看');
         if (state.pending) throw reject('本楼手机正在处理上一项操作');
         const last = lastFloorEntry(readFloor(row));
         if (action !== 'send' && (last?.type !== 'round' || last.id !== args.roundId || aliasOf(s, last.input?.[0]?.threadId) !== thread.id)) {

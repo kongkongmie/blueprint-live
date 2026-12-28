@@ -95,7 +95,7 @@ export function createStoryRecordModule(ctx) {
         const present = Object.values(view.contacts).filter(c => isContactHomeChat(c, host.getHomeChatRef?.() ?? null)).map(c => c.id);
         const scan = scanRecordedFloors(host.getChat?.());
         const posts = visiblePosts(view, present).filter(p => !p.author.contactId || present.includes(p.author.contactId));
-        for (const { id, text, createdAt, post } of feedMemories(posts)) {
+        for (const { id, text, createdAt, post } of feedMemories(posts, undefined, view.feed)) {
             if (scan.has(id)) continue;
             records.push({ id, text, createdAt, source: 'feed', status: 'active', visibility: 'private',
                 knowerIds: post.app === 'moments' ? present : [], homeChatId: chatId });

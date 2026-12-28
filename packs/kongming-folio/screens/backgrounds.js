@@ -1,4 +1,5 @@
 import { backgroundFor, parseGallery, shownName } from '../../../src/apps/kit.js';
+import { feedLabel } from '../../../src/apps/feed-view.js';
 import { RAW } from '../materials.js';
 import { btn, esc, icon } from '../parts.js';
 import { wire } from './shared.js';
@@ -12,7 +13,7 @@ const DRAWN = [['live:orbit', '星环'], ['live:paper', '素纸']];
 const HOME = { target: 'home', source: 'live:orbit', mask: 0, blur: 0 };
 const drawn = source => source.startsWith('live:');
 
-const titles = { home: '主屏壁纸', chat: '聊天背景', cover: '朋友圈封面' };
+const titles = { home: '主屏壁纸', chat: '聊天背景' };
 const enabled = ctx => ctx.isEnabled() && ctx.theme.prefs.onlineAssets !== false && globalThis.navigator?.onLine !== false;
 const sourceUrl = (source, cover) => source.startsWith('sky:') ? RAW + 'weather/' + source.slice(4) + '.webp' : /^(?:data:|\/)/.test(source) ? source : RAW + (cover ? 'covers/' : 'wallpapers/') + encodeURIComponent(source);
 function layer({ source, mask, blur }, cover) {
@@ -60,7 +61,7 @@ export function openGallery(ctx, kind) {
     const saved = theme.prefs.backgrounds || [];
     const cover = kind === 'cover', isHome = kind === 'home';
     const contacts = kind === 'chat' ? `<label class="lv-field">使用范围<select name="scope"><option value="chat">所有聊天</option>${data.getContacts().map(c => `<option value="chat:${esc(c.id)}">仅 ${esc(shownName(c))}</option>`).join('')}</select></label>` : '';
-    const title = titles[kind];
+    const title = kind === 'cover' ? feedLabel(ctx.data, 'moments') + '封面' : titles[kind];
     const control = (key, label, max) => `<label>${label}<input type="range" name="${key}" min="0" max="${max}"><output></output></label>`;
     const sheet = ui.sheet(`<div class="lv-gallery"><h2>${title}</h2>${contacts}
         <div class="lv-mat"></div><div class="lv-tuning">${control('mask', '遮罩', 95)}${control('blur', '模糊', 18)}</div>

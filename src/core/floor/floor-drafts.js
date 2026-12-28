@@ -44,9 +44,7 @@ export function createFloorDrafts(floor, position, { perform }) {
     }
 
     function draftError(st) {
-        if (st.historical) return '正在回看历史楼，手机只读；回到最新楼才能操作';
-        if (st.readOnly && !st.generating) return '这楼正文没有写摘要，手机暂时只能看';
-        return null;
+        return st.historical || st.readOnly ? st.note : null;
     }
 
     function assertDraftTarget(target, threadId) {

@@ -31,5 +31,8 @@ export function safeCodeMessage(message) {
         ?? /^Cannot (?:read|set) properties of (?:undefined|null)/.exec(text)?.[0] ?? '';
 }
 
+const LOCKS = { historical: '正在回看旧楼', 'no-summary': '没有摘要', 'bad-summary': '摘要格式不对', narrator: '末尾是旁白', record: '楼层记录读不出', loading: '正文没载完' };
+export const safeLock = reason => (Object.hasOwn(LOCKS, reason) ? LOCKS[reason] : '其他');
+
 const FINISH = /^(?:stop|length|content_filter|tool_calls|function_call|end_turn|max_tokens|stop_sequence|tool_use|refusal|safety|recitation|error|other)$/i;
 export const safeFinish = reason => (!reason ? '' : FINISH.test(reason) ? reason : '其他');

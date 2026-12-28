@@ -1,5 +1,6 @@
 import { openGallery } from './backgrounds.js';
 // 空明手札 · 个性化：日夜、配色、壁纸、气泡、字体与图标。
+import { feedLabel } from '../../../src/apps/feed-view.js';
 import { btn, esc, heading, label } from '../parts.js';
 import { fonts } from '../materials.js';
 import { openOwnFont, ownFontName } from './own-font.js';
@@ -33,7 +34,7 @@ export function diy(el, ctx) {
         + `<section class="lv-pref"><h3>字号</h3>${sizeRow(p.text)}</section>`
         + sw('motion', '动态背景', '主屏星环、窗景壁纸和线下模式的窗景会动，关掉省电', p.dynamicSky !== false)
         + sw('online', '使用在线美化素材', p.onlineAssets === false ? '已关闭 · 使用系统宋体与内置线刻' : '字体与图库来自素材库，DiceBear 头像会发送聊天 ID 和名字', p.onlineAssets !== false)
-        + row('自定义背景', [['home', '主屏壁纸'], ['chat', '聊天背景'], ['cover', '朋友圈封面']].map(([key, title]) => btn('gallery:' + key, title, 'lv-paperbtn')).join(''))
+        + row('自定义背景', [['home', '主屏壁纸'], ['chat', '聊天背景'], ['cover', esc(feedLabel(ctx.data, 'moments')) + '封面']].map(([key, title]) => btn('gallery:' + key, title, 'lv-paperbtn')).join(''))
         + `<section class="lv-pref lv-type"><h3>字体</h3>${fonts.map(f => btn(f.id === 'D' ? 'own-font' : 'pref:font:' + f.id, `<small>${f.id}</small>${esc(f.id === 'D' && p.font === 'D' && ownFontName(p) || f.name)}`, 'lv-choice' + (f.id === p.font ? ' lv-selected' : ''))).join('')}
             <p class="lv-note">A、B、C 第一次用要联网下载。D 可以传自己的字体文件，也可以填网络字体的网址。</p></section>`
         + row('日夜', choices('mode', [['follow', '跟随蓝图'], ['day', '日间'], ['night', '夜间']]))

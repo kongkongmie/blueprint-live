@@ -1,10 +1,11 @@
 // 查手机：一部完整的「TA 的手机」。桌面、各个 App 和锁屏在 peek/ 里，这里管打开、翻页和请求。
 import { shownName } from '../../../src/apps/kit.js';
+import { feedLabel } from '../../../src/apps/feed-view.js';
 import { btn, esc, icon, portrait } from '../parts.js';
 import { openClipRecord } from './chat/story-record.js';
 import { desktop, deviceStyle, lockScreen, status } from './peek/desktop.js';
 import { itemDialog, lineForm, remarkForm } from './peek/dialog.js';
-import { appPage, minePage, mineTitle, threadPage, weiboPage } from './peek/pages.js';
+import { appPage, bookTabs, minePage, mineTitle, threadPage, weiboPage } from './peek/pages.js';
 import { formatClockDisplay, showError, wire } from './shared.js';
 
 export const peekEntry = btn('peek', `${icon('phone', 19)}查看 TA 的手机${icon('right', 15)}`, 'lv-peek-entry');
@@ -18,7 +19,7 @@ export function openPeek(ctx, id, onBack = ctx.ui.closeSheet) {
     const el = ui.sheet('', { ariaLabel: 'TA 的手机' });
     if (!el) return;
     el.classList.add('lv-peek');
-    let phone = peek.get(id), page = 'lock', ref = '', pick = '', dialog = '', busy = '', error = '', turn = 0;
+    let phone = peek.get(id), page = 'lock', secret = false, ref = '', pick = '', dialog = '', busy = '', error = '', turn = 0;
     const device = deviceStyle(id);
     el.style.cssText += ';' + device.style;
     let queued = false, fresh = false, startY, zoom = '';
@@ -43,19 +44,20 @@ export function openPeek(ctx, id, onBack = ctx.ui.closeSheet) {
     const failed = () => `<div class="lv-peek-failed" role="alert"><p>${esc(error)}</p>${btn('retry', '再试一次', 'lv-paperbtn')}</div>`;
 
     function screen() {
-        const options = { clock: clock(), draw, busy, error, queued, seed: device.seed };
+        const options = { clock: clock(), draw, busy, error, queued, seed: device.seed, weibo: feedLabel(data, 'weibo') };
         if (page === 'lock') return lockScreen(phone, options);
         if (page === 'home') return desktop(phone, options);
         const thread = page === 'thread' ? rowOf(ref) : null;
-        const { title, note = '' } = page === 'mine' ? mineTitle(phone) : { title: thread?.name ?? { hidden: '隐藏相册', weibo: '微博', alt: '@' + (data.feed.alts.of(id)?.handle ?? '小号') }[page] ?? app()?.name };
+        const { title, note = '' } = page === 'mine' ? mineTitle(phone) : { title: thread?.name ?? { hidden: '隐藏相册', weibo: feedLabel(data, 'weibo'), alt: '@' + (data.feed.alts.of(id)?.handle ?? '小号') }[page] ?? app()?.name };
         const view = page === 'mine' ? minePage(phone, { contact: data.getContact(id), userAvatar: data.getUserProfile?.()?.avatar, contactAvatar: data.getContactAvatar?.(id), resolveSticker: data.resolveSticker, draw }) : { foot: '', body: error ? failed() : busy ? waiting(`正在打开${esc(title)}`)
             : thread ? threadPage(thread, owner, shown(), portrait(data.getContact(id), '', data.getContactAvatar?.(id))) : page === 'weibo' || page === 'alt' ? weiboPage(data.feed, id, owner, page === 'alt')
-                : appPage(phone, page === 'hidden' ? phone.apps.find(item => item.key === 'album') : app(), { draw, userFace: portrait('me', '', data.getUserProfile?.()?.avatar), hidden: page === 'hidden' }) };
+                : appPage(phone, page === 'hidden' ? phone.apps.find(item => item.key === 'album') : app(), { draw, userFace: portrait('me', '', data.getUserProfile?.()?.avatar), hidden: page === 'hidden', secret }) };
+        const books = page === 'notes' && phone.secret && phone.pages.notes && !busy && !error ? bookTabs(secret) : '';
         const editable = page === 'mine' && !phone.readOnly;
         const heading = editable ? btn('ask-remark', esc(title) + icon('pen', 13), 'lv-peek-title', '改备注') : esc(title);
         const draft = editable && phone.draft && !phone.draft.sent;
         const clip = editable ? btn(draft ? 'ask:draft' : 'ask:remark', icon('camera', 19), 'lv-iconbtn', draft ? '截下草稿拿去问 TA' : '截下备注拿去问 TA') : '';
-        return `<header class="lv-peek-bar">${btn('up', icon('back', 20), 'lv-iconbtn', '返回')}<div><b>${heading}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>${clip}</header>
+        return `<header class="lv-peek-bar">${btn('up', icon('back', 20), 'lv-iconbtn', '返回')}<div><b>${heading}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>${clip}</header>${books}
             <div class="lv-peek-body" data-page="${esc(page)}">${view.body}</div>${view.foot}
             ${btn('home', '', 'lv-peek-indicator', '回桌面')}`;
     }
@@ -75,6 +77,7 @@ export function openPeek(ctx, id, onBack = ctx.ui.closeSheet) {
         const top = keep ? el.querySelector('.lv-peek-body')?.scrollTop : 0;
         const card = dialog && dialogHTML();
         el.dataset.peek = page;
+        el.toggleAttribute('data-secret', page === 'notes' && secret);
         el.innerHTML = status(clock(), shown(), phone?.readOnly) + screen() + (card ? `<div class="lv-peek-shade"><section role="dialog" aria-modal="true" aria-label="这一条">${card}</section></div>` : '');
         const body = el.querySelector('.lv-peek-body');
         if (body) body.scrollTop = !keep && (page === 'mine' || page === 'thread') ? body.scrollHeight : top ?? 0;
@@ -105,7 +108,7 @@ export function openPeek(ctx, id, onBack = ctx.ui.closeSheet) {
     }
     function show(next, key = '') {
         turn++;
-        [page, ref, dialog, error, busy] = [next, key, '', '', false];
+        [page, ref, dialog, error, busy, secret] = [next, key, '', '', false, false];
         phone = peek.get(id) ?? phone;
         if (app()) {
             const ready = phone.readOnly || phone.pages[page]?.visit === phone.visits && phone.seen.includes(page);
@@ -149,6 +152,12 @@ export function openPeek(ctx, id, onBack = ctx.ui.closeSheet) {
                 phone = peek.get(id);
                 if (unread && el.isConnected) ui.toast('已读，未读红点消失了');
             } catch (e) { showError(ctx, e); } },
+        book: async key => {
+            secret = key === 'secret';
+            paint({ keep: false });
+            el.querySelector('.lv-peek-books [aria-selected=true]')?.focus({ preventScroll: true });
+            if (secret) try { phone = await peek.openSecret(id) ?? phone; } catch (e) { showError(ctx, e); }
+        },
         up: () => show(UP[page] ?? 'home'), 'put-back': leave,
         fresh: () => enter(true), retry: () => (page === 'lock' ? enter(fresh) : show(page)),
         item: key => { [pick, dialog] = [key, 'item']; paint(); },

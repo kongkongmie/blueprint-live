@@ -39,6 +39,15 @@ export default {
                 '{{setvar::动态::【动态】\n（动态条目）}}',
             ].join('\n'),
         },
+        feed_app_name: {
+            name: '应用改过名', stage: '动态', purpose: '微博或朋友圈改过名才追加。', variables: ['app', 'appName'],
+            tips: '行首词是手机认的，要让模型照旧写原来的名字。',
+            text: '- {{app}}在这里叫「{{appName}}」，行首仍写「{{app}}」。',
+        },
+        feed_app_about: {
+            name: '应用里都是什么人', stage: '动态', purpose: '写过「这里都是什么人」才追加。', variables: ['appName', 'crowd'],
+            text: '- 「{{appName}}」里都是什么人：{{crowd}}。路人的身份和发的内容照这个写，角色本人仍按自己的性格发。',
+        },
         feed_npc_rules: {
             name: '路人也发动态', stage: '动态', purpose: '「路人动态」选适中或多时追加。', variables: ['npcShare'],
             text: '- 朋友圈里约{{npcShare}}由熟人、路人（同事、店主、邻居……）发，写他们自己的名字，不私聊<user>。',
@@ -70,6 +79,11 @@ export default {
             name: '热点合不合这个世界', stage: '刷动态', purpose: '「微博里放真热点」选看情况时追加。', variables: [],
             tips: '「热点 不合适」这一行是手机认的，别改。',
             text: '- 现代背景才放真实热点。古代、修仙、异世界等手机里不该出现现实消息的故事，一条都不放，单独写一行「热点 不合适」。',
+        },
+        feed_real_fit_app: {
+            name: '热点合不合这个应用', stage: '刷动态', purpose: '微博改过名或写过说明，「微博里放真热点」又选看情况时追加。', variables: ['appName'],
+            tips: '「热点 不合适」这一行是手机认的，别改。',
+            text: '- 「{{appName}}」里的人不会转这些热点时，也写「热点 不合适」。',
         },
         feed_floor_task: {
             name: '跟着正文走的动态', stage: '正文里的手机', purpose: '让动态围绕正文刚发生的事，不泄露没人看见的部分。', variables: [],

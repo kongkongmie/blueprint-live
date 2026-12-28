@@ -3,6 +3,7 @@ import { DRAW_MODELS, DRAW_SAMPLERS, DRAW_SCHEDULES } from '../transport/adapter
 import { makeId } from '../storage/basics.js';
 import { cleanQueueUrl } from '../transport/draw-queue/address.js';
 import { isMiao, readMiao } from './draw-import.js';
+import { chatImageSrc } from '../media/sanitize.js';
 
 const REAL_NEGATIVE = 'lowres, artistic error, worst quality, bad quality, jpeg artifacts, very displeasing, logo, too many watermarks, blank page, multiple views, '
     + 'anime, illustration, painting, sketch, lineart, flat color, cartoon, 3d, cel shading, high contrast, oversaturated, vignetting, dramatic lighting';
@@ -33,6 +34,7 @@ export function cleanStyle(raw) {
         ...(Object.hasOwn(DRAW_SAMPLERS, raw.sampler ?? '') && { sampler: raw.sampler }), ...(Object.hasOwn(DRAW_SCHEDULES, raw.scheduler ?? '') && { scheduler: raw.scheduler }),
         ...((raw.variety === true || raw.variety === 'on') && { variety: true }),
         ...(plain(raw.miao) && ['id', 'from', 'mark'].every(key => typeof raw.miao[key] === 'string') && { miao: { id: raw.miao.id.slice(0, 100), from: raw.miao.from.slice(0, 64), mark: raw.miao.mark.slice(0, 64) } }), // 从喵喵同步来的，见 draw-miao/sync.js
+        ...(chatImageSrc(raw.sample) && { sample: raw.sample }), // 样图地址，见 draw-sample.js
     };
 }
 
@@ -66,7 +68,7 @@ export const listStyles = settings => [...BUILTIN_STYLES, ...settings.styles];
 export const styleOf = (settings, id, fallback) => listStyles(settings).find(style => style.id === id) ?? BUILTIN_STYLES.find(style => style.id === fallback);
 
 const KIND = 'blueprint-live-draw-styles';
-export const exportStyles = styles => JSON.stringify({ kind: KIND, version: 1, styles: styles.map(({ id, miao, ...rest }) => rest) }, null, 2);
+export const exportStyles = styles => JSON.stringify({ kind: KIND, version: 1, styles: styles.map(({ id, miao, sample, ...rest }) => rest) }, null, 2);
 /** 重名就加序号。 */
 export function freeName(base, names) {
     let name = base;
@@ -81,7 +83,7 @@ export function importStyles(json, taken = []) {
     if (!ours && !isMiao(doc)) throw new Error('这不是画风文件，认得的是这里导出的和喵喵文生图导出的');
     const found = ours ? { styles: doc.styles, bad: [], moved: [] } : readMiao(doc);
     const names = new Set(taken);
-    const styles = found.styles.slice(0, MAX_STYLES).map(item => cleanStyle({ ...item, id: undefined, miao: undefined })).filter(Boolean).map(style => {
+    const styles = found.styles.slice(0, MAX_STYLES).map(item => cleanStyle({ ...item, id: undefined, miao: undefined, sample: undefined })).filter(Boolean).map(style => {
         const name = freeName(style.name, names);
         names.add(name);
         return { ...style, name };

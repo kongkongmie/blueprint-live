@@ -3,6 +3,7 @@ import { storyBondEvents, storyBondPrompt } from './floor-story.js';
 import { bondReason, bondText, emptyBond, voidOpenVisits } from './state.js';
 import { reject, uuid } from '../floor/floor-context.js';
 import { floorPlanReplay, planAttempt } from './floor-plan.js';
+import { isGreetingRow } from '../../storage/floor-replay.js';
 
 const fields = ['mine', 'theirs', 'found', 'until'];
 const lists = ['requests', 'visits'];
@@ -83,7 +84,7 @@ export function createFloorBond(floor, position) {
         const met = new Set();
         for (let i = 0; i <= index; i++) {
             const row = s.rows[i];
-            if (!row || row.is_user || row.is_system || row.is_hidden || row.extra?.isHidden || row.extra?.blueprintLive?.kind === 'chronicle_record') continue;
+            if (!row || row.is_user || row.is_system || row.is_hidden || row.extra?.isHidden || row.extra?.blueprintLive?.kind === 'chronicle_record' || isGreetingRow(row)) continue;
             const visit = visitStoryGuide(s.rows, i);
             if (visit) met.add(visit.id);
         }
@@ -101,7 +102,7 @@ export function createFloorBond(floor, position) {
         if (blocked) throw reject(blocked);
         const st = status();
         const s = scope({ threadId: id });
-        if (!s || st.historical || st.readOnly || s.snapshot?.floorIndex !== s.index) throw reject('当前楼层的好友关系只读');
+        if (!s || st.historical || st.readOnly || s.snapshot?.floorIndex !== s.index) throw reject(st.note || '当前楼层的好友关系只读');
         let job;
         const value = await locked(async () => {
             const episodes = new Map();

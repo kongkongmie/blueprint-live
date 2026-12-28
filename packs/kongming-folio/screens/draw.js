@@ -1,6 +1,8 @@
 // 空明手札 · 生图：设置页、画师串、单张照片的大图与重画、联系人的长相。
 import { shownName } from '../../../src/apps/kit.js';
+import { feedLabel } from '../../../src/apps/feed-view.js';
 import { btn, esc, heading, icon } from '../parts.js';
+import { dropBrokenThumbs, openSample, styleThumb } from './draw-sample.js';
 import { saveImage, toPng } from './share-card/destinations.js';
 import { showError, sub, sw, wire, withBusy } from './shared.js';
 
@@ -33,11 +35,12 @@ export function openPhoto(ctx, photo) {
         off?.();
         sheet = ui.sheet(`${now.src ? `<img class="lv-drawbig" alt="${esc(photo.desc)}" src="${esc(now.src)}">` : '<h2>这张没画成</h2>'}${failed}
             <p class="lv-drawdesc">${esc(photo.desc)}</p>${versions}${actions}
-            ${now.src ? `<div class="lv-sc-photo-actions">${btn('save-photo', '存图', 'lv-paperbtn')}${btn('share-photo', '分享', 'lv-paperbtn lv-sc-open')}</div>` : ''}
+            ${now.src ? `<div class="lv-sc-photo-actions">${btn('save-photo', '存图', 'lv-paperbtn')}${btn('share-photo', '分享', 'lv-paperbtn lv-sc-open')}${kept?.sample ? btn('sample', kept.sample.set ? '去掉样图' : '设为样图', 'lv-paperbtn') : ''}</div>` : ''}
             <div class="lv-sheetactions">${kept && now.on ? btn('clear', '收回真图', 'lv-link') : ''}${btn('close', '关上', 'lv-link')}</div>`, {
             ariaLabel: '照片', onClose: () => off?.(), wire: (el, close) => wire(el, {
                 'save-photo': (_, button) => sendPhoto(ctx, el, button, true),
                 'share-photo': (_, button) => sendPhoto(ctx, el, button, false),
+                sample: () => (kept.sample.set ? draw.styles.clearSample(kept.sample.id) : draw.useAsSample(photo.desc)).catch(error => showError(ctx, error)),
                 again: () => start(ctx, photo),
                 version: i => draw.use(photo.desc, kept.versions[Number(i)]).catch(error => showError(ctx, error)),
                 edit: () => { off?.(); editPrompt(ctx, photo, kept); },
@@ -191,17 +194,18 @@ export function drawScreen(el, ctx) {
                 + `<label class="lv-field">模型<select name="model">${draw.models.map(model => option(model.id, model.name, s.model)).join('')}</select></label>
                 <label class="lv-field">没有人的照片<select name="scene">${picks(s.scene)}</select></label>
                 <label class="lv-field">有人的照片<select name="people">${picks(s.people)}</select></label>`
-                + sw('feed', '动态的配图也画', '朋友圈和微博新刷出来的图', s.feed)
+                + sw('feed', '动态的配图也画', `${feedLabel(ctx.data, 'moments')}和${feedLabel(ctx.data, 'weibo')}新刷出来的图`, s.feed)
                 + `<p class="lv-note">今天画了 ${s.usedToday} 张。</p><label class="lv-field">每日张数上限（留空不限）<input type="number" name="daily" min="1" max="200" value="${s.daily ?? ''}"></label>
                 <p class="lv-note">一张一张画，中间歇两三秒。Opus 会员画这个尺寸不扣点，其他会员每张大约二十点。</p>`
                 + sw('cloudQueue', '和别人轮流画', '几个人合用一把 key，或者喵喵文生图也在画时打开', s.cloudQueue)
                 + (s.cloudQueue ? `<label class="lv-field">排队地址（空着用下面这个）<input name="queueUrl" inputmode="url" autocomplete="off" spellcheck="false" value="${esc(s.queueUrl)}" placeholder="${esc(draw.queue.address())}"></label>
                 <p class="lv-note">和喵喵文生图排同一条队。合用的人都要打开，地址也要一样。排队服务只收到 key 的指纹，收不到 key、画面和图片。</p>${btn('check-queue', '试试连不连得上', 'lv-paperbtn')}` : '')
                 + sub('画师串', btn('new-style', icon('add', 14) + '新建', 'lv-link'))
-                + `<div class="lv-drawstyles">${s.styles.map(style => btn('style:' + style.id, `<span><b>${esc(style.name)}</b><small>${esc(style.builtin ? style.note : style.positive)}</small></span><i>${style.builtin ? '复制来改' : '改'}</i>`)).join('')}</div>
+                + `<div class="lv-drawstyles">${s.styles.map(style => `<div>${styleThumb(style)}${btn('style:' + style.id, `<span><b>${esc(style.name)}</b><small>${esc(style.builtin ? style.note : style.positive)}</small></span><i>${style.builtin ? '复制来改' : '改'}</i>`)}</div>`).join('')}</div>
                 <div class="lv-options">${draw.styles.miaoCount() ? btn('sync-miao', '同步喵喵文生图', 'lv-paperbtn') : ''}${btn('import', '导入', 'lv-paperbtn')}${s.styles.some(style => !style.builtin) ? btn('export', '复制导出内容', 'lv-paperbtn') : ''}</div>` : '')
             + '</div>';
         el.querySelector('.lv-folio').scrollTop = top;
+        dropBrokenThumbs(el);
     };
     const load = () => draw.key.status().then(now => { key = now; paint(); }).catch(() => { key = { device: false, tavern: false }; paint(); });
     const set = async patch => { try { await draw.update(patch); } catch (error) { showError(ctx, error); } paint(); };
@@ -221,6 +225,7 @@ export function drawScreen(el, ctx) {
             catch (error) { showError(ctx, error); }
         },
         'new-style': () => editStyle(ctx, {}, paint),
+        sample: id => openSample(ctx, draw.settings().styles.find(style => style.id === id), paint),
         style: id => editStyle(ctx, draw.settings().styles.find(style => style.id === id), paint),
         import: () => importSheet(ctx, paint),
         export: async () => {

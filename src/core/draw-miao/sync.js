@@ -6,7 +6,7 @@ import { readMiao } from '../draw-import.js';
 import { MAX_STYLES, cleanStyle, freeName } from '../draw-styles.js';
 
 const print = value => sha256(JSON.stringify(value)).slice(0, 24);
-const body = ({ id, name, miao, ...rest }) => print(rest);
+const body = ({ id, name, miao, sample, ...rest }) => print(rest); // 样图是手机这边配的，不算改过
 const mark = style => print([style.name, body(style)]);
 
 const asFile = p => ({
@@ -39,7 +39,7 @@ export function syncMiao(profiles, current) {
             const mine = styles[at];
             if (mine.miao.from === from) { out.same++; continue; }
             if (mine.miao.mark !== mark(mine)) { out.kept.push(mine.name); continue; }
-            styles[at] = link({ ...fresh, id: mine.id, name: freeName(fresh.name, names(mine)) });
+            styles[at] = link({ ...fresh, id: mine.id, name: freeName(fresh.name, names(mine)), ...(mine.sample && { sample: mine.sample }) });
             out.updated++;
         }
         out.moved.push(...moved);

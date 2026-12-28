@@ -1,5 +1,6 @@
 // 读模型写回来的手机内容。漏行、少格、写歪了都尽量认；一行认不出就丢那一行，不连累别的。
 import { isBlankNote, stripThinking, tokenize } from '../memory/output-protocol.js';
+import { splitBooks } from './peek-books.js';
 
 const fields = line => String(line ?? '').split(/[｜|]/).map(part => part.trim());
 const clip = (text, size) => Array.from(String(text ?? '').replace(/\s+/g, ' ').trim()).slice(0, size).join('');
@@ -9,6 +10,12 @@ const nothing = line => isBlankNote(line) || /^(?:没有新的|空空的|暂无�
 /** 截断时最后一行多半是半句，不要。 */
 function lines(raw, truncated) {
     const tokens = tokenize(stripThinking(raw), 'peek');
+    return truncated ? tokens.slice(0, -1) : tokens;
+}
+
+/** 备忘录两本分开读，每一行带上是哪一本的。 */
+function bookLines(raw, truncated) {
+    const tokens = splitBooks(stripThinking(raw)).flatMap(({ secret, text }) => tokenize(text, 'peek').map(token => ({ ...token, secret })));
     return truncated ? tokens.slice(0, -1) : tokens;
 }
 
@@ -46,13 +53,13 @@ const ROWS = {
 // 聊天和条目里也可能出现「备注：…」这样的原话，除了三个动作，其余都还原成普通一行。
 const whole = ({ keyword, args, body }) => keyword ? [keyword, args].filter(Boolean).join(' ') + (body ? '：' + body : '') : body;
 
-/** 点开一个 App。rows 是新添的；续写、划掉指着已有的编号。empty = 模型明说没有新的。 */
-export function parsePage(raw, form, { truncated = false } = {}) {
+/** 点开一个 App。rows 是新添的；续写、划掉指着已有的编号。empty = 模型明说没有新的。books = 备忘录分两本。 */
+export function parsePage(raw, form, { truncated = false, books = false } = {}) {
     const out = { rows: [], adds: [], done: [], empty: false };
     let chat = null;
-    for (const token of lines(raw, truncated)) {
-        const number = Number(/^\d+/.exec(token.args)?.[0]);
-        if (form === 'notes' && token.keyword === '续写' && number && token.body) { out.adds.push({ number, text: clip(token.body, 200) }); continue; }
+    for (const token of books ? bookLines(raw, truncated) : lines(raw, truncated)) {
+        const number = Number(/^\d+/.exec(token.args)?.[0]), own = token.secret && { secret: true };
+        if (form === 'notes' && token.keyword === '续写' && number && token.body) { out.adds.push({ number, text: clip(token.body, 200), ...own }); continue; }
         if (form === 'notes' && token.keyword === '划掉' && number) { out.done.push(number); continue; }
         if (token.keyword === '##') {
             const [name, ...flags] = fields(token.args);
@@ -70,7 +77,7 @@ export function parsePage(raw, form, { truncated = false } = {}) {
             continue;
         }
         const row = ROWS[form]?.(fields(line));
-        if (row) out.rows.push(row);
+        if (row) out.rows.push({ ...row, ...own });
     }
     if (form === 'messages') out.rows = out.rows.filter(row => row.lines.length);
     out.ok = out.empty || !!(out.rows.length || out.adds.length || out.done.length);

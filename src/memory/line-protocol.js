@@ -89,7 +89,7 @@ export function parseReply(raw, { stickers = [], innerVoice = false, speaker } =
         if (share) bubbles.push({ kind: 'share', share: buildFictionShare(share.args, share.body, share.lines) });
         share = null;
     };
-    const { tokens, letter } = takeLetter(tokenize(unfoldBlocks(stripThinking(raw)), 'chat', { speaker }));
+    const { tokens, letter } = takeLetter(tokenize(unfoldBlocks(stripThinking(raw), { speaker }), 'chat', { speaker }));
     for (const token of tokens) {
         const { keyword, args, body } = token;
         if (share && !keyword && body.startsWith('>')) {

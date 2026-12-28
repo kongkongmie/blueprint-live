@@ -309,7 +309,7 @@ export function buildChatMessages(opts) {
             share_rules: tpl => tpl('chat_share_rules', { searchLine: allowSearch && feedCandidates.length ? feedBlock(feedCandidates, settings) : '' }),
             inner_voice_rules: tpl => contact.perspective === true && tpl('chat_inner_voice_rules'),
             notebook_rules: tpl => notesOn(thread) && tpl('notebook_rules', { categories: categories.join('、') }),
-            feed_rules: tpl => due && feedTaskBlock(tpl, { ...settings, feed: limitsFeed }, 'chat_feed_rules', { altOwner: canAlt ? contact.name : '', floor: opts.floorPhone }),
+            feed_rules: tpl => due && feedTaskBlock(tpl, { ...settings, feed: limitsFeed }, 'chat_feed_rules', { altOwner: canAlt ? contact.name : '', floor: opts.floorPhone, feed: (opts.feedState ?? chatState).feed }),
             mail_rules: tpl => opts.canMail && tpl('mail_chat_rules'),
             voice: () => {
                 const voice = String(contact.chatVoice ?? '').trim();
@@ -384,7 +384,7 @@ export function buildChatMessages(opts) {
             blocks,
             innerVoiceRuleTokens: blocks.find(b => b.id === 'inner_voice_rules')?.tokens ?? 0,
             recallIds: blocks.some(b => b.id === 'notebook_recall' && !b.empty) ? recall.map(n => n.id) : [],
-            feedActionIds: context?.actionIds ?? [],
+            feedActionIds: context?.actionIds ?? [], feedNames: { apps: (opts.feedState ?? chatState).feed?.apps },
             tokens: result.tokens,
             bodyTokens,
             headTailTokens,

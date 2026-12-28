@@ -1,5 +1,5 @@
 import { parseBondPlan } from '../../memory/bond-lines.js';
-import { isRecordRow } from '../../storage/floor-replay.js';
+import { isGreetingRow, isRecordRow } from '../../storage/floor-replay.js';
 import { bondPlanInput } from './plan-request.js';
 import { bondReason, emptyBond, voidOpenVisits } from './state.js';
 
@@ -23,7 +23,7 @@ export function floorPlanReplay({ rows, storyAt, episodes, arrivals }) {
             for (; cursor < Math.min(through, rows.length - 1);) {
                 const row = rows[++cursor];
                 if (!row || row.is_user || row.is_system || row.is_hidden || row.extra?.isHidden
-                    || row.extra?.type === 'narrator' || isRecordRow(row)) continue;
+                    || row.extra?.type === 'narrator' || isRecordRow(row) || isGreetingRow(row)) continue;
                 count++;
                 if (!pending.size) continue;
                 const time = storyAt(cursor);

@@ -24,13 +24,13 @@ export function createFloorRollback({
     function writable(threadId) {
         if (!kernel.isEnabled()) return { reason: '请先打开 Live 总开关' };
         const st = status();
-        if (!st.active) return { reason: '当前剧情没有可用的角色正文楼' };
-        if (st.historical) return { reason: '正在回看历史楼，手机只读；回到最新楼才能操作' };
+        if (!st.active) return { reason: st.note || '当前剧情没有可用的角色正文楼' };
+        if (st.historical) return { reason: st.note };
         const blocked = busy();
         if (blocked) return { reason: blocked };
         const s = scope(threadId == null ? {} : { threadId });
         if (!s) return { reason: '当前楼层没有这个会话' };
-        if (!st.summaryOk) return { reason: '这楼正文没有写摘要，手机暂时只能看' };
+        if (st.note) return { reason: st.note };
         const snapshot = s.snapshot;
         if (snapshot?.floorIndex !== s.index) return { reason: '只有当前剧情最新正文楼可以操作手机' };
         return { s, snapshot };

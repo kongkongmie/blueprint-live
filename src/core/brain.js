@@ -39,7 +39,7 @@ function realTime(now, settings, offsetMinutes) {
 
 export function brainReply(raw, options, now, zone) {
     let later;
-    const combined = unfoldBlocks(stripThinking(raw));
+    const combined = unfoldBlocks(stripThinking(raw), options);
     const clean = combined.replace(/^[\t ]*消息[\t ]+([^｜|\r\n]+)[｜|]([^\r\n]*)(?:\r?\n换头像[:：]([^\r\n]+))?$/gm, (_, time, text, choice) => {
         const match = /^(\d{1,2})[:：](\d{2})$/.exec(time.trim());
         if (!later && match && +match[1] < 24 && +match[2] < 60 && text.trim() && !isBlankNote(text)) {

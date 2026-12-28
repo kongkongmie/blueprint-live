@@ -58,10 +58,10 @@ export function createFloorRich({ ctx, session, status, scope, aliasOf, toPhoneM
         const blocked = busy();
         if (blocked) throw reject(blocked);
         const st = status();
-        if (st.historical) throw reject('正在回看历史楼，手机只读；回到最新楼才能操作');
+        if (st.historical) throw reject(st.note);
         const s = st.gated ? scope({ threadId }) : null;
         if (!s) throw reject('当前楼层没有这个会话');
-        if (st.readOnly || s.snapshot?.floorIndex !== s.index) throw reject('这楼正文没有写摘要，手机暂时只能看');
+        if (st.readOnly || s.snapshot?.floorIndex !== s.index) throw reject(st.note || '当前楼层已变化，请刷新后重试');
         return s;
     }
 

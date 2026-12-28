@@ -25,7 +25,7 @@ export function createThreadRenderer(page) {
         const userAvatar = data.getUserProfile?.()?.avatar ?? '';
         const m = v.meeting;
         const { topAct, lifeGroup } = topActions(page, v, c);
-        const people = c.kind === 'group' ? groupSpeakers(data, lifeGroup ? data.getContacts().map(p => p.id) : c.participantIds) : null;
+        const people = c.kind === 'group' ? groupSpeakers(data, [...c.participantIds, ...v.items.flatMap(it => it.msg?.from ?? [])]) : null;
         // 群聊不放经历胶囊：约定与线下模式都是私下的记录。
         page.experiences = v.floor && c.kind !== 'group' ? data.experiences?.list(c.id) ?? [] : [];
         const canSettle = v.enabled && (!v.floor || (!v.floor.generating && !v.floor.readOnly && !v.floor.historical)) && !locked();

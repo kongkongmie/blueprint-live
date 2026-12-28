@@ -1,5 +1,5 @@
 // 空明手札 · 屏幕共用工具与常量（纯函数 + HTML 片段，无 DOM 副作用）。
-import { shownName } from '../../../src/apps/kit.js';
+import { clockOf, readStoryTime, shownName } from '../../../src/apps/kit.js';
 import { btn, esc, go, icon, portrait } from '../parts.js';
 
 export const USER_STATUS_PRESETS = ['上班', '摸鱼', '加班中', '通勤路上', '在家休息', '准备睡了'];
@@ -20,14 +20,10 @@ export function wire(el, handlers, extra = {}) {
     el.onsubmit = extra.submit ? e => { e.preventDefault(); return extra.submit(e); } : null;
 }
 
-/** 故事时间串里取 hh:mm 和日期文本；没有就用现实时钟。 */
+/** 故事时间串里取 hh:mm 和日期文本，写成一段的取结束时刻；没有就用现实时钟。 */
 export function splitTime(text, nowMs = Date.now()) {
-    const m = /(\d{1,2})[:：](\d{2})/.exec(text ?? '');
-    if (m) {
-        let h = Number(m[1]);
-        if (h < 12 && /(下午|傍晚|晚上|夜里|夜晚)\s*$/.test(String(text).slice(0, m.index))) h += 12;
-        return { clock: `${String(h).padStart(2, '0')}:${m[2]}`, date: String(text).replace(m[0], '').replace(/\s+/g, ' ').trim(), story: true };
-    }
+    const { end, label } = readStoryTime(text);
+    if (end) return { clock: clockOf(end), date: label, story: true };
     const d = new Date(nowMs);
     return { clock: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, date: `${d.getMonth() + 1} 月 ${d.getDate()} 日`, story: false };
 }

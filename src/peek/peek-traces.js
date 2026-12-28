@@ -3,6 +3,7 @@
 // 手机里写过的事几天内都算数，你问起来 TA 接得上。
 import { renderTemplate, resolvePrompt } from '../memory/prompts.js';
 import { appOf } from './peek-apps.js';
+import { bookName, hasSecret, SECRET_BOOK, SECRET_SEEN, shownTraces } from './peek-books.js';
 import { rowText } from './peek-record.js';
 
 const REMEMBER_FOR = 3 * 86400_000;
@@ -16,31 +17,34 @@ export function fillLines(settings, id, vars) {
     return renderTemplate(text.join('\n'), vars);
 }
 
-const sentence = ({ kind, text, where }) => ({
-    sent: `替 TA 发出了没写完的「${text}」`, remark: `把给<user>的备注改成了「${text}」`, note: `在备忘录「${where}」底下添了一行「${text}」`,
+const sentence = ({ kind, text, where, secret }) => ({
+    sent: `替 TA 发出了没写完的「${text}」`, remark: `把给<user>的备注改成了「${text}」`, note: `在${bookName({ secret }, '备忘录')}「${where}」底下添了一行「${text}」`,
 }[kind] ?? '');
 export const touchedText = traces => traces.map(sentence).filter(Boolean).join('；');
 
 /** 这趟翻开看过的内容，挑几条带着。 */
-function openedText(record) {
-    const out = [];
+function openedText(record, secret) {
+    const out = [], fresh = (page, own) => page.rows.filter(row => row.visit === record.visits && !!row.secret === own).slice(0, 3).map(rowText);
     for (const key of record.seen) {
         const app = appOf(record, key), page = record.pages[key];
         if (!app || !page) continue;
         const rows = app.form === 'messages'
             ? page.rows.filter(row => record.read.includes(row.id)).slice(0, 2).map(row => `和${row.name}：${row.lines.slice(-2).map(line => `${line.from}说「${line.text}」`).join('，')}`)
-            : page.rows.filter(row => row.visit === record.visits).slice(0, 3).map(rowText);
+            : fresh(page, false);
         if (rows.length) out.push(`${app.name}（${rows.map(clip).join('；')}）`);
     }
+    const hidden = secret && record.seen.includes(SECRET_SEEN) && record.pages.notes ? fresh(record.pages.notes, true) : [];
+    if (hidden.length) out.push(`${SECRET_BOOK}（${hidden.map(clip).join('；')}）`);
     return out.slice(0, 6).join('；');
 }
 
 /** traces：TA 还没回应过的痕迹。返回拼好的一段，没什么可说就是空的。 */
-export function aftermath(settings, record, traces, now) {
+export function aftermath(settings, record, left, now) {
     if (!record) return '';
+    const traces = shownTraces(settings, left);
     const touched = touchedText(traces), unread = unique(traces.filter(trace => trace.kind === 'unread').map(trace => trace.text)).join('、');
     const fresh = now - record.at < REMEMBER_FOR;
-    const known = fresh ? { lead: record.lead, draft: record.draft && !record.draft.sent ? record.draft.text : '', content: openedText(record) } : {};
+    const known = fresh ? { lead: record.lead, draft: record.draft && !record.draft.sent ? record.draft.text : '', content: openedText(record, hasSecret(settings)) } : {};
     return [
         touched && fillLines(settings, 'peek_notice', { content: touched }),
         unread && fillLines(settings, 'peek_suspect', { content: unread }),

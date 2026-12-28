@@ -13,6 +13,7 @@ import { OWNED_NAME } from './image-cleanup/refs.js';
 import { createDrawLine } from './draw-line.js';
 import { syncMiao } from './draw-miao/sync.js';
 import { createDrawKeyApi } from './draw-key-api.js';
+import { keptVersions, sampleTarget } from './draw-sample.js';
 import { cleanQueueUrl } from '../transport/draw-queue/address.js';
 import { MAX_STYLES, cleanStyle, drawSettings, exportStyles, importStyles, listStyles, styleOf } from './draw-styles.js';
 import { LiveError, makeAbortReason } from './errors.js';
@@ -165,7 +166,7 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
             if (lifeId != null && OWNED_NAME.test(name)) (all.drawImageFiles ??= {})[name] = clock.now();
             drawings[key] = {
                 desc, src, prompt, model: plan.model, style: style.id, seed, at: clock.now(),
-                versions: [src, ...(before?.versions ?? []).filter(item => item && item !== src)].slice(0, KEEP),
+                ...keptVersions(before, src, style.id, KEEP),
             };
         });
         return src;
@@ -284,7 +285,7 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
         },
         detail(desc) {
             const item = record(here(), drawKey(desc));
-            return item ? structuredClone({ ...item, src: usable(item.src), versions: (item.versions ?? []).filter(usable), styleName: styles().find(style => style.id === item.style)?.name ?? '' }) : null;
+            return item ? structuredClone({ ...item, src: usable(item.src), versions: (item.versions ?? []).filter(usable), styleName: styles().find(style => style.id === item.style)?.name ?? '', sample: sampleTarget(item, styles()) }) : null;
         },
         /** 点一下画出来，或者再画一张。 */
         async make(desc, { contactId, place = 'chat', rewrite = false } = {}) {
@@ -313,6 +314,11 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
             states.delete(slot(lifeId, key));
             bus.emit('draw:changed', { key, lifeId, phase: '' });
         },
+        /** 把现在这一版设成画它的那条画师串的样图；不发请求。 */
+        async useAsSample(desc) {
+            const item = record(here(), drawKey(desc)), target = sampleTarget(item, styles()) ?? reject('这张图没法设为样图');
+            await patch(s => ({ styles: s.styles.map(style => style.id === target.id ? { ...style, sample: item.src } : style) }));
+        },
         key: createDrawKeyApi({ keys, kernel, bus, pickRoute, fetchOut }),
         queue: {
             address: line.address,
@@ -321,7 +327,8 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
         },
         styles: {
             async save(raw) {
-                const style = cleanStyle({ ...raw, miao: config().styles.find(item => item.id === raw?.id)?.miao }) ?? reject('画师串不能空着');
+                const old = config().styles.find(item => item.id === raw?.id);
+                const style = cleanStyle({ ...raw, miao: old?.miao, sample: old?.sample }) ?? reject('画师串不能空着');
                 await patch(s => {
                     const at = s.styles.findIndex(item => item.id === style.id);
                     if (at < 0 && s.styles.length >= MAX_STYLES) reject(`最多存 ${MAX_STYLES} 套画风`);
@@ -330,6 +337,7 @@ export function createDraw(ctx, { convert = (blob, lifeId) => {
                 return style.id;
             },
             remove: id => patch(s => ({ styles: s.styles.filter(style => style.id !== id) })),
+            clearSample: id => patch(s => ({ styles: s.styles.map(({ sample, ...style }) => style.id === id || !sample ? style : { ...style, sample }) })),
             export: ids => exportStyles(config().styles.filter(style => !ids || ids.includes(style.id))),
             async import(json) {
                 const { styles: added, bad, moved } = importStyles(json, styles().map(style => style.name));

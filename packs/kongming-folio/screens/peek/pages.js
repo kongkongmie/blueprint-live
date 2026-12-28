@@ -24,12 +24,16 @@ function threads(phone, rows, { userFace }) {
 
 /** 每一条都能点：拿去问 TA、记入剧情，便笺底下还能添一行。 */
 const item = (row, cls, inner) => btn('item:' + row.id, inner, cls);
+const memos = (phone, rows) => rows.map(row => '<section class="lv-peek-memo">' + item(row, 'lv-peek-note' + (row.done ? ' lv-done' : ''), `${fresh(phone, row)}${row.title ? `<b>${esc(row.title)}</b>` : ''}<p>${esc(row.text)}</p>`
+    + (row.adds ?? []).map(add => `<p class="${add.by === 'me' ? 'lv-peek-hand' : ''}">${esc(add.text)}${add.by === 'me' ? '<small>你添的</small>' : ''}</p>`).join('')) + (phone.readOnly ? '' : btn('ask-line:' + row.id, icon('pen', 14) + '添一行', 'lv-peek-append')) + '</section>').join('');
 const FORMS = {
     messages: threads,
     ledger: (phone, rows) => rows.map(row => item(row, 'lv-peek-row lv-peek-bill', `${icon('wallet', 20)}<span><b>${esc(row.text)}</b><small>${esc(row.place || row.note)}</small></span><time>${esc(row.time)}</time>`)).join(''),
     list: (phone, rows, { app }) => rows.map(row => item(row, 'lv-peek-row', `${icon(/搜索|浏览/.test(app.name) ? 'search' : 'archive', 16)}<span><b>${esc(row.text)}</b>${row.note ? `<small>${esc(row.note)}</small>` : ''}</span><time>${esc(row.time)}</time>${fresh(phone, row)}`)).join(''),
-    notes: (phone, rows) => rows.map(row => '<section class="lv-peek-memo">' + item(row, 'lv-peek-note' + (row.done ? ' lv-done' : ''), `${fresh(phone, row)}${row.title ? `<b>${esc(row.title)}</b>` : ''}<p>${esc(row.text)}</p>`
-        + (row.adds ?? []).map(add => `<p class="${add.by === 'me' ? 'lv-peek-hand' : ''}">${esc(add.text)}${add.by === 'me' ? '<small>你添的</small>' : ''}</p>`).join('')) + (phone.readOnly ? '' : btn('ask-line:' + row.id, icon('pen', 14) + '添一行', 'lv-peek-append')) + '</section>').join(''),
+    notes: (phone, all, { secret }) => {
+        const rows = all.filter(row => !!row.secret === !!secret);
+        return rows.length ? memos(phone, rows) : nothing('这一本还空着');
+    },
     photos: (phone, rows, { draw, hidden }) => {
         const shown = rows.filter(row => !!row.hidden === hidden), count = rows.filter(row => row.hidden).length;
         return (!hidden && count ? btn('hidden', `${icon('lock', 18)}<span><b>隐藏相册</b><small>${count} 张</small></span>${icon('right', 14)}`, 'lv-peek-line') : '')
@@ -38,10 +42,14 @@ const FORMS = {
     timeline: (phone, rows) => `<div class="lv-peek-timeline">${rows.map(row => item(row, 'lv-peek-moment', `<time>${esc(row.time)}</time><span><b>${esc(row.text)}</b>${row.place ? `<small>${esc(row.place)}</small>` : ''}</span>${fresh(phone, row)}`)).join('')}</div>`,
 };
 
+/** 备忘录顶上的两个签：平常那本，和藏起来的那本。 */
+export const bookTabs = secret => `<nav class="lv-peek-books" role="tablist" aria-label="备忘录">${[['plain', '备忘录', !secret], ['secret', icon('lock', 14) + '辱追备忘录', secret]]
+    .map(([key, name, on]) => `<button type="button" role="tab" aria-selected="${on}" data-act="book:${key}">${name}</button>`).join('')}</nav>`;
+
 export function appPage(phone, app, options) {
     const page = phone.pages[app.key];
     if (!page) return nothing('那时候没点开过这里');
-    return page.rows.length || app.key === 'messages' ? FORMS[/账|消费|钱包/.test(app.name) && ['timeline','list'].includes(app.form) ? 'ledger' : app.form](phone, page.rows, { ...options, app }) : nothing('空空的');
+    return page.rows.length || app.key === 'messages' || options.secret ? FORMS[/账|消费|钱包/.test(app.name) && ['timeline','list'].includes(app.form) ? 'ledger' : app.form](phone, page.rows, { ...options, app }) : nothing('空空的');
 }
 
 const bubble = ({ ref, mine, name, text, note, ownerFace }) => `<div class="lv-peek-bubble${mine ? ' lv-outgoing' : ''}">${mine && ownerFace || face(name)}<div>${ref ? btn('item:' + ref, esc(text)) : `<p>${esc(text)}</p>`}${note ? `<small>${note}</small>` : ''}</div></div>`;
@@ -83,7 +91,7 @@ export function mineTitle({ remark }) {
 
 /** 微博不用另外生成：直接是 TA 发过的那些，和登录着的小号。 */
 export function weiboPage(feed, id, owner, alt) {
-    const list = posts => posts.map(p => `<article class="lv-peek-note"><p>${esc([p.text, p.topic].filter(Boolean).join(' ') || p.images?.[0]?.desc || '转发微博')}</p></article>`).join('') || nothing('还没发过微博');
+    const list = posts => posts.map(p => `<article class="lv-peek-note"><p>${esc([p.text, p.topic].filter(Boolean).join(' ') || p.images?.[0]?.desc || '转发了一条')}</p></article>`).join('') || nothing('还没发过帖');
     const account = feed.alts.of(id);
     if (alt) return account ? `<p class="lv-peek-bio">${esc(account.bio || '没写简介')}${account.history.length ? `<br>曾用名　${esc(account.history.join('、'))}` : ''}</p>${list(account.posts)}` : nothing('这个号已经退出登录');
     return (account ? btn('alt', `${face(account.handle)}<span><b>@${esc(account.handle)}</b><small>也登录着</small></span>${icon('right', 14)}`, 'lv-peek-line') : '')

@@ -16,7 +16,7 @@ import { roundsOf } from './floor-state.js';
 
 export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed) {
     const { ctx, host, getSettings, getBaseState, clock, stickers, session } = floor;
-    const { aliasOf, groupsAt, storyAt, timeAt } = position;
+    const { aliasOf, idsAt, groupsAt, storyAt, timeAt } = position;
 
     // 表情清单是随机抽的。同一轮之前固定下来，用户确认过的 token 数才对得上。
     let sampled = { key: '', names: [] };
@@ -76,7 +76,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
         const turnIds = new Set(replay.messages.filter(m => m.roundId).map(m => m.roundId));
         const social = { feed: feed.view(path, chatId), contacts, hiddenCardIds, threads: { [thread.id]: thread } };
         const peeked = pendingPeek(replay, thread.id, settings, clock.now());
-        const faces = floorFaces(base, replay, s, aliasOf);
+        const faces = floorFaces(base, replay, s, aliasOf, idsAt(s, index));
         const avatarChoices = choicesFor(faces, thread.id, clock.now(), hotMessages, group);
         const prompt = buildChatMessages({
             settings, ...bondOptions, floorPhone: true, allowSearch: feedCandidates.length > 0, feedCandidates, feedState: social, feedRound: turnIds.size + (beforeReply ? 0 : 1),

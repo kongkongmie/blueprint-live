@@ -33,7 +33,9 @@ export function avatarApi(ctx) {
         const manual = action === 'use';
         const avatar = safeImageSrc(item.avatar);
         if (manual && !info.past.includes(avatar) && avatar && !info.rows.some(x => x.avatar === avatar)) throw new Error('请重新选图');
-        if (manual && getComposedState().floor?.gated) await ctx.floor.setAvatar(id, avatar);
+        const { floor } = getComposedState();
+        // 不属于这段正文的人换头像存进自己的存档，不跟着楼层走
+        if (manual && floor?.gated && (id === 'me' || floor.threadIds.includes(id))) await ctx.floor.setAvatar(id, avatar);
         else await store.mutatePhone((p, settings) => {
             verify();
             const person = owner(p, id);

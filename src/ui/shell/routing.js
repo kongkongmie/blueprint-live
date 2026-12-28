@@ -1,3 +1,4 @@
+import { namedApp } from '../../apps/feed-view.js';
 import { currentLife, isApiDetour, lifeErrorText, needsStart } from '../../apps/life-view.js';
 import { escapeHtml } from './overlay.js';
 import { createPlaces } from './places.js';
@@ -95,7 +96,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
                 isExpanded: () => !!state.root && state.root.dataset.collapsed !== 'yes',
                 canShowSheet: () => !!state.root && state.root.dataset.collapsed !== 'yes' && !privacy.isLocked() && !sheetOpen(),
                 onLeave: fn => { pageCleanups.push(fn); }, onRefresh: fn => { refreshHandler = fn; }, refresh: render,
-                get route() { return state.route; }, get previous() { return state.previous; }, apps: () => registry.listApps(), widgets: () => registry.listWidgets(), homeLayout: { get: homeLayout, save: saveHomeLayout },
+                get route() { return state.route; }, get previous() { return state.previous; }, apps: () => registry.listApps().map(app => namedApp(api, app)), widgets: () => registry.listWidgets(), homeLayout: { get: homeLayout, save: saveHomeLayout },
                 storyNow: api.getStoryNow, clockState: () => api.getClockState?.() ?? null,
                 displaySettings: getDisplay().displaySettings, chime: chime.ui, life: lifeUi(), download,
                 brainPreview() {

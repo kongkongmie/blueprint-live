@@ -11,6 +11,7 @@ export { SCENES, describeBlock } from '../memory/prompt-layout.js';
 export { memoryFor } from '../memory/memory-map.js';
 export { TIERS } from '../core/feat-list.js';
 export { makeId } from '../storage/basics.js';
+export { clockOf, readStoryTime } from '../realtime/story-time.js';
 export { weatherSourceLabel } from '../realtime/story-weather.js';
 export { BACKUP_WARNING } from '../core/image-cleanup/backup-size.js';
 export { nameBook, nameMatches, realNameLine, shownInitial, shownMessage, shownName } from '../core/names.js';

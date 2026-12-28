@@ -5,6 +5,7 @@ import { readStoryForContact, isPhoneOnly } from '../core/contact-world.js';
 import { effectiveState } from '../core/story-guard.js';
 import { resolveContactProfile } from '../memory/card-cleaner.js';
 import { messageLine } from '../memory/message-format.js';
+import { appLabel } from '../social/feed-names.js';
 import { resolveZoneParts } from '../realtime/clocks.js';
 
 const delivered = new Set(['sent', 'delivered_busy', 'delivered_asleep']);
@@ -25,7 +26,7 @@ export async function readPeekSources(ctx, { contact, key, chatId, user, assertS
         .map(a => [a.text, a.whenText, a.whereText].filter(Boolean).join('｜'));
     const alt = p => p.author?.kind === 'alt' && p.author.key === contactId;
     const posts = (view.feed?.posts ?? []).filter(p => alt(p) || p.author?.kind === 'contact' && p.author.contactId === contactId)
-        .slice(-12).map(p => [alt(p) ? '微博小号（别人不知道是 TA）' : p.app === 'weibo' ? '微博' : '朋友圈', p.topic, p.text,
+        .slice(-12).map(p => [appLabel(view.feed, p.app) + (alt(p) ? '小号（别人不知道是 TA）' : ''), p.topic, p.text,
             ...(p.images ?? []).map(image => image.desc)].filter(Boolean).join('｜'));
     const block = (name, items) => labeled(settings, name, items.filter(Boolean).join('\n'), '\n');
     const now = resolveZoneParts(ctx.clock.now(), { offsetMinutes: ctx.offsetMinutes });

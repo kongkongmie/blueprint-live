@@ -1,8 +1,9 @@
 // 一部手机的存档，全是纯函数：进门、翻开一页、你动过的手，都是在这份记录上添东西。
 //   { seq, at, visits, place, mark, scene, wallpaper, remark: { text, by, was }, lead, draft: { text, sent }, stop: { app, text },
 //     leads, spots, people, extras: [{ key, name, form, about }], notices, pages: { [App]: { at, visit, rows } },
-//     seen: [这趟翻开过的 App], read: [这趟点开过的会话], traces: [{ id, kind: unread|sent|remark|note, text, at, told }] }
+//     seen: [这趟翻开过的 App，藏起来的那本另记一个], read: [这趟点开过的会话], traces: [{ id, kind: unread|sent|remark|note, text, at, told }] }
 // 每条内容的 id 是「r + 编号」，给模型看的就是这个编号。visit 记着是哪一趟添的，界面靠它标出新的。
+import { bookName, keepBooks } from './peek-books.js';
 import { appNamed, appOf, extraForm, KEEP, sameName } from './peek-apps.js';
 
 const HOUR = 3600_000;
@@ -78,17 +79,20 @@ export function applyPage(previous, key, parsed, { now, others = () => true }) {
     page.visit = record.visits;
     if (form === 'messages') addThreads(record, page, parsed.rows, others);
     else {
-        for (const { number, text } of parsed.adds) {
+        const rows = [...parsed.rows];
+        for (const { number, text, secret } of parsed.adds) {
             const row = page.rows.find(item => item.id === 'r' + number);
-            if (row) { (row.adds ??= []).push({ id: nextId(record), text, by: 'ta', visit: record.visits }); row.visit = record.visits; }
+            // 藏起来的话接错了编号，也不能落进平常那本，另起一条。
+            if (secret && !row?.secret) rows.push({ title: '', text, secret });
+            else if (row) { (row.adds ??= []).push({ id: nextId(record), text, by: 'ta', visit: record.visits }); row.visit = record.visits; }
         }
         for (const number of parsed.done) {
             const row = page.rows.find(item => item.id === 'r' + number);
             if (row) { row.done = true; row.visit = record.visits; }
         }
-        const rows = parsed.rows.map(row => ({ id: nextId(record), ...row, visit: record.visits }));
-        const atTop = form !== 'timeline';
-        page.rows = keepNew(atTop ? [...rows, ...page.rows] : [...page.rows, ...rows], KEEP[form], atTop);
+        const added = rows.map(row => ({ id: nextId(record), ...row, visit: record.visits }));
+        page.rows = form === 'timeline' ? keepNew([...page.rows, ...added], KEEP[form])
+            : form === 'notes' ? keepBooks([...added, ...page.rows], KEEP[form]) : keepNew([...added, ...page.rows], KEEP[form], true);
     }
     return markSeen(record, key);
 }
@@ -134,7 +138,7 @@ export function addNoteLine(record, id, text, now) {
     if (!row) return null;
     (row.adds ??= []).push({ id: nextId(record), text, by: 'me', visit: record.visits });
     row.adds = row.adds.slice(-8);
-    leave(record, 'note', text, now, { where: row.title || row.text.slice(0, 12) });
+    leave(record, 'note', text, now, { where: row.title || row.text.slice(0, 12), ...(row.secret && { secret: true }) });
     return row;
 }
 
@@ -147,7 +151,7 @@ export function cardOf(record, ref) {
         for (const row of page.rows) {
             const line = row.lines?.find(item => item.id === ref);
             if (line) return { app: `和${row.name}的聊天`, text: `${line.from}：${line.text}` };
-            if (row.id === ref && !row.lines) return { app: app.name, text: rowText(row) };
+            if (row.id === ref && !row.lines) return { app: bookName(row, app.name), text: rowText(row) };
         }
     }
     return null;

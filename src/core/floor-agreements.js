@@ -126,8 +126,8 @@ export function createFloorAgreements({ kernel, bus, clock, session, status, sco
         const now = read();
         if (!now) throw reject('当前楼层没有可操作的约定');
         const { st, s, list } = now;
-        if (st.historical) throw reject('正在回看历史楼，约定只读；回到最新楼才能操作');
-        if (st.readOnly || s.snapshot?.floorIndex !== s.index) throw reject('这楼正文没有写摘要，手机暂时只能看');
+        if (st.historical) throw reject(st.note);
+        if (st.readOnly || s.snapshot?.floorIndex !== s.index) throw reject(st.note || '当前楼层已变化，请刷新后重试');
         const record = list.find(a => a.id === id);
         const allowed = { confirm: ['candidate'], ignore: ['candidate'], state: ['active'], edit: ['candidate', 'active'] }[op];
         if (!record || !allowed.includes(record.state)) throw reject('这条约定已变化，请刷新后重试');

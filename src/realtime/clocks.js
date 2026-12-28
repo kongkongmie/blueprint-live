@@ -4,6 +4,7 @@ import { relativeTime } from '../memory/relative-time.js';
 import { DAY_MS, addDaysToDateStr, diffDateStrDays, pad2, parseDateStr } from './date-str.js';
 import { deviceOffset } from './device-zone.js';
 import { festivalsOn } from './festivals.js';
+import { clockOf, readStoryTime } from './story-time.js';
 
 export const HOUR_MS = 3_600_000;
 export { DAY_MS, addDaysToDateStr, diffDateStrDays };
@@ -41,13 +42,8 @@ export function resolveZoneParts(nowMs, { offsetMinutes } = {}) {
     };
 }
 
-export function extractStoryDate(text) {
-    const m = /(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/.exec(String(text ?? ''));
-    if (!m) return null;
-    const [y, mo, d] = m.slice(1).map(Number);
-    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-    return `${y}-${pad2(mo)}-${pad2(d)}`;
-}
+/** 正文写的是哪一天；写成一段的取结束那天。 */
+export const extractStoryDate = text => readStoryTime(text).date;
 
 export function ensureCalendarAnchor(existing, { storyTime, now, offsetMinutes } = {}) {
     if (existing?.realDate && existing?.storyDate && parseDateStr(existing.realDate) != null && parseDateStr(existing.storyDate) != null) {
@@ -113,19 +109,14 @@ export function parseClockOnDate(hhmm, dateStr, offsetMinutes) {
 export function resolvePhoneClock({ worldMode = 'story_attached', calendarAnchor = null, storyTime = '', now = Date.now(), offsetMinutes } = {}) {
     const z = resolveZoneParts(now, { offsetMinutes });
     if (worldMode === 'story_attached') {
-        const sm = /(\d{1,2})[:：](\d{2})/.exec(String(storyTime ?? ''));
-        let storyHour = sm ? Number(sm[1]) : 0;
-        // 「下午3:20」「晚上8:05」是 12 小时制口语，换成 24 小时（凌晨 / 上午 / 中午12 点不动）
-        if (sm && storyHour < 12 && /(下午|傍晚|晚上|夜里|夜晚)\s*$/.test(String(storyTime).slice(0, sm.index))) storyHour += 12;
-        const storyClock = sm ? `${pad2(storyHour)}:${sm[2]}` : z.clock;
-        const storyDate = extractStoryDate(storyTime);
+        const { text, end, date: storyDate, label } = readStoryTime(storyTime);
         return {
             worldMode,
-            clock: storyClock,
+            clock: end ? clockOf(end) : z.clock,
             dateStr: storyDate ?? z.dateStr,
-            displayDate: String(storyTime ?? '').trim() || `${z.month} 月 ${z.day} 日`,
+            displayDate: label || text || `${z.month} 月 ${z.day} 日`,
             weekday: '',
-            period: sm ? periodOfHour(storyHour) : z.period,
+            period: end ? periodOfHour(end.hour) : z.period,
             festival: '',
             storyDate,
             realDate: z.dateStr,

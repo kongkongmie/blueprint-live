@@ -42,7 +42,7 @@ export function createFloorOverlay(floor, position, { toPhoneMessage }, drafts, 
             threads[tid].bond = bonds.get(tid);
         }
         const { list: agreements } = applyAgreements(replay.events, tid => aliasOf(loc, tid));
-        const view = floorFaces(Object.assign(lazyCopy(base), { contacts }), replay, loc, aliasOf);
+        const view = floorFaces(Object.assign(lazyCopy(base), { contacts }), replay, loc, aliasOf, st.threadIds);
         return Object.assign(view, { threads, agreements, feed: feed.view(replay.events, chatId), groups: { ...base.groups, ...groups }, routineEnabled: false, floor: st });
     }
 

@@ -73,10 +73,14 @@ export function createImportSync(context, people, { importsAt }) {
         };
         const identity = item => {
             if (item.group) {
-                const groups = (ctx.floor.api.view({ floorIndex: st.latestIndex })?.threads ?? []).filter(g => g.id?.startsWith('floor-group:') && g.name === item.group);
+                const all = (ctx.floor.api.view({ floorIndex: st.latestIndex })?.threads ?? []).filter(g => g.id?.startsWith('floor-group:'));
+                const named = all.filter(g => g.name === item.group);
+                const groups = named.length ? named : all.filter(g => g.formerNames?.includes(item.group));
                 if (groups.length !== 1) return null;
                 const group = groups[0];
-                const members = group.participantIds.filter(id => names[item.sender] ? id === personOf(item.sender) : view.contacts[id]?.name === item.sender);
+                // 本楼已经收进来的话，说话的人后来被移出群也照样认得
+                const spoke = onRow.filter(m => m.threadId === group.id && !['me', group.id].includes(m.from)).map(m => m.from);
+                const members = [...new Set([...group.participantIds, ...spoke])].filter(id => names[item.sender] ? id === personOf(item.sender) : view.contacts[id]?.name === item.sender);
                 if (!item.mine && !item.system && members.length !== 1) return null;
                 return { ...group, senderId: item.mine ? 'me' : item.system ? group.id : members[0] };
             }

@@ -12,6 +12,7 @@ import { buildTask } from '../memory/request.js';
 import { feedBlock } from '../memory/prompts.js';
 import { altAuthor, altsOf, MY_ALT, openAlt, publicPost, renameAlt } from './feed-alts.js';
 import { createFollows } from './feed-follow.js';
+import { appLabel, createAppNames, restoreAppNames } from './feed-names.js';
 import { splitFeed } from './feed-protocol.js';
 import { mixReal, realCandidates, realLines, splitReal } from './feed-real.js';
 import { brainFeaturePersona } from '../core/brain-feature.js';
@@ -41,7 +42,7 @@ export function createFeedService(ctx) {
     /** 微博上用哪个号发：大号，或用户自己的小号。 */
     const poster = (feed, app, asAlt) => {
         if (!asAlt) return app === 'weibo' ? userHandle() : user();
-        if (app !== 'weibo' || !altsOf(feed)[MY_ALT]) reject('你还没有微博小号');
+        if (app !== 'weibo' || !altsOf(feed)[MY_ALT]) reject(`你还没有${appLabel(feed, 'weibo')}小号`);
         return altAuthor(feed, MY_ALT);
     };
     const current = () => {
@@ -146,6 +147,7 @@ export function createFeedService(ctx) {
     const api = {
         alts,
         follows: createFollows({ store, bus, current, unread: () => api.unread() }),
+        names: createAppNames({ store, bus, current, unread: () => api.unread() }),
         snapshot: read, // 存储层深冻结的只读快照，供实际请求预览
         list(app, { contactId } = {}) {
             const state = contactId ? getComposedState() : null;
@@ -215,7 +217,7 @@ export function createFeedService(ctx) {
         repost: (id, text = '', { asAlt } = {}) => change('repost', feed => {
             const p = findPost(feed, id);
             guardPost(p);
-            if (p.app !== 'weibo') reject('仅微博支持转发');
+            if (p.app !== 'weibo') reject(`仅${appLabel(feed, 'weibo')}支持转发`);
             p.reposts++;
             const original = { id, author: p.author, text: p.text, images: p.images, topic: p.topic, ...(p.real && { real: p.real }) };
             const out = addPost(feed, { app: 'weibo', text: clean(text), original }, poster(feed, 'weibo', asAlt), 'user', clock.now());
@@ -258,15 +260,15 @@ export function createFeedService(ctx) {
                 ].filter(Boolean).join('\n');
                 const news = await realCandidates({ search, timers: kernel.timers, settings: settings.feed, posts: read()?.posts,
                     text: recent.slice(-8).map(m => m.text).filter(Boolean).join('\n'), persona: profile.persona });
-                const { messages } = buildFeedRequest(settings, { userName, charName: contact?.name, archive, layer,
+                const { messages } = buildFeedRequest(settings, { userName, charName: contact?.name, archive, layer, feed: view.feed,
                     real: news.length ? { mode: settings.feed.realNews, items: news } : null });
                 kernel.guard();
                 if (lifeId === 'brain' && store.getLifeId() !== lifeId) reject('手机已切换，本次刷新已放弃');
                 const res = await subApi.request({ messages, purpose: 'feed', priority: 'interactive', manual: lifeId !== 'brain', forceSubApi: lifeId === 'brain' });
                 kernel.guard();
                 if (lifeId === 'brain' && store.getLifeId() !== lifeId) reject('手机已切换，本次刷新已放弃');
-                const found = splitReal(stripThinking(res.text));
-                const parsed = splitFeed(news.length ? found.rest : stripThinking(res.text));
+                const reply = stripThinking(restoreAppNames(res.text, view.feed)), found = splitReal(reply);
+                const parsed = splitFeed(news.length ? found.rest : reply);
                 if (!parsed.lines.length && !(news.length && found.picks.length)) reject('没有收到有效动态');
                 const lines = mixReal(parsed.lines, found, news, { maxPosts: settings.feed.maxPosts, mode: settings.feed.realNews, userName });
                 if ((lifeId == null && home && !sameStoryChat(home, host.getHomeChatRef?.())) || (layer && layer.signature() !== signature)) reject('正文已切换或剧情已经变化，本次刷新已放弃');
@@ -311,10 +313,10 @@ export function createFeedService(ctx) {
     };
 }
 
-export function buildFeedRequest(settings, { userName, charName, archive, layer, real }) {
+export function buildFeedRequest(settings, { userName, charName, archive, layer, real, feed }) {
     return buildTask(settings, 'feed', {
         source: () => archive,
-        task: tpl => feedBlock(tpl, settings, 'feed_refresh_task', { altOwner: settings.feed.alts === false ? '' : '联系人', floor: !!layer,
+        task: tpl => feedBlock(tpl, settings, 'feed_refresh_task', { altOwner: settings.feed.alts === false ? '' : '联系人', floor: !!layer, feed,
             real: real && { mode: real.mode, content: realLines(real.items) } }),
     }, { userName, charName });
 }

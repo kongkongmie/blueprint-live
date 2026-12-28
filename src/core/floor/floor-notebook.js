@@ -9,7 +9,7 @@ export function createFloorNotebook(floor, { scope, status }) {
         kernel.guard();
         const loc = scope({ threadId: id });
         if (!loc || loc.group || loc.contact?.homeChat?.chatId !== saveId
-            || !loc.snapshot || status().readOnly || state.gen || state.pending) throw reject('当前楼层的小本本只读');
+            || !loc.snapshot || status().readOnly || state.gen || state.pending) throw reject(status().note || '当前楼层的小本本只读');
         const before = floorMemory(session.read({ through: loc.snapshot.floorIndex }), [id, ...(id === loc.mainThreadId ? [loc.dmId] : [])]);
         const after = structuredClone(before);
         const at = clock.now();

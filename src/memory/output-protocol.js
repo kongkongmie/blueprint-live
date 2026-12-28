@@ -1,4 +1,5 @@
 import { dropTaskHeads } from './reply-blocks.js';
+export { isBlankNote } from './reply-blocks.js';
 
 const chat = '换头像 消息 表情 语音 图片 位置 链接 转账 红包 通话 未接来电 拍一拍 收款 退还 领取 引用 撤回 转发 约定 心声 分享 小本本+ 小本本-';
 export const FEED_KEYWORDS = new Set(['朋友圈', '微博', '评论', '回复', '点赞', '开小号', '改名']);
@@ -19,8 +20,9 @@ export const { chat: CHAT_KEYWORDS, ...TASK_KEYWORDS } = domains;
 // 出门、生图和查手机那几个词太日常，只在各自的任务里认，别处照常当普通话。
 const LOCAL = ['mail', 'draw', 'peek'];
 const all = new Set([...Object.entries(domains).flatMap(([id, words]) => LOCAL.includes(id) ? [] : words), ...PRIVATE_KEYWORDS]);
-/** 模型照抄了「没有就省略」这类说明，或直接写「无」：当没写。 */
-export const isBlankNote = text => /^(?:无|没有|暂无|省略)[。.]?$|^[（(][^）)]*(?:省略|没有|没变)[^）)]*[）)]$/.test(String(text ?? '').trim());
+
+/** 已经有用处的行首词，不能拿来当应用名认。 */
+export const isKeyword = word => all.has(word);
 
 const bare = /^(?:未接来电|拍一拍|收款|退还|领取|通话\s+\d+(?:分(?:\d+秒)?|秒)|点赞\s+p\d+\s+@\S+|(?:作废|保留|划掉)\s+\d+|转发\s+F\d+)$/i;
 const wrappers = /^(?:\s*(?:[-+*•·]\s+|\d+[.)、]\s*))*\s*(?:\*\*|__|\x60)?\s*/;
@@ -34,6 +36,7 @@ function unbracket(line, known = all) {
     if (!match || !known.has(match[2])) return line;
     if (match[1]) return null;
     const body = line.slice(match[0].length).replace(closing, '').trim();
+    if (FEED_KEYWORDS.has(match[2]) && !match[3] && /^(?:[pc]\d+\s+)*@/.test(body)) return match[2] + ' ' + body; // [朋友圈] @名字：…
     return [match[2], match[3].trim()].filter(Boolean).join(' ') + (body ? '：' + body : '');
 }
 

@@ -1,11 +1,11 @@
-import { isRecordRow } from '../../storage/floor-replay.js';
+import { isGreetingRow, isRecordRow } from '../../storage/floor-replay.js';
 import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { reject } from '../floor/floor-context.js';
 
 export function visitStoryGuide(rows, index) {
     for (let i = index - 1; i >= 0; i--) {
         const row = rows[i];
-        if (!row || row.is_system || row.is_hidden || row.extra?.isHidden || isRecordRow(row)) continue;
+        if (!row || row.is_system || row.is_hidden || row.extra?.isHidden || isRecordRow(row) || isGreetingRow(row)) continue;
         return row.is_user ? row.extra?.blueprintLiveVisit : undefined;
     }
 }

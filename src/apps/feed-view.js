@@ -1,7 +1,18 @@
 // 动态的阅读视图。不修改快照，不把整个联系人档案带进帖子。
 import { nameBook } from '../core/names.js';
 import { authorKey, followed, isSelf } from '../social/feed-follow.js';
+import { appLabel, postPhrase } from '../social/feed-names.js';
 export { authorKey, isSelf } from '../social/feed-follow.js';
+export { ABOUT_MAX, DEFAULT_NAMES, NAME_MAX, postPhrase } from '../social/feed-names.js';
+
+/** 微博、朋友圈眼下叫什么。 */
+export const feedLabel = (data, app) => data.feed?.names?.label(app) ?? appLabel(null, app);
+export const postTitle = (data, app, done) => postPhrase(feedLabel(data, app), done);
+/** 主屏图标下的字跟着改名。 */
+export const namedApp = (data, app) => {
+    const name = ['moments', 'weibo'].includes(app.id) ? feedLabel(data, app.id) : app.name;
+    return name === app.name ? app : { ...app, name };
+};
 
 export function audience(mode, selected, contacts) {
     if (mode === 'all') return 'all';

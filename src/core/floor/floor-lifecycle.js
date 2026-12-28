@@ -1,12 +1,16 @@
 import { FLOOR_KEY } from '../../storage/floor-replay.js';
 import { isStoryRow } from './floor-state.js';
 
+const IDLE_MS = 10000;
+const PREPARE_MS = 30000; // 过了斜杠命令、API 也连着，就是真要写了：多等插件准备一会儿
+
 export function createFloorLifecycle(floor, position, drafts, announceStoryRequests) {
     const { ctx, host, kernel, bus, session, state, changed, release } = floor;
-    const { latestStory, locate } = position;
+    const { latestStory, locate, settleFocus } = position;
     const { saveRetainedDrafts, draftChatKey, draftFloorOf, settleDrafts } = drafts;
     const off = [];
     let completion = null;
+    let watch;
     const landed = (start, index, row) => start.chatKey === draftChatKey(host.getChatId()) && isStoryRow(row)
         && (index !== start.baseIndex || row !== start.row || row.swipe_id !== start.swipeId || row.mes !== start.mes);
 
@@ -18,6 +22,7 @@ export function createFloorLifecycle(floor, position, drafts, announceStoryReque
         session.invalidate();
         state.pending?.abort();
         if (ending && state.gen === ending.generation) onGenerationEnd(true);
+        settleFocus?.();
         changed();
     }
 
@@ -53,6 +58,7 @@ export function createFloorLifecycle(floor, position, drafts, announceStoryReque
         announceStoryRequests(floorIndex);
     }
     function onChat() {
+        clearTimeout(watch);
         state.enteredChat = null;
         state.focus = null;
         state.gen = null;
@@ -73,11 +79,30 @@ export function createFloorLifecycle(floor, position, drafts, announceStoryReque
         const originalSwipe = type === 'swipe' && Array.isArray(row?.swipes) && swipeId === row.swipes.length ? swipeId - 1 : swipeId;
         state.gen = { chatKey: draftChatKey(host.getChatId()), baseIndex: index, swipeId, row, mes: row?.mes,
             floor: draftFloorOf(index, row, originalSwipe), drafts: new Map() };
+        watchIdle(state.gen);
         changed();
+    }
+    // 斜杠命令、没连 API 时，酒馆报了「开始生成」就直接退出，不报结束。隔几秒看一眼，确实没在写就收尾。
+    function watchIdle(generation, wait = IDLE_MS) {
+        clearTimeout(watch);
+        if (!host.storyGenerating) return;
+        watch = setTimeout(() => {
+            if (state.gen !== generation) return;
+            if (completion || host.storyGenerating()) watchIdle(generation);
+            else onGenerationEnd();
+        }, wait);
+        watch.unref?.();
+    }
+    // 走到这里说明不是斜杠命令。前面有插件拖太久、已经当没在写收了尾的，重新记上。
+    function onCommandsDone(type, _params, dryRun) {
+        if (dryRun || !host.storyGenerating || !ctx.isStoryChat() || type === 'quiet' || type === 'impersonate' || !kernel.isEnabled()) return;
+        if (!state.gen) onGenerationStart(type);
+        if (host.apiConnected()) watchIdle(state.gen, PREPARE_MS);
     }
     function onGenerationEnd(stopped = false) {
         const start = state.gen;
         if (!start) return;
+        clearTimeout(watch);
         state.gen = null;
         const ending = completion;
         const rows = host.getChat() ?? [];
@@ -95,11 +120,16 @@ export function createFloorLifecycle(floor, position, drafts, announceStoryReque
         } else { // 生成失败或被停止：草稿留在原层
             completion = null;
             for (const item of waiting) item.resolve({ kept: true });
-            saveRetainedDrafts();
+            // 重新生成被停下时旧楼已经没了，草稿挪到现在的最新楼，否则再也看不到。
+            const here = start.drafts.size && start.row && !rows.includes(start.row) && start.chatKey === draftChatKey(host.getChatId()) && locate();
+            if (here) state.draftFlush = settleDrafts(here, here.latest, [...start.drafts.values()], []);
+            else saveRetainedDrafts();
         }
+        settleFocus?.();
         changed();
     }
     function stop() {
+        clearTimeout(watch);
         state.enteredChat = null;
         for (const unsubscribe of off.splice(0)) unsubscribe();
         for (const item of state.deferred.splice(0)) item.resolve({ kept: true });
@@ -122,6 +152,7 @@ export function createFloorLifecycle(floor, position, drafts, announceStoryReque
                     } : invalidate;
                 if (type) off.push(host.on(type, handler));
             }
+            if (t.GENERATION_AFTER_COMMANDS) off.push(host.on(t.GENERATION_AFTER_COMMANDS, onCommandsDone, { first: true }));
             if (t.MESSAGE_RECEIVED) off.push(host.on(t.MESSAGE_RECEIVED, onReceived, { first: true }));
             if (t.MESSAGE_RECEIVED) off.push(host.on(t.MESSAGE_RECEIVED, announceStoryRequests));
             if (t.CHARACTER_MESSAGE_RENDERED) off.push(host.on(t.CHARACTER_MESSAGE_RENDERED, index => {

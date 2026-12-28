@@ -12,7 +12,8 @@ export function createFloorContext(ctx) {
     const state = {
         pending: undefined,
         largePromptConfirmation: undefined,
-        focus: null, // 回看的历史楼；null = 跟随最新楼
+        focus: null, // 回看的历史楼 { index, row, latestRow }；null = 跟随最新楼
+        lastLock: null, // 上一次锁住的原因代号，给诊断看
         enteredChat: null, // 明确点过楼层入口后，即使没有摘要也要留在同层只读视图
         gen: null, // 正文生成中，暂存源候选以及本次新写的草稿
         deferred: [], // 生成中按下发送的会话，等本层落定再发

@@ -58,8 +58,10 @@ export function mountFloorPhone({ doc, api, theme, openPhone, openMeet }) {
             const index = Number(row.getAttribute('mesid'));
             const text = row.querySelector('.mes_text');
             if (!text) continue;
+            if (api.floor.hasPhone?.(index) === false) continue; // 酒馆欢迎语混进来的那条
             wanted.set(text, index);
         }
+        if (Array.isArray(records) && records.some(r => r.attributeName === 'is_system')) api.floor.refresh?.();
         const target = api.lifeMeet?.dedicatedChat();
         const name = target && api.lifeMeet.contactName(target);
         if (target || api.lifeMeet?.isDedicatedChat()) {

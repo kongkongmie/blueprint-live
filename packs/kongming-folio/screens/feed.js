@@ -1,6 +1,6 @@
 import { openShare } from './share-card/index.js';
 import { backdrop, keepBackdrop } from './backgrounds.js';
-import { audience, authorKey, buildFeedView, feedNotice, isSelf, isVerified, realTipDue } from '../../../src/apps/feed-view.js';
+import { audience, authorKey, buildFeedView, feedLabel, feedNotice, isSelf, isVerified, postTitle, realTipDue } from '../../../src/apps/feed-view.js';
 import { chatImageSrc, shownName } from '../../../src/apps/kit.js';
 import { drawnPhoto } from '../drawn-photo.js';
 import { photoActions } from './draw.js';
@@ -9,10 +9,10 @@ import { btn, empty, esc, heading, icon, portrait } from '../parts.js';
 import { coverPrint } from '../materials.js';
 import { shore } from '../prints.js';
 import { accountsHTML, editMyAlt, followButton, guessAlt, profileHTML, tellMyAlt } from './feed-alts.js';
+import { editAppName } from './feed-names.js';
 import { openArticle } from './link-reader/index.js';
 import { offNote, showError, wire, withBusy } from './shared.js';
 
-const appName = app => app === 'moments' ? '朋友圈' : '微博';
 const pad = n => String(n).padStart(2, '0');
 function stamp(at) {
     const d = new Date(at);
@@ -78,7 +78,7 @@ function entry(p, album, avatarHTML, contacts, readOnly, draw, following) {
 function editor(ctx, app, done, post, reply, repost) {
     const { data, ui } = ctx;
     const contacts = data.getContacts().filter(c => c.kind !== 'group');
-    const title = repost ? '转发微博' : reply ? `回复 ${reply.author.name}` : post ? '评论' : `发${appName(app)}`;
+    const title = repost ? '转发这条' : reply ? `回复 ${reply.author.name}` : post ? '评论' : postTitle(data, app);
     const fields = app === 'weibo' ? '<label class="lv-field">话题<input name="topic" maxlength="60" placeholder="添加一个话题"></label>'
         : `<fieldset><legend>谁可以看</legend><label><input type="radio" name="scope" value="all" checked>全部</label>
         <label><input type="radio" name="scope" value="pick" ${contacts.length ? '' : 'disabled'}>选联系人</label>
@@ -135,6 +135,7 @@ export function feedScreen(el, ctx, route) {
     const historical = () => !!data.floor?.status?.().historical;
     const draw = (top = false) => {
         if (!active) return;
+        const label = feedLabel(data, app);
         const scroller = el.querySelector('.lv-scroll');
         const scroll = top ? 0 : scroller?.scrollTop || 0;
         const viewportTop = scroll && scroller.getBoundingClientRect().top;
@@ -154,13 +155,13 @@ export function feedScreen(el, ctx, route) {
         const cover = wb ? '' : `<div class="lv-feed-cover"><div class="lv-print" data-print="${scene}">${shore(scene)}</div>${who.kind === 'me' ? backdrop(ctx, 'cover') : ''}<div><b>${esc(who.name)}</b></div>${face(data, who)}</div>`;
         const profile = wb && album ? profileHTML({ ...album, realName: contactName(album.contactId) }, { face: face(data, album), count: rows.length, verified: isVerified(album),
             live: enabled() && !historical(), following: feed.follows.has(album), signature: album.kind === 'contact' ? data.getContact?.(album.contactId)?.signature : '' }) : '';
-        const accounts = wb && enabled() && !historical() ? accountsHTML(data.getUserProfile()?.name || '我', feed.alts.mine()) : '';
+        const accounts = wb && enabled() && !historical() ? accountsHTML(data.getUserProfile()?.name || '我', feed.alts.mine(), label) : '';
         const search = hot ? `<section class="lv-feed-trends"><h3>${icon('search', 16)} 热搜</h3>${trends.map((tag, i) => btn('trend:' + i, `<i>${i + 1}</i>${esc(tag)}`, topic === tag ? 'lv-selected' : '')).join('') || '<small>有话题后会在这里上榜</small>'}</section>` : '';
-        const tabs = wb && !album ? `<nav class="lv-feed-tabs" role="tablist" aria-label="微博">${[['hot', '热门', hot], ['following', '关注', !hot]].map(([id, name, on]) => `<button type="button" class="lv-btn${on ? ' lv-selected' : ''}" role="tab" aria-selected="${on}" data-act="tab:${id}">${name}</button>`).join('')}</nav>` : '';
+        const tabs = wb && !album ? `<nav class="lv-feed-tabs" role="tablist" aria-label="${esc(label)}">${[['hot', '热门', hot], ['following', '关注', !hot]].map(([id, name, on]) => `<button type="button" class="lv-btn${on ? ' lv-selected' : ''}" role="tab" aria-selected="${on}" data-act="tab:${id}">${name}</button>`).join('')}</nav>` : '';
         const netTip = tip ? `<p class="lv-note lv-feed-nettip">想看真热点，${btn('net-settings', '去设置里打开联网', 'lv-link')}</p>` : '';
-        const right = enabled() && !historical() ? btn('refresh-feed', icon('refresh', 20), busy ? 'lv-iconbtn lv-spinning' : 'lv-iconbtn', busy ? '刷新中…' : '刷新') + btn('publish', icon(wb ? 'pen' : 'camera', 21), 'lv-iconbtn', `发${appName(app)}`) : '';
-        const head = heading({ back: only ? ui.contactBack?.(`chat/${only.id}/profile`) ?? `chat/${only.id}/profile` : data.context?.get()?.lifeId === 'brain' ? 'chat/brain' : undefined, backAction: album && !only && 'exit-album', title: album ? (wb ? '微博主页' : '个人相册') : appName(app), right });
-        const blank = empty({ title: wb && !hot && !album ? '关注的人还没发微博' : '这一页还是空的', desc: !enabled() ? '开启 Live 并打开正文聊天后即可刷新。' : wb && !hot && !album ? '在「热门」里看到喜欢的，点一下关注。' : '和朋友聊聊天，或刷新看看新动态。' });
+        const right = enabled() && !historical() ? btn('refresh-feed', icon('refresh', 20), busy ? 'lv-iconbtn lv-spinning' : 'lv-iconbtn', busy ? '刷新中…' : '刷新') + btn('publish', icon(wb ? 'pen' : 'camera', 21), 'lv-iconbtn', postTitle(data, app)) + (album || !feed.names ? '' : btn('app-name', icon('more', 20), 'lv-iconbtn', `给${label}改名`)) : '';
+        const head = heading({ back: only ? ui.contactBack?.(`chat/${only.id}/profile`) ?? `chat/${only.id}/profile` : data.context?.get()?.lifeId === 'brain' ? 'chat/brain' : undefined, backAction: album && !only && 'exit-album', title: album ? (wb ? `${label}主页` : '个人相册') : label, right });
+        const blank = empty({ title: wb && !hot && !album ? '关注的人还没发帖' : '这一页还是空的', desc: !enabled() ? '开启 Live 并打开正文聊天后即可刷新。' : wb && !hot && !album ? '在「热门」里看到喜欢的，点一下关注。' : '和朋友聊聊天，或刷新看看新动态。' });
         keepBackdrop(el, () => { el.innerHTML = head + tabs
             + `<div class="lv-scroll lv-feed ${wb ? 'lv-feed-weibo' : ''} ${album && !wb ? 'lv-feed-album' : ''}">${offNote(ctx)}${feed.snapshot() ? '' : '<p class="lv-note">请先打开正文聊天</p>'}${historical() ? '<p class="lv-note">正在回看历史楼，这里只能看。</p>' : ''}${wb ? netTip + (profile || accounts + search) : cover}
             ${entries.join('') || blank}</div>`; });
@@ -209,6 +210,7 @@ export function feedScreen(el, ctx, route) {
         'pz-feed': id => openShare(el,ctx,app,id),
         more: (_, b) => { const menu = b.closest('footer').nextElementSibling; menu.hidden = !menu.hidden; },
         publish: write(() => editor(ctx, app, done)),
+        'app-name': write(() => editAppName(ctx, app)),
         like: write(id => feed.like(id)),
         comment: write(id => edit(id)),
         reply: write(key => { const [id, cid] = key.split(':'); edit(id, find(id).comments.find(c => c.id === cid)); }),
@@ -218,7 +220,7 @@ export function feedScreen(el, ctx, route) {
             if (busy) return;
             busy = true; draw();
             try {
-                const result = await withBusy(ctx, `正在刷新${appName(app)}动态…`, () => feed.refresh());
+                const result = await withBusy(ctx, `正在刷新${feedLabel(data, app)}动态…`, () => feed.refresh());
                 if (active && !feedNotice({ op: 'manual', result }, data.getContacts())) ui.toast('暂时没有新动态');
                 // 出现过一次就记下，离开这页后不再提。
                 if (active && realTipDue(data, app)) { tip = true; await data.updateSettings({ share: { feedTipSeen: true } }); }

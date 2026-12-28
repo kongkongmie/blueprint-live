@@ -11,6 +11,16 @@ import { groupRoster } from './floor-groups.js';
 
 export const MIN_MEMBERS = 2;
 export const MAX_MEMBERS = 10;
+/** 加人移人后群里的提示。人生和同层共用；people 记着提到了谁，界面按它换成昵称。 */
+export function memberNotes(contacts, before, after) {
+    const known = ids => ids.filter(id => contacts[id]?.name);
+    const names = ids => ids.map(id => contacts[id].name).join('、');
+    const joined = known(after.filter(id => !before.includes(id))), left = known(before.filter(id => !after.includes(id)));
+    return [
+        joined.length && { text: `你邀请${names(joined)}进了群`, people: joined },
+        left.length && { text: `你把${names(left)}移出了群`, people: left },
+    ].filter(Boolean);
+}
 export const isLifeGroup = contact => contact?.source === 'life_group';
 
 export const groupContact = group => ({
@@ -65,9 +75,9 @@ export function createLifeGroups(ctx) {
         return members;
     }
     const nameList = (phone, ids) => ids.map(id => phone.contacts[id]?.name).filter(Boolean).join('、');
-    const note = (text, people) => {
+    const note = ({ text, people }) => {
         const now = clock.now();
-        return { id: makeId('msg', now), from: 'me', kind: 'system_note', text, people: [...people], createdAt: now, displayTime: clockText(now, offsetMinutes),
+        return { id: makeId('msg', now), from: 'me', kind: 'system_note', text, people, createdAt: now, displayTime: clockText(now, offsetMinutes),
             deliveryState: 'sent', visibility: 'group', markedForStory: false, origin: 'live' };
     };
     const changed = id => bus.emit('contact:changed', { contactId: id, group: true });
@@ -98,9 +108,7 @@ export function createLifeGroups(ctx) {
                 const group = need(p, id), thread = p.threads[id];
                 if (memberIds) {
                     const next = cleanMembers(p, memberIds);
-                    const joined = next.filter(key => !group.participantIds.includes(key)), left = group.participantIds.filter(key => !next.includes(key));
-                    if (joined.length) thread.hotMessages.push(note(`你邀请${nameList(p, joined)}进了群`, joined));
-                    if (left.length) thread.hotMessages.push(note(`你把${nameList(p, left)}移出了群`, left));
+                    thread.hotMessages.push(...memberNotes(p.contacts, group.participantIds, next).map(note));
                     group.participantIds = next;
                     thread.participantIds = [...next];
                 }

@@ -1,3 +1,4 @@
+import { feedLabel } from '../../../../src/apps/feed-view.js';
 import { shownName } from '../../../../src/apps/kit.js';
 import { btn, esc, icon } from '../../parts.js';
 
@@ -31,8 +32,8 @@ export function createFeedAttachment({ el, data, ui, route, id }, clearedPosts) 
     function mount() {
         attachment = el.querySelector('[data-region=feed-post]');
         if (post) {
-            const summary = post.clip?.text || post.text || post.images?.[0]?.desc || post.original?.text || '转发微博';
-            attachment.innerHTML = `<div class="lv-feed-attachment">${icon(post.clip ? 'phone' : 'envelope', 19)}<div><b>${post.clip ? esc(post.clip.label) : `${post.app === 'weibo' ? '微博' : '朋友圈'} · ${esc(post.author.kind === 'contact' ? shownName(data.getContact(id)) || post.author.name : post.author.name)}`}</b><p>${esc(summary)}</p></div>${btn('clear-post', icon('close', 16), 'lv-iconbtn', '不带这张')}</div>`;
+            const summary = post.clip?.text || post.text || post.images?.[0]?.desc || post.original?.text || '转发了一条';
+            attachment.innerHTML = `<div class="lv-feed-attachment">${icon(post.clip ? 'phone' : 'envelope', 19)}<div><b>${post.clip ? esc(post.clip.label) : `${esc(feedLabel(data, post.app))} · ${esc(post.author.kind === 'contact' ? shownName(data.getContact(id)) || post.author.name : post.author.name)}`}</b><p>${esc(summary)}</p></div>${btn('clear-post', icon('close', 16), 'lv-iconbtn', '不带这张')}</div>`;
             ui.onLeave(data.feed.onChange(e => { if (e.op === 'switch') clearPost(); }));
         }
     }

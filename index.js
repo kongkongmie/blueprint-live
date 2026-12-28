@@ -6,11 +6,12 @@ import { createUpdater } from './src/core/update-st.js';
 import { buildLiveRecent } from './src/bridge/live-recent.js';
 import { registerBuiltinApps } from './src/apps/builtin.js';
 import { sameStoryChat } from './src/core/story-chat-key.js';
+import { isGreetingRow } from './src/storage/floor-replay.js';
 import { openMeetContact, sameMeetContact } from './src/ui/meet-navigation.js';
 import { createShell } from './src/ui/shell.js';
 import { mountInline, registerPacks } from './packs/index.js';
 
-const VERSION = '0.3.55';
+const VERSION = '0.3.56';
 const MIN_TAVERN = '1.15.0'; // 1.13.5 真跑过：楼层里发出去收不到回信
 
 // 楼层入口独立建档，不依赖主屏的清洗引导。锁屏时由 shell.navigate 保存解锁后的目标。
@@ -73,7 +74,7 @@ export function createMeetOpener({ api, host, shell }) {
     };
 }
 
-const isStoryRow = row => row && !row.is_user && !row.is_system && row.extra?.type !== 'narrator' && !row.is_hidden && !row.extra?.isHidden;
+const isStoryRow = row => row && !row.is_user && !row.is_system && row.extra?.type !== 'narrator' && !isGreetingRow(row) && !row.is_hidden && !row.extra?.isHidden;
 
 /** 桌面手机里「去剧情里的手机」要用：当前聊天有没有可用的同层楼。线下模式用的专属聊天不算。 */
 export function createStoryDoor({ api, host, open }) {

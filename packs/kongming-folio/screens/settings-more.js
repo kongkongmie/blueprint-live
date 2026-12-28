@@ -32,6 +32,7 @@ export function moreSettings(env) {
                 + sub('纪念日') + annivList + '<form class="lv-inlineform" data-form="anniv"><input name="title" maxlength="40" aria-label="纪念日名称" placeholder="如：初遇纪念"><input name="date" maxlength="12" aria-label="纪念日日期" placeholder="2027-01-01 或 01-01"><button class="lv-paperbtn">添加</button></form>' },
             chat: { title: '聊天与记忆', note: '每次带多少旧消息、写法和提示词', html: () => btn('notebook-settings', 'TA 的小本本怎么带、怎么记', 'lv-paperbtn')
                 + (data.bond ? sw('toggle-bond', 'TA 会删好友、拉黑你', '', v.rules.bondByThem !== false) : '')
+                + (data.peek ? sw('toggle-peek-secret', 'TA 手机里有辱追备忘录', '', v.rules.peekSecret !== false) : '')
                 + `<label class="lv-field">每次回信带上最近多少条（50–300）<input type="number" name="phoneHistoryLimit" min="50" max="300" step="1" value="${v.rules.phoneHistoryLimit ?? 50}" data-setting></label>
                 <label class="lv-field">聊天里留多少条 <output data-hot-limit>${v.rules.hotMessageLimit ?? 300} 条</output><input type="range" min="100" max="1000" step="50" value="${v.rules.hotMessageLimit ?? 300}" name="hotMessageLimit" data-setting></label>
                 <p class="lv-note">更早的、已经写过小结的消息会收进${local ? '本机' : '酒馆用户文件'}，点聊天顶上的「查看更早」还能翻到。</p>`
@@ -55,6 +56,7 @@ export function moreSettings(env) {
             'manage-prompts': () => openWorkshop(el, ctx),
             'toggle-story-history': async () => { await data.updateSettings({ rules: { storyHistory: { enabled: !history.enabled } } }); ui.refresh(); },
             'toggle-bond': async () => { await data.updateSettings({ rules: { bondByThem: v.rules.bondByThem === false } }); ui.refresh(); },
+            'toggle-peek-secret': async () => { await data.updateSettings({ rules: { peekSecret: v.rules.peekSecret === false } }); ui.refresh(); },
             'toggle-met': async () => { await data.updateSettings({ rules: { onlyAddMetInStory: !v.rules.onlyAddMetInStory } }); ui.refresh(); },
             'locate-ip': async () => {
                 try {

@@ -9,7 +9,7 @@ import { STICKERS, agreementCandidateCard, agreementPin, empty, esc, imageCard, 
 import { DEFAULT_LAYOUT, layoutCodec } from './home-pages.js';
 import { screens } from './screens.js';
 import { btn } from './parts.js';
-import { wire } from './screens/shared.js';
+import { splitTime, wire } from './screens/shared.js';
 import { attachOpening, detachOpening, playOpening } from './opening.js';
 
 const opening = new WeakSet();
@@ -67,7 +67,7 @@ function openFloorInfo({ data, ui }) {
     const time = data.floor.storyTime()?.text || '正文暂未标明时间';
     const state = floor.historical ? '历史楼只读。回到最新楼后才能发送消息。'
         : floor.generating ? '正文生成中。消息会先存为草稿，正文写完后发出。'
-        : floor.readOnly ? '本楼只读。暂时无法安全更新正文摘要。'
+        : floor.readOnly ? esc(floor.note) + '。'
         : '本楼可写。你可以继续和角色聊天。';
     const check = () => {
         if (!data.isEnabled() || data.privacyLock.isLocked()) return false;
@@ -150,17 +150,7 @@ export const kongmingFolio = {
         }
         const clock = el.querySelector('.lv-clock');
         if (!clock) return;
-        if (ctx.clockState?.clock) { clock.textContent = ctx.clockState.clock; return; }
-        const st = String(ctx.storyNow?.time ?? '');
-        const m = /(\d{1,2})[:：](\d{2})/.exec(st);
-        const d = new Date();
-        if (m) {
-            let h = Number(m[1]);
-            if (h < 12 && /(下午|傍晚|晚上|夜里|夜晚)\s*$/.test(st.slice(0, m.index))) h += 12;
-            clock.textContent = `${String(h).padStart(2, '0')}:${m[2]}`;
-        } else {
-            clock.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        }
+        clock.textContent = ctx.clockState?.clock || splitTime(ctx.storyNow?.time).clock;
     },
     renderCapsule(el, ctx) {
         const badge = ctx.enabled && ctx.unread ? `<i class="lv-capsule-badge">${ctx.unread > 99 ? '99+' : ctx.unread}</i>` : '';

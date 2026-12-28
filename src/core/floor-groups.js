@@ -1,9 +1,12 @@
 import { parseReply, stripThinking } from '../memory/line-protocol.js';
+import { wholeTitle } from '../memory/reply-blocks.js';
 
 const MEMBER_LINE = /^M([1-9]\d*)\s*[:：]\s*(.*)$/i;
 // 弱模型会给署名加粗、加列表号或写成【名字】，名字对得上才算署名。
 const DRESSED = /^(?:(?:[-+*•·]|\d+[.)、])\s*)?(?:\*\*|__)?\s*(?:[\[［【]\s*([^:：*\[\]［］【】]+?)\s*[\]］】]\s*(?:\*\*|__)?\s*[:：]?|([^:：*\[\]［］【】]+?)\s*(?:\*\*|__)?\s*[:：])\s*(?:\*\*|__)?\s*(.*)$/;
 function dressedHead(line, known) {
+    const title = wholeTitle(line);
+    if (title && known(title)) return [line, title, ''];
     const [, boxed, plain, body] = DRESSED.exec(line) ?? [];
     return known(boxed ?? plain) ? [line, boxed ?? plain, body] : null;
 }

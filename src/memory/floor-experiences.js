@@ -2,13 +2,13 @@
 // 来源只有三种：本楼消息引出的约定纪事、散场纪事（带楼层锚）、正文 meow_FM 里双方同场的楼。
 import { nameBook, shownRecord } from '../core/names.js';
 import { floorAnchor, parseMeowFM } from './context-reader.js';
-import { replayFloors } from '../storage/floor-replay.js';
+import { isGreetingRow, replayFloors } from '../storage/floor-replay.js';
 
 const TITLE_MAX = 24;
 const PHONE_CONTACT = /消息|短信|微信|私信|电话|通话|来电|语音条|朋友圈|手机/;
 const HIDDEN_BLOCKS = /<(think|thinking|Preprint|ECoT|meow_FM|status|status_bar|statusbar|状态栏|meow_large_summary|mewo_large_summary|large_summary|大总结)(?:\s[^>]*)?>[\s\S]*?(?:<\/\1\s*>|$)/gi;
 
-const isStoryRow = row => !!row && !row.is_user && row.extra?.type !== 'narrator';
+const isStoryRow = row => !!row && !row.is_user && row.extra?.type !== 'narrator' && !isGreetingRow(row);
 const clip = text => {
     const chars = [...String(text ?? '').replace(/\s+/g, ' ').trim()];
     return chars.length > TITLE_MAX ? chars.slice(0, TITLE_MAX - 1).join('') + '…' : chars.join('');

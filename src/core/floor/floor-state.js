@@ -4,12 +4,13 @@ import { clockText } from '../../memory/relative-time.js';
 import { resolveFloorTime } from '../../memory/floor-time.js';
 import { isContactHomeChat, isStoryLinkedPhone } from '../state-view.js';
 import { mergedPeople } from '../../memory/story-names.js';
-import { readFloor } from '../../storage/floor-replay.js';
+import { isGreetingRow, readFloor } from '../../storage/floor-replay.js';
 import { groupsFrom } from '../floor-groups.js';
+import { LOCK_NOTES, lockReason } from './floor-lock.js';
 
 import { storyChatKey } from '../story-chat-key.js';
 
-export const isStoryRow = row => row && !row.is_user && !row.is_system && row.extra?.type !== 'narrator';
+export const isStoryRow = row => row && !row.is_user && !row.is_system && row.extra?.type !== 'narrator' && !isGreetingRow(row);
 export const roundsOf = row => readFloor(row)?.entries.filter(e => e.type === 'round').length ?? 0;
 
 export function createFloorState(floor) {
@@ -30,10 +31,12 @@ export function createFloorState(floor) {
         const name = raw?.charName || home?.charName;
         const chatId = host.getChatId();
         if (!name || home?.isGroup || raw?.isGroup || chatId == null || chatId === '') return null;
-        const rows = host.getChat();
+        let rows = host.getChat();
         if (!Array.isArray(rows)) return null;
         const snapshot = session.current();
         const latest = state.gen ? state.gen.baseIndex : snapshot?.floorIndex ?? latestStory(rows);
+        // 重新生成会先删掉旧楼，新楼出来前手机仍停在这一楼等着，不能掉回同层以外的手机。
+        if (state.gen?.row && rows.length === latest) rows = [...rows, state.gen.row];
         if (!Number.isSafeInteger(latest) || latest < 0 || !isStoryRow(rows[latest])) return null;
         const avatar = raw?.avatar || home?.avatar || '';
         const dmId = 'dm:' + (avatar || name);
@@ -56,25 +59,40 @@ export function createFloorState(floor) {
     };
     const nativeGroup = () => !!(host.getHomeChatRef?.()?.isGroup || host.getCardRawSources?.()?.isGroup);
     function viewIndexOf(loc) {
-        return state.focus != null && state.focus < loc.latest && isStoryRow(loc.rows[state.focus]) ? state.focus : loc.latest;
+        return focusHolds(loc) ? state.focus.index : loc.latest;
+    }
+    // 回看只在「当时的最新楼」还是最新时算数：正文写了新楼，或那几楼被删、被换掉，就回到最新楼。
+    function focusHolds({ rows, latest }) {
+        const { index, row, latestRow } = state.focus ?? {};
+        return !!row && index < latest && rows[index] === row && rows[latest] === latestRow && isStoryRow(row);
+    }
+    /** 失效的回看当场清掉，免得删楼以后又跳回去。 */
+    function settleFocus() {
+        const loc = state.focus && locate();
+        if (loc && !focusHolds(loc)) state.focus = null;
     }
 
     /** 同层状态：界面据此显示「同层 · N 楼」、只读提示和生成中提示。 */
     function status(base = null) {
         const loc = locate(base);
-        if (!loc) return { active: false, enabled: kernel.isEnabled(), unsupportedGroup: kernel.isEnabled() && nativeGroup() };
+        if (!loc) {
+            const loading = kernel.isEnabled() && ctx.isStoryChat() && !!host.chatLoading?.();
+            return { active: false, enabled: kernel.isEnabled(), unsupportedGroup: kernel.isEnabled() && nativeGroup(), reason: loading ? 'loading' : null, note: loading ? LOCK_NOTES.loading : '' };
+        }
         const index = viewIndexOf(loc);
         const row = loc.rows[index];
         const historical = index !== loc.latest;
         const summaryOk = patchFloorPhone(row.mes, null).ok;
-        const writable = !historical && !!loc.snapshot && loc.snapshot.floorIndex === index && summaryOk;
+        const reason = lockReason(row, { historical, snapshot: loc.snapshot, index });
+        const writable = !reason;
+        if (reason && reason !== 'historical' && !state.gen) state.lastLock = reason;
         const floor = readFloor(row);
         const original = floor?.originalSummary;
         const canRestoreSummary = writable && !state.gen && !state.pending && typeof original === 'string'
             && readFloorPhone(row.mes) !== readFloorPhone('<meow_FM>' + original + '</meow_FM>');
         return {
             active: true, chatId: loc.chatId, floorIndex: index, latestIndex: loc.latest, swipeId: row.swipe_id ?? null,
-            historical, generating: !!state.gen, readOnly: !writable && !state.gen, summaryOk,
+            historical, generating: !!state.gen, readOnly: !writable && !state.gen, reason, note: LOCK_NOTES[reason] ?? '', summaryOk,
             canRestoreSummary, summaryVersion: floor?.version ?? 0,
             canUndoRollback: writable && !state.gen && !state.pending && !!floor?.rolledBack && floor.rolledBack.version === floor.version,
             label: `同层 · ${index} 楼`, threadId: loc.thread.id, contactId: loc.contact?.id ?? null, deferred: state.deferred.length,
@@ -132,14 +150,23 @@ export function createFloorState(floor) {
     }
 
     return {
-        latestStory, locate, aliasOf, groupsAt, idsAt, nativeGroup, viewIndexOf, status, gateOf, gate, scope, storyAt, timeAt, storyTime, adjustStory,
+        latestStory, locate, settleFocus, aliasOf, groupsAt, idsAt, nativeGroup, viewIndexOf, status, gateOf, gate, scope, storyAt, timeAt, storyTime, adjustStory,
+        /** 酒馆把这一楼当 AI 楼画出来时，要不要给它放手机入口。 */
+        hasPhone: index => !isGreetingRow(host.getChat()?.[index]),
+        /** 隐藏、恢复楼层时酒馆不发事件，由看着页面的一方来通知重画。 */
+        refresh: () => changed(),
+        /** 给诊断：现在锁没锁、上一次是为什么锁的（只有原因代号）。 */
+        lockInfo() {
+            const st = status();
+            return { active: st.active, generating: !!st.generating, reason: st.reason, last: state.lastLock };
+        },
         /** 回看某一楼（只读）；不传则回到最新楼。 */
         focus(index) {
             const loc = locate();
             if (loc && Number.isSafeInteger(index) && isStoryRow(loc.rows[index])) state.enteredChat = storyChatKey(loc.home);
             const next = loc && Number.isSafeInteger(index) && index < loc.latest && isStoryRow(loc.rows[index]) ? index : null;
-            if (next !== state.focus) state.largePromptConfirmation = null;
-            state.focus = next;
+            if (next !== (state.focus?.index ?? null)) state.largePromptConfirmation = null;
+            state.focus = next == null ? null : { index: next, row: loc.rows[next], latestRow: loc.rows[loc.latest] };
             changed();
             return status();
         },

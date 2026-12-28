@@ -23,15 +23,15 @@ export function profileHTML(author, { face, count, signature, live, verified, fo
         : btn('alt-guess', '我猜是……', 'lv-paperbtn'));
     return `<section class="lv-feed-profile">${face}<div><b>${esc(author.name)}</b>${verified ? '<i class="lv-feed-verified" title="认证">V</i>' : ''}
         ${bio ? `<p>${esc(bio)}</p>` : ''}
-        <small>${count} 条微博${alt && author.history.length ? `　曾用名　${esc(author.history.join('、'))}` : ''}</small></div>
+        <small>${count} 条帖子${alt && author.history.length ? `　曾用名　${esc(author.history.join('、'))}` : ''}</small></div>
         ${known ? `<p class="lv-feed-known">${icon('persona', 16)}${esc(author.realName)}的小号。${author.discovered === 'open' ? '你们已经说破了。' : 'TA 还不知道你认出来了。'}</p>` : ''}
         ${author.mine ? '<p class="lv-feed-known">这是你的小号。没告诉过的人，都当你是陌生人。</p>' : ''}
         ${actions ? `<div class="lv-feed-profile-acts">${actions}</div>` : ''}</section>`;
 }
 
 /** 微博首页顶上的一行：我的大号、我的小号。 */
-export function accountsHTML(name, mine) {
-    return `<nav class="lv-feed-accounts" aria-label="我的微博">${btn('home-main', `${icon('contacts', 16)}<span>${esc(name)}</span>`)}
+export function accountsHTML(name, mine, label = '微博') {
+    return `<nav class="lv-feed-accounts" aria-label="我的${esc(label)}">${btn('home-main', `${icon('contacts', 16)}<span>${esc(name)}</span>`)}
         ${mine ? btn('home-alt', `${icon('persona', 16)}<span>${esc(mine.handle)}</span>`) : btn('my-alt', `${icon('add', 16)}<span>开个小号</span>`)}</nav>`;
 }
 

@@ -16,14 +16,20 @@ import { createFloorGroupApi } from './floor/floor-group-api.js';
 import { createFloorNotebook } from './floor/floor-notebook.js';
 import { createFloorSummary } from './floor/floor-summary.js';
 
+import { restoreAppNames } from '../social/feed-names.js';
 import { createFloorBond } from './bond/floor.js';
 import { createFloorPlanWriter } from './bond/floor-plan.js';
 import { createFloorVisits } from './bond/floor-visits.js';
-export function createFloorApi(ctx) {
+export function createFloorApi(base) {
+    // 回信一到就把改过的应用名换回默认的行首词，后面各处照常解析。
+    const ctx = Object.create(base, { subApi: { value: { ...base.subApi, async request(options) {
+        const result = await base.subApi.request(options);
+        return { ...result, text: restoreAppNames(result.text, base.store.getChatState()?.feed) };
+    } } } });
     const floor = createFloorContext(ctx);
     const { host, kernel, bus, clock, store, offsetMinutes, session, changed, busy, locked, whenFree } = floor;
     const position = createFloorState(floor);
-    const { gate, scope, status, aliasOf, storyTime, adjustStory, focus } = position;
+    const { gate, scope, status, aliasOf, storyTime, adjustStory, focus, hasPhone, refresh, lockInfo } = position;
     const bond = createFloorBond(floor, position);
     const visits = createFloorVisits(floor, position, bond);
     const reading = createFloorView(floor, position);
@@ -45,19 +51,19 @@ export function createFloorApi(ctx) {
     });
     const { overlay } = createFloorOverlay(floor, position, reading, drafts, feed, bond);
     const { module, onGenerationStart } = createFloorLifecycle(floor, position, drafts, bond.announceStoryRequests);
-    const { groupOptions, createGroup } = createFloorGroupApi(floor, position);
+    const { groupOptions, createGroup, updateGroup } = createFloorGroupApi(floor, position);
     const { editMemory } = createFloorNotebook(floor, position);
     const { importStory, restoreSummary } = createFloorSummary(floor, position);
 
-    return { setAvatar: manualFace(floor, position), bond, visits, sentRounds, agreements, feed, peek, seeRetraction: rich.seeRetraction, module, gate, overlay, editMemory, noteGeneration: onGenerationStart, adjustStory, storyTime, status, importStory,
+    return { setAvatar: manualFace(floor, position), bond, visits, sentRounds, agreements, feed, peek, seeRetraction: rich.seeRetraction, module, gate, overlay, editMemory, noteGeneration: onGenerationStart, adjustStory, storyTime, status, lockInfo, importStory,
         draftTarget: id => ctx.inStoryPhone() ? draftTarget(id) : null, assertDraftTarget, floorDrafts, queueFloorDraft, removeFloorDraft, sendDrafts, api: {
         view,
         status,
         storyTime,
-        focus,
+        focus, hasPhone, refresh,
         send: (args = {}) => perform(args, 'send'),
         regenerate: (args = {}) => perform(args, 'regenerate'),
         selectReply: (args = {}) => perform(args, 'selectReply'),
-        sendDrafts: args => sendDrafts(args), ...rich.api, flushNow, groupOptions, createGroup, restoreSummary, ...rollback,
+        sendDrafts: args => sendDrafts(args), ...rich.api, flushNow, groupOptions, createGroup, updateGroup, restoreSummary, ...rollback,
     } };
 }

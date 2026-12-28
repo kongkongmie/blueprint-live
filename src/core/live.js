@@ -450,7 +450,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         requestLog: requestLog.api,
         ...(host.save && { save: createPowerSaveApi({ power, kernel, save: host.save }) }),
         ...(updates && { updates: Object.fromEntries(Object.entries(updates).map(([name, fn]) => [name, (...args) => { kernel.guardSession(); return fn(...args); }])) }),
-        diagnostics: createDiagnostics({ version, host, store, kernel, subApi, clock, errors }),
+        diagnostics: createDiagnostics({ version, host, store, kernel, subApi, clock, errors, floorLock: () => floor.lockInfo() }),
         rounds: createRoundsApi({ ...ctx, getFloor: () => floorApi }),
         on: (event, handler) => bus.on(event, handler),
         scope: () => bus.scope(),

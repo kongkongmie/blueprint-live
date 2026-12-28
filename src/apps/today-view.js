@@ -1,5 +1,5 @@
 // 主屏「今天」：眼下最值得点开的几件事，按要紧程度排。纯逻辑，无 DOM。
-import { namedPost } from './feed-view.js';
+import { feedLabel, namedPost, postTitle } from './feed-view.js';
 import { nameBook, shownName } from '../core/names.js';
 import { STATUS_TEXT } from './chat-controller.js';
 
@@ -32,7 +32,7 @@ export function buildToday(data, { max = 3, anniversaries = [], inLife = false }
             const alt = app === 'weibo' && posts.find(p => p.author.kind === 'alt' && !p.author.discovered);
             const post = posts.find(p => p.author.kind === 'contact') ?? alt ?? posts[0];
             if (!post) continue;
-            const title = post === alt ? '微博热门里有个眼熟的陌生人' : `${post.author.name}${app === 'weibo' ? '发了微博' : '发了朋友圈'}`;
+            const title = post === alt ? `${feedLabel(data, app)}热门里有个眼熟的陌生人` : `${post.author.name}${postTitle(data, app, '了')}`;
             add({ key: app, go: app, title, note: postText(post), icon: app, ...(post.author.kind === 'contact' && { contactId: post.author.contactId }) });
         }
     }

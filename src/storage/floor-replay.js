@@ -6,6 +6,9 @@ export const MAX_ORIGINAL_LIMIT = 1000;
 /** 「记入剧情」写的旁白楼。它不算翻页，手机仍停在前面那层正文上。 */
 export const isRecordRow = row => row?.extra?.blueprintLive?.kind === 'chronicle_record';
 
+/** 酒馆冷启动时，欢迎页的问候可能塞进刚打开的角色聊天末尾；它不是系统楼，但也不是正文。 */
+export const isGreetingRow = row => row?.extra?.type === 'assistant_message';
+
 export function createFloor() {
     return { version: 0, entries: [] };
 }
@@ -30,10 +33,10 @@ export function lastFloorEntry(floor) {
     return floor?.entries[lastIndex(floor.entries)] ?? null;
 }
 
-// 回退时留下的记录：正文导入（原文还在）、显示清理、建群。
+// 回退时留下的记录：正文导入（原文还在）、显示清理、建群。改群名（set:）会撤掉。
 export function survivesRollback(entry) {
     return !!entry?.id && (entry.id.startsWith('story:') || isHideEntry(entry)
-        || (entry.type === 'event' && !entry.messages?.length && !entry.patches?.length
+        || (entry.type === 'event' && !isSideEntry(entry) && !entry.messages?.length && !entry.patches?.length
             && !!entry.events?.length && entry.events.every(event => event.group)));
 }
 
@@ -80,7 +83,7 @@ function validReply(reply) {
 }
 
 function visibleRow(row) {
-    return row && !row.is_system && !row.is_hidden && !row.extra?.isHidden;
+    return row && !row.is_system && !row.is_hidden && !row.extra?.isHidden && !isGreetingRow(row);
 }
 
 // 补丁只改路径上已有的消息，不新增记录；已处理过的红包、转账不再改状态。

@@ -46,6 +46,7 @@ const variableLabels = {
     storyName: '酒馆里开着的故事', floors: '这段故事的楼数', storyPersona: '用户在故事里的人设', storyCard: '故事的角色卡设定', storyText: '前情总结与全部正文',
     what: '用户这段时间要做的事', minutes: '一起待多少分钟', mood: '这段时间的气氛（平常或睡前）', entries: '没勾进素材的世界书条目开头',
     cards: '这一趟要写几张明信片', hours: '这一趟总共多少小时', userName: '用户在正文里的名字', known: '已经登记过的手机名片',
+    app: '应用原来的名字', appName: '应用现在的名字', crowd: '用户写的「这里都是什么人」',
     handle: '小号的网名', real: '小号正主的名字',
     voice: '用户为主脑自定的口吻', version: '本轮参考的知识库版本',
 };
@@ -262,7 +263,9 @@ function sceneRequest(scene, f, settings, id) {
             recentChat: archive, agreements: '今晚在车站见', pendingList: '1. 书店还开着。' }, userLabel);
         return buildBatchRequest(contact, state, state, clockInfo, settings, { now, offlineHours: 24, compressed: id === 'schedule_compressed' });
     case 'feed': return buildFeedRequest(id === 'feed_npc_rules' ? { ...settings, feed: { ...settings.feed, npcLevel: 'normal' } } : settings,
-        { archive, ...names, layer: id === 'feed_floor_task', real: id.startsWith('feed_real') ? { mode: 'auto',
+        { archive, ...names, layer: id === 'feed_floor_task',
+            ...((id.startsWith('feed_app') || id === 'feed_real_fit_app') && { feed: { apps: { weibo: { name: '暗网', about: '里面都是极客和黑客，说话带行话，没人用真名' } } } }),
+            real: id.startsWith('feed_real') ? { mode: 'auto',
             items: [{ ref: 'F1', sourceLabel: '知乎热榜', title: '旧书集市开了', summary: '每周六上午' }] } : null });
     case 'draw': return buildDrawRequest(settings, { desc: '傍晚的站台，对着玻璃门拍的自己，围巾裹到下巴', name: contact.name, userName: userLabel,
         ...(id === 'draw_looks' ? { persona: contact.personaCard } : { looks: 'adult man, short black hair, grey eyes, thin silver glasses' }) });

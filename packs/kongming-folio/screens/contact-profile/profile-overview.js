@@ -1,4 +1,5 @@
 import { avatarBox } from '../avatar/box.js';
+import { feedLabel } from '../../../../src/apps/feed-view.js';
 import { chatImageSrc, shownName } from '../../../../src/apps/kit.js';
 import { openNotebook } from '../notebook.js';
 import { btn, esc, heading, icon, portrait } from '../../parts.js';
@@ -63,7 +64,7 @@ export function contactProfile(el, ctx, id) {
             <div><h2>${esc(shownName(c))}</h2><small>本名　${esc(c.name)}<br>地区　${esc(c.city || '未填写')}</small></div></header>
         <p class="lv-whoabout">${esc(c.signature || '还没有签名')}</p>
         <section>${on ? action('edit-profile', '备注和资料') : ''}
-        ${action('timeline', '朋友圈<span>' + (samples || esc(posts[0]?.text || '暂无动态')) + '</span>')}
+        ${action('timeline', esc(feedLabel(data, 'moments')) + '<span>' + (samples || esc(posts[0]?.text || '暂无动态')) + '</span>')}
         <details><summary class="lv-cardrow">更多${icon('right',16)}</summary>
         <dl class="lv-whofacts">${line('你们', book.relation?.text)}${line('此刻', c.doing)}${line('约定', pact && [pact.text,pact.whenText].filter(Boolean).join(' · '))}${line('来源',from)}</dl>
         ${on && data.getNotebook ? action('journal:relation','关系和小本本') : ''}

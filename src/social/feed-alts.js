@@ -2,6 +2,7 @@
 //   alt = { id, handle, bio, reason, seed, history: [曾用名], renamedSeq, discovered: 'no'|'quiet'|'open', told: [联系人 id，仅用户的小号] }
 // 帖子作者只存 { kind: 'alt', key, name }，不带 contactId：忘了处理的地方也只会露出昵称，不会泄底。
 import { newId } from '../core/uuid.js';
+import { appLabel } from './feed-names.js';
 export const MY_ALT = 'me';
 const SUFFIX = /^(.+?)\s*[（(]\s*小号\s*[)）]$/;
 const RENAME_AFTER_POSTS = 3;
@@ -69,11 +70,11 @@ export function publicPost(feed, post) {
 
 /** 写进提示词的小号说明。keys 之外的号一个字都不提。 */
 export function altNotes(feed, contacts, keys, snippet) {
-    const alts = altsOf(feed);
+    const alts = altsOf(feed), app = appLabel(feed, 'weibo');
     const lines = keys.filter(key => alts[key] && contacts[key]).map(key => {
         const alt = alts[key], name = contacts[key].name;
         const recent = feed.posts.filter(p => p.author.kind === 'alt' && p.author.key === key).slice(keys.length > 1 ? -2 : -5);
-        return [`${name}的微博小号：昵称「${alt.handle}」${alt.bio ? `，简介「${alt.bio}」` : ''}${alt.reason ? `，开它是因为${alt.reason}` : ''}`,
+        return [`${name}的${app}小号：昵称「${alt.handle}」${alt.bio ? `，简介「${alt.bio}」` : ''}${alt.reason ? `，开它是因为${alt.reason}` : ''}`,
             alt.history.length && `曾用名 ${alt.history.map(h => `「${h}」`).join('')}`,
             recent.length && `最近发过：${recent.map(p => `「${snippet(p)}」`).join('')}`,
             alt.discovered === 'open' ? `用户已经当面说破，知道这个号是${name}；别人仍不知道` : `除了${name}没人知道，包括用户`,
@@ -81,6 +82,6 @@ export function altNotes(feed, contacts, keys, snippet) {
     });
     const mine = alts[MY_ALT];
     const told = (mine?.told ?? []).filter(id => keys.includes(id) && contacts[id]).map(id => contacts[id].name);
-    if (told.length) lines.push(`微博账号「${mine.handle}」是用户的小号，用户只告诉了${told.join('、')}；其他人只当是陌生人。`);
+    if (told.length) lines.push(`${app}账号「${mine.handle}」是用户的小号，用户只告诉了${told.join('、')}；其他人只当是陌生人。`);
     return lines;
 }

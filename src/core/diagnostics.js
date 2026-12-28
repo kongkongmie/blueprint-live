@@ -1,6 +1,6 @@
 // 诊断信息：用户一键复制给作者看。只写版本、开关、数量和错误类别；聊天、人设、名字、地址、密钥一律不写。
 // 出口只放白名单里的词（diagnostic-words.js）：上游、存档、异常里的任何原文都不照抄。
-import { safeCodeMessage, safeFinish, safeKind, safeName, safeTitle } from './diagnostic-words.js';
+import { safeCodeMessage, safeFinish, safeKind, safeLock, safeName, safeTitle } from './diagnostic-words.js';
 import { ERROR_KINDS } from './errors.js';
 import { PURPOSES } from './usage.js';
 
@@ -35,7 +35,14 @@ export function rememberErrors(logger, now) {
     return { rows, logger: { log: (...args) => logger.log?.(...args), warn: keep('warn'), error: keep('error') } };
 }
 
-export function createDiagnostics({ version, host, store, kernel, subApi, clock, errors }) {
+export function createDiagnostics({ version, host, store, kernel, subApi, clock, errors, floorLock }) {
+    /** 正文里的手机此刻能不能写，以及上一次为什么锁住。只出代号对应的固定词。 */
+    function floorLine() {
+        const lock = floorLock?.();
+        if (!lock) return '';
+        const now = lock.generating ? '正文生成中' : lock.reason ? `只读（${safeLock(lock.reason)}）` : lock.active ? '可写' : '没在用';
+        return `同层 ${now}${lock.last && lock.last !== lock.reason ? ` · 上次锁住 ${safeLock(lock.last)}` : ''}`;
+    }
     return {
         text() {
             const s = store.getSettings(), about = host.about?.() ?? {}, save = host.save?.status();
@@ -50,6 +57,7 @@ export function createDiagnostics({ version, host, store, kernel, subApi, clock,
                 `总开关 ${yes(kernel.isEnabled())} · 现在在 ${life == null ? '剧情手机' : life === 'brain' ? '主脑' : '人生'} · 人生 ${Object.keys(s.lives ?? {}).length} 段 · 会话 ${threads.length} 个 · 消息 ${threads.reduce((n, t) => n + (t.hotMessages?.length ?? 0), 0)} 条`,
                 `线路 ${line.route}${line.configured ? '' : '（没配好）'} · 蓝图主脑 ${line.blueprintCaps ? '在' : '不在'} · 最多等 ${Math.round(line.timeoutMs / 1000)} 秒`,
                 `少想一会儿 ${yes(s.api.lowReasoning)} · 防审查跟随 ${yes(s.api.followAntiReview)} · 发图给模型 ${yes(s.api.modelImages?.enabled)} · 动态 ${s.feed.enabled ? `每 ${s.feed.every} 轮` : '关'} · 每次上限 ${s.rules.sendBudget || '不限'} · 改过提示词 ${Object.keys(s.prompts.overrides ?? {}).length} 条`,
+                floorLine(),
                 save ? `存档 ${Math.round(save.size / 1024)} KB · ${save.error ? '最近一次没写进去' : save.saving ? '正在写' : '正常'} · 自动备份 ${save.past.length} 份` : '',
                 '', '最近的请求', ...(rows.length ? rows : ['没有']),
                 '', '最近的报错', ...(errors.length ? errors.map(e => `${stamp(e.at)} · ${e.title}${e.detail ? ' · ' + e.detail : ''}`) : ['没有']),

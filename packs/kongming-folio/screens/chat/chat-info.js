@@ -1,4 +1,5 @@
 import { writableChat } from '../../../../src/apps/contacts-view.js';
+import { feedLabel } from '../../../../src/apps/feed-view.js';
 import { shownName } from '../../../../src/apps/kit.js';
 import { btn, esc, heading, icon } from '../../parts.js';
 import { wire, showError } from '../shared.js';
@@ -7,7 +8,7 @@ import { openContactStickerPacksSheet } from '../contact-profile/contact-sticker
 import { contactOptions } from '../contact-profile/profile-overview.js';
 import { openBranches, openClearChat } from '../chat-tools.js';
 import { openTextSize } from '../diy.js';
-import { faceOf, groupForm, watchGroup } from '../groups.js';
+import { faceOf, groupDesk, openCreateGroup, openGroupMembers, watchGroup } from '../groups.js';
 import { openPeek } from '../peek.js';
 import { chatNotes, headerHandlers } from './chat-header.js';
 
@@ -24,21 +25,24 @@ export function chatInfo(page) {
     const back = ui.contactBack?.(path) || path;
     const refresh = () => { if (!page.gone) chatInfo(page); };
     page.refreshBody = refresh;
+    const desk = on && !brain ? groupDesk(ctx) : null;
+    const tile = (op, label) => btn(op, icon('add',22) + '<span>' + label + '</span>', 'lv-chatmember');
     const options = on && !brain && !group ? contactOptions(ctx,c) : null;
     const notes = group ? '' : chatNotes(data,v,on).join('');
     const member = m => btn(m.isBrain ? 'brain-profile' : 'go:chat/' + m.id + '/profile',
         faceOf(data,m) + '<span>' + esc(shownName(m)) + '</span>', 'lv-chatmember');
     const members = group ? c.participantIds.map(key => data.getContact(key)).filter(Boolean).map(member).join('')
-        + (on && life ? btn('members', icon('add',22) + '<span>加人</span>', 'lv-chatmember') : '') : member(c);
+        + (desk ? tile('members','加减人') : '')
+        : member(c) + (desk?.people.some(p => p.id === id) ? tile('newgroup','拉个群') : '');
     const top = heading({ back, title: '聊天信息', right: '' });
     const main = (group && back !== path ? row('go:' + path, on ? '发消息' : '查看聊天') : '')
         + row('go:' + path + '/search','查找聊天内容');
     const switches = (on && !brain && data.setPinned ? toggle('pin','置顶聊天',c.pinned) : '')
         + (on && !group && data.setPerspective ? toggle('perspective','透视',c.perspective) : '');
     const extra = brain ? (data.morning ? row('go:morning/brain','今天的一页') : '')
-        + (on ? [['moments/brain','朋友圈'],['weibo/brain','微博'],['mail','信箱'],['diary/brain','交换日记'],['schedule/brain','日程'],['chat/brain/pages','线下模式']]
+        + (on ? [['moments/brain',esc(feedLabel(data, 'moments'))],['weibo/brain',esc(feedLabel(data, 'weibo'))],['mail','信箱'],['diary/brain','交换日记'],['schedule/brain','日程'],['chat/brain/pages','线下模式']]
             .map(([url,label]) => row('go:' + url,label)).join('') : '')
-        : group && on && life ? row('group-info','群资料') + row('watch','看他们聊') : '';
+        : group && desk ? row('group-info','群资料') + (life ? row('watch','看他们聊') : '') : '';
     const topBefore = el.querySelector('.lv-contactpage')?.scrollTop || 0;
     el.innerHTML = top + `<div class="lv-folio lv-scroll lv-contactpage">
         ${notes ? '<div class="lv-chatnotes">' + notes + '</div>' : ''}
@@ -60,8 +64,8 @@ export function chatInfo(page) {
         },
         perspective: async () => { await handlers.perspective(); refresh(); },
         'dismiss-token-tip': () => { handlers['dismiss-token-tip'](); refresh(); },
-        members: () => groupForm(ctx, { title:'谁在群里', people:data.groups.options(), picked:new Set(c.participantIds), askName:false, ok:'保存',
-            back: () => ui.closeSheet(), submit: async (_,memberIds,close) => { await data.groups.update(id,{memberIds}); close(); refresh(); } }),
+        members: () => openGroupMembers(ctx, id, { back: () => ui.closeSheet(), done: () => { ui.closeSheet(); refresh(); } }),
+        newgroup: () => openCreateGroup(ctx, { withId: id }),
         watch: () => watchGroup(ctx,id),
         peek: () => openPeek(ctx,id),
         background: () => openGallery(ctx,'chat'),
