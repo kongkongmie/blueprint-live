@@ -12,7 +12,7 @@ const row = (act, title) => btn(act, `<b>${title}</b>${icon('right', 16)}`, 'lv-
 export function farmerCard(ctx) {
     const p = ctx.data.brain.farmer?.get();
     if (!p) return '';
-    return `<h3>朋友</h3><div class="lv-bp-card" data-farmer><div class="lv-bp-row">${portrait(p)}${text(esc(p.name), p.here ? '种果子的老朋友，和主脑互相串门' : '现在不在这部手机里')}
+    return `<h3>朋友</h3><div class="lv-bp-card" data-farmer><div class="lv-bp-row">${portrait(p)}${text(esc(p.name), p.here ? '来自 PARADISE 的同行，和主脑互相串门' : '现在不在这部手机里')}
         ${btn(p.here ? 'farmer-chat' : 'farmer-back', p.here ? '去聊聊' : '请回来', 'lv-bp-line')}</div></div>`;
 }
 
