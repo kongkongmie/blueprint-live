@@ -79,7 +79,8 @@ function isAutomatic(raw, installed) {
     });
 }
 
-// 按画面实际能显示的东西和实测格高决定容量，而非预先把 App 切成两堆。
+// 按画面实际能显示的东西和实测格高决定容量；出厂首页最多三排（12 枚）常用图标。
+const FIRST_LINK_LIMIT = 12;
 const priority = ['contacts', 'moments', 'weibo', 'fruit-time', 'peek', 'my-info', 'settings', 'schedule', 'mail', 'diary', 'meet', 'weather', 'feats', 'plaza'];
 const rank = ({ item, drawn }) => item.kind === 'today' ? 0
     : drawn.link ? 1 + (priority.includes(item.ref) ? priority.indexOf(item.ref) : priority.length)
@@ -104,7 +105,9 @@ export function packDefaultCells(cells, firstRows = 4, laterRows = 6) {
     function add(cell, from = 0) {
         if (!(cell.drawn.w >= 1 && cell.drawn.w <= 4 && cell.drawn.h >= 1 && cell.drawn.h <= laterRows)) throw new RangeError('主屏格子尺寸不合法');
         for (let i = from; ; i++) {
-            if (place(ensure(i), cell)) break;
+            const page = ensure(i);
+            if (i === 0 && cell.drawn.link && page.cells.filter(c => c.drawn.link).length >= FIRST_LINK_LIMIT) continue;
+            if (place(page, cell)) break;
         }
     }
     const ordered = [...cells].sort((a, b) => rank(a) - rank(b));
@@ -119,10 +122,13 @@ export function packDefaultCells(cells, firstRows = 4, laterRows = 6) {
     }
     return pages.length ? pages.map((page, i) => {
         if (i) {
-            // 次页先成对排卡片、后排剩余图标，不做阶梯式错落；若新顺序无法放下则用原来的无重叠结果。
+            // 次页剩余图标独立成行，再成对排卡片，避免图标嵌进卡片间隙。
             const tidy = { cells: [], grid: page.grid.map(() => [false, false, false, false]) };
-            const ordered = [...page.cells].sort((a, b) => Number(!!a.drawn.link) - Number(!!b.drawn.link) || b.drawn.w - a.drawn.w || b.drawn.h - a.drawn.h);
-            if (ordered.every(cell => place(tidy, cell))) page = tidy;
+            const links = page.cells.filter(c => c.drawn.link), cards = page.cells.filter(c => !c.drawn.link).sort((a, b) => b.drawn.w - a.drawn.w || b.drawn.h - a.drawn.h);
+            if (links.every(cell => place(tidy, cell))) {
+                tidy.grid = tidy.grid.map(row => row.some(Boolean) ? [true, true, true, true] : row);
+                if (cards.every(cell => place(tidy, cell))) page = tidy;
+            }
         }
         return page.cells.sort((a, b) => a.y - b.y || a.x - b.x);
     }) : [[]];
