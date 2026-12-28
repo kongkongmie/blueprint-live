@@ -2217,8 +2217,8 @@
 #bp-live-root .lv-composewrap {flex:none;}
 #bp-live-root :is(.lv-plus,.lv-stickerkey) {display:grid;flex:none;place-items:center;width:34px;height:40px;padding:0;color:var(--lv-accent-ink);border-radius:var(--lv-r-pill);}
 #bp-live-root .lv-plus[aria-expanded=true] svg {transform:rotate(45deg);}
-#bp-live-root .lv-plus-panel:not([hidden]) {display:flex;flex-wrap:wrap;gap:10px 4px;padding:13px 10px;background:var(--lv-surface);border-top:1px solid var(--lv-border);}
-#bp-live-root .lv-tool {flex:1 0 calc(25% - 4px);display:grid;justify-items:center;gap:4px;color:var(--lv-ink-2);font:calc(12px*var(--lv-fs))/1.5 var(--lv-font-sans);}
+#bp-live-root .lv-plus-panel:not([hidden]) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 4px;padding:13px 10px;background:var(--lv-surface);border-top:1px solid var(--lv-border);}
+#bp-live-root .lv-tool {display:grid;align-content:start;justify-items:center;min-width:0;padding:0 2px;text-align:center;white-space:normal;overflow-wrap:anywhere;gap:4px;color:var(--lv-ink-2);font:calc(12px*var(--lv-fs))/1.5 var(--lv-font-sans);}
 #bp-live-root .lv-tool svg {box-sizing:content-box;padding:10px;background:var(--lv-sheet);border:1px solid var(--lv-border-soft);border-radius:var(--lv-r-m);color:var(--lv-accent-ink);}
 #bp-live-root .lv-tool:hover svg,#bp-live-root :is(.lv-plus,.lv-stickerkey):not(:disabled):hover {background:var(--lv-accent-soft);border-color:var(--lv-accent);}
 #bp-live-root .lv-richform input {min-width:0;max-width:100%;}
