@@ -7,10 +7,19 @@ const app = ref => ({ id: 'app-' + ref, kind: 'app', ref });
 const act = ref => ({ id: 'act-' + ref, kind: 'act', ref });
 /** 后来才有的卡：旧布局自动补一次，拿下来就不再补。 */
 const NEWCOMERS = [{ id: 'read', kind: 'read' }, { id: 'heart', kind: 'heart' }];
-export const DEFAULT_LAYOUT = {
+const previousDefault = {
     pages: [
         [{ id: 'today', kind: 'today' }, ...NEWCOMERS, app('my-info'), app('fruit-time'), app('moments'), app('weibo'), app('settings')],
         [{ id: 'calendar', kind: 'calendar' }, { id: 'days', kind: 'days' }, { id: 'weather', kind: 'weather' }, app('contacts'), act('peek'), app('mail'), app('diary'), act('meet'), app('schedule'), app('weather'), app('feats'), app('plaza')],
+    ],
+    off: [],
+    offered: NEWCOMERS.map(item => item.kind),
+};
+
+export const DEFAULT_LAYOUT = {
+    pages: [
+        [{ id: 'today', kind: 'today' }, app('contacts'), app('my-info'), app('weather'), app('settings'), app('moments'), app('weibo'), act('meet'), app('feats')],
+        [{ id: 'weather', kind: 'weather' }, ...NEWCOMERS, { id: 'calendar', kind: 'calendar' }, { id: 'days', kind: 'days' }, app('fruit-time'), act('peek'), app('schedule'), app('mail'), app('diary'), app('plaza')],
     ],
     off: [],
     offered: NEWCOMERS.map(item => item.kind),
@@ -55,7 +64,8 @@ const factoryLayouts = [
     { pages: [[today, ...NEWCOMERS, app('my-info'), app('moments'), app('weibo'), app('settings')], [app('contacts'), ...calendar, ...second]] },
     { pages: [[today, ...NEWCOMERS, app('my-info'), app('moments'), app('weibo'), app('settings')], [app('contacts'), app('plaza'), ...calendar, ...second]] },
     { pages: [[today, ...NEWCOMERS, app('my-info'), app('moments'), app('weibo'), app('settings')], [...calendar, app('contacts'), act('peek'), app('mail'), app('diary'), act('meet'), app('schedule'), app('weather'), app('feats')]] },
-    { pages: [DEFAULT_LAYOUT.pages[0].filter(item => item.ref !== 'fruit-time'), DEFAULT_LAYOUT.pages[1]] },
+    { pages: [previousDefault.pages[0].filter(item => item.ref !== 'fruit-time'), previousDefault.pages[1]] },
+    previousDefault,
     DEFAULT_LAYOUT,
 ];
 function isAutomatic(raw, installed) {
@@ -79,59 +89,35 @@ function isAutomatic(raw, installed) {
     });
 }
 
-// 按画面实际能显示的东西和实测格高决定容量；出厂首页最多三排（12 枚）常用图标。
-const FIRST_LINK_LIMIT = 12;
-const priority = ['contacts', 'moments', 'weibo', 'fruit-time', 'peek', 'my-info', 'settings', 'schedule', 'mail', 'diary', 'meet', 'weather', 'feats', 'plaza'];
-const rank = ({ item, drawn }) => item.kind === 'today' ? 0
-    : drawn.link ? 1 + (priority.includes(item.ref) ? priority.indexOf(item.ref) : priority.length)
-        : drawn.w === 4 ? 100 : 101;
-export function packDefaultCells(cells, firstRows = 4, laterRows = 6) {
-    firstRows = Math.max(3, Math.floor(firstRows) || 4);
-    laterRows = Math.max(3, Math.floor(laterRows) || 6);
-    const pages = [];
-    const ensure = i => pages[i] ??= { cells: [], grid: Array.from({ length: i ? laterRows : firstRows }, () => [false, false, false, false]) };
-    function place(page, cell) {
-        const { w, h } = cell.drawn;
-        for (let y = 0; y <= page.grid.length - h; y++) {
-            for (let x = 0; x <= 4 - w; x++) {
-                if (!page.grid.slice(y, y + h).every(row => row.slice(x, x + w).every(v => !v))) continue;
-                for (let row = y; row < y + h; row++) page.grid[row].fill(true, x, x + w);
-                page.cells.push({ ...cell, x, y });
-                return true;
+// 出厂桌面：两页，上面卡片、下面图标。首页固定两排，短屏向下滚而非把应用挤到第三页。
+const FIRST_LINK_LIMIT = 8;
+const priority = ['contacts', 'my-info', 'weather', 'settings', 'moments', 'weibo', 'meet', 'feats', 'fruit-time', 'peek', 'schedule', 'mail', 'diary', 'plaza'];
+const rank = ({ item }) => priority.includes(item.ref) ? priority.indexOf(item.ref) : priority.length;
+export function packDefaultCells(cells) {
+    const links = cells.filter(c => c.drawn.link).sort((a, b) => rank(a) - rank(b));
+    const cards = cells.filter(c => !c.drawn.link);
+    function page(widgets, icons) {
+        const grid = [], placed = [];
+        const ensureRows = n => { while (grid.length < n) grid.push([false, false, false, false]); };
+        for (const cell of [...widgets].sort((a, b) => b.drawn.w - a.drawn.w || b.drawn.h - a.drawn.h)) {
+            const { w, h } = cell.drawn;
+            if (!(w >= 1 && w <= 4 && h >= 1 && h <= 8)) throw new RangeError('主屏格子尺寸不合法');
+            place: for (let y = 0; ; y++) {
+                ensureRows(y + h);
+                for (let x = 0; x <= 4 - w; x++) {
+                    if (!grid.slice(y, y + h).every(row => row.slice(x, x + w).every(v => !v))) continue;
+                    for (let r = y; r < y + h; r++) grid[r].fill(true, x, x + w);
+                    placed.push({ ...cell, x, y });
+                    break place;
+                }
             }
         }
-        return false;
+        // 新的一行开始排入口，不挤进小组件的空格。短屏可以垂直滚动。
+        return [...placed.sort((a,b) => a.y-b.y || a.x-b.x), ...icons.map((cell, i) => ({ ...cell, x: i % 4, y: grid.length + Math.floor(i / 4) }))];
     }
-    function add(cell, from = 0) {
-        if (!(cell.drawn.w >= 1 && cell.drawn.w <= 4 && cell.drawn.h >= 1 && cell.drawn.h <= laterRows)) throw new RangeError('主屏格子尺寸不合法');
-        for (let i = from; ; i++) {
-            const page = ensure(i);
-            if (i === 0 && cell.drawn.link && page.cells.filter(c => c.drawn.link).length >= FIRST_LINK_LIMIT) continue;
-            if (place(page, cell)) break;
-        }
-    }
-    const ordered = [...cells].sort((a, b) => rank(a) - rank(b));
-    const widgets = ordered.filter(c => rank(c) >= 100);
-    ordered.filter(c => rank(c) < 100).forEach(c => add(c));
-    if (widgets.length) {
-        // 小组件能整组跟在入口后面才同页；不为了塞一张卡，把另外一张孤零零踢到新页。
-        const i = Math.max(0, pages.length - 1), last = ensure(i);
-        const trial = { cells: [...last.cells], grid: last.grid.map(row => row.some(Boolean) ? [true, true, true, true] : [...row]) };
-        if (widgets.every(c => place(trial, c))) pages[i] = trial;
-        else widgets.forEach(c => add(c, last.cells.length ? i + 1 : i));
-    }
-    return pages.length ? pages.map((page, i) => {
-        if (i) {
-            // 次页剩余图标独立成行，再成对排卡片，避免图标嵌进卡片间隙。
-            const tidy = { cells: [], grid: page.grid.map(() => [false, false, false, false]) };
-            const links = page.cells.filter(c => c.drawn.link), cards = page.cells.filter(c => !c.drawn.link).sort((a, b) => b.drawn.w - a.drawn.w || b.drawn.h - a.drawn.h);
-            if (links.every(cell => place(tidy, cell))) {
-                tidy.grid = tidy.grid.map(row => row.some(Boolean) ? [true, true, true, true] : row);
-                if (cards.every(cell => place(tidy, cell))) page = tidy;
-            }
-        }
-        return page.cells.sort((a, b) => a.y - b.y || a.x - b.x);
-    }) : [[]];
+    const first = page(cards.filter(c => c.item.kind === 'today'), links.slice(0, FIRST_LINK_LIMIT));
+    const second = page(cards.filter(c => c.item.kind !== 'today'), links.slice(FIRST_LINK_LIMIT));
+    return second.length ? [first, second] : [first];
 }
 
 export const layoutCodec = {

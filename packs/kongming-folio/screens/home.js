@@ -95,24 +95,23 @@ export function home(el, ctx) {
 
     if (edit) editHome(el, ctx, { env, memory, backdrop: homeBackdrop(ctx) });
     else {
-        const pageMarkup = (html, i) => `<section class="lv-homepage" aria-label="第 ${i + 1} 页">${i ? '' : header}<div class="lv-homegrid">${html}</div></section>`;
+        const pageMarkup = (html, i) => `<section class="lv-homepage" aria-label="第 ${i + 1} 页">${i ? '' : header}${typeof html === 'string' ? `<div class="lv-homegrid">${html}</div>` : `${html.cards ? `<div class="lv-homegrid lv-home-cards">${html.cards}</div>` : ''}${html.links ? `<div class="lv-homegrid lv-home-links">${html.links}</div>` : ''}`}</section>`;
         const screenMarkup = pages => `${homeBackdrop(ctx)}<div class="lv-home"${layout.automatic ? ' data-automatic' : ''}><div class="lv-homepages" tabindex="0" aria-label="主屏，可以左右翻">${pages.map(pageMarkup).join('')}</div>${pageDots(pages.length, memory.page)}</div>${dock('home', unreadOf(ctx))}`;
         if (layout.automatic) {
-            // 先测第一屏实际剩余高度（向导、提示、日期都可能变化），再铺满整行。
-            el.innerHTML = screenMarkup(['']);
             const items = layout.pages.flat(), visible = items.map(item => ({ item, drawn: drawItem(env, item) })).filter(c => c.drawn);
-            const pages = packDefaultCells(visible, ...pageCapacity(el));
+            const pages = packDefaultCells(visible);
             const shown = new Set(visible.map(c => c.item.id));
             const draftPages = pages.map(page => page.map(c => c.item));
             draftPages.at(-1).push(...items.filter(item => !shown.has(item.id)));
             editLayout = { ...layout, pages: draftPages };
-            const contents = pages.map(page => page.map(({ item, drawn, x, y }) => cell(item, drawn, `;grid-column:${x + 1}/span ${drawn.w};grid-row:${y + 1}/span ${drawn.h}`)).join(''));
+            const group = entries => {
+                if (!entries.length) return '';
+                const top = Math.min(...entries.map(c => c.y));
+                return entries.map(({ item, drawn, x, y }) => cell(item, drawn, `;grid-column:${x + 1}/span ${drawn.w};grid-row:${y - top + 1}/span ${drawn.h}`)).join('');
+            };
+            const contents = pages.map(page => ({ cards: group(page.filter(c => !c.drawn.link)), links: group(page.filter(c => c.drawn.link)) }));
             memory.page = Math.min(memory.page, contents.length - 1);
-            const pager = el.querySelector('.lv-homepages'), dots = el.querySelector('.lv-homedots');
-            if (pager && dots && el.ownerDocument?.defaultView) {
-                pager.innerHTML = contents.map(pageMarkup).join('');
-                dots.outerHTML = pageDots(contents.length, memory.page);
-            } else el.innerHTML = screenMarkup(contents);
+            el.innerHTML = screenMarkup(contents);
         } else {
             const pages = layout.pages.map(items => items.map(item => cell(item)).join('')).filter((html, i) => !i || html);
             memory.page = Math.min(memory.page, pages.length - 1);
@@ -236,19 +235,6 @@ export function home(el, ctx) {
             wxSlot.innerHTML = weatherBody(wxView, wxSlot.style?.getPropertyValue?.('--w') === '2');
         }).catch(() => {});
     }
-}
-
-/** 网格一行的真实高度和间距。短屏至少保留「今天」+一整排入口，可向下滚。 */
-function pageCapacity(el) {
-    const page = el.querySelector('.lv-homepage'), grid = page?.querySelector?.('.lv-homegrid'), win = el.ownerDocument?.defaultView;
-    if (!grid || !win?.getComputedStyle || !page.clientHeight) return [4, 6];
-    const p = win.getComputedStyle(page), g = win.getComputedStyle(grid);
-    const row = parseFloat(g.gridAutoRows), gap = parseFloat(g.rowGap) || 0;
-    if (!row) return [4, 6];
-    const box = page.getBoundingClientRect(), scale = box.height / page.offsetHeight || 1;
-    const bottom = parseFloat(p.paddingBottom) || 0, top = parseFloat(p.paddingTop) || 0;
-    const fit = h => Math.max(3, Math.min(8, Math.floor((h + gap) / (row + gap))));
-    return [fit((box.bottom - grid.getBoundingClientRect().top) / scale - bottom), fit(page.clientHeight - top - bottom)];
 }
 
 /** 翻页：手指靠浏览器自带的滚动；鼠标能拖，也能点下面的圆点。长按空处或图标进整理。返回翻到第几页的函数。 */
