@@ -10,11 +10,22 @@ import { openBranches, openClearChat } from '../chat-tools.js';
 import { openTextSize } from '../diy.js';
 import { faceOf, groupDesk, openCreateGroup, openGroupMembers, watchGroup } from '../groups.js';
 import { openPeek } from '../peek.js';
+import { meetRecords, openMeetRecords } from './meet-records.js';
 import { chatNotes, headerHandlers } from './chat-header.js';
 
 const row = (op, title) => btn(op, title + icon('right', 16), 'lv-cardrow');
 const toggle = (op, title, checked) => btn(op, title + '<i></i>', 'lv-cardrow lv-chatcheck')
     .replace('<button ', `<button role="switch" aria-checked="${!!checked}" `);
+const LEVELS = [
+    ['talkAmount', '说话多少', [['', '跟全局'], ['less', '少'], ['normal', '适中'], ['more', '多'], ['free', '随性']]],
+    ['postAmount', '发动态多少', [['', '看性格'], ['less', '少发'], ['often', '常发'], ['free', '随性'], ['none', '不发']]],
+];
+/** 说话、发动态各一排五档；不认得的值当默认。 */
+const levels = c => LEVELS.map(([key, title, rows]) => {
+    const now = rows.some(([level]) => level && level === c[key]) ? c[key] : '';
+    return `<div class="lv-levelrow"><div><b>${title}</b>${now === 'none' ? '<small>照常评论和回复</small>' : ''}</div><div class="lv-bp-seg" role="group" aria-label="${title}">`
+        + rows.map(([level, text]) => `<button type="button" class="lv-btn" data-act="level:${key}-${level}" aria-pressed="${level === now}">${text}</button>`).join('') + '</div></div>';
+}).join('');
 const section = html => html ? '<section>' + html + '</section>' : '';
 
 export function chatInfo(page) {
@@ -49,11 +60,11 @@ export function chatInfo(page) {
         ${notes ? '<div class="lv-chatnotes">' + notes + '</div>' : ''}
         <div class="lv-chatmembers">${members}</div>
         ${section(main)}${section(switches)}
+        ${section(on && !brain && !group && data.setContactLevel ? levels(c) : '')}
         ${section(on && data.peek && !group ? row('peek','查手机') : '')}
-        ${section(extra)}
+        ${section(extra)}${section(!group && meetRecords(ctx,id).length ? row('meet-records','线下记录') : '')}
         ${section(on ? row('background','聊天背景') + row('text-size','字号') + (!group && !brain ? row('stickers','表情包') : '') : '')}
-        ${on ? '<div class="lv-morelist">' + select.moreHTML() + '</div>' : ''}
-        ${section(on && editable() ? row('branches','聊天分支') + row('clear-chat','清空聊天记录') : '')}
+        ${section((on ? select.moreHTML() : '') + (on && editable() ? row('branches','聊天分支') + row('clear-chat','清空聊天记录') : ''))}
         ${options ? '<div class="lv-contactdanger">' + options.html + '</div>' : ''}</div>`;
     el.querySelector('.lv-contactpage').scrollTop = topBefore;
     const handlers = headerHandlers(page);
@@ -66,6 +77,10 @@ export function chatInfo(page) {
         bilingual: async () => {
             try { await data.setBilingual(id,!c.bilingual); refresh(); } catch (error) { showError(ctx,error); }
         },
+        level: async arg => {
+            const [key, level] = arg.split('-');
+            try { await data.setContactLevel(id,key,level); refresh(); } catch (error) { showError(ctx,error); }
+        },
         perspective: async () => { await handlers.perspective(); refresh(); },
         'dismiss-token-tip': () => { handlers['dismiss-token-tip'](); refresh(); },
         members: () => openGroupMembers(ctx, id, { back: () => ui.closeSheet(), done: () => { ui.closeSheet(); refresh(); } }),
@@ -74,6 +89,7 @@ export function chatInfo(page) {
         peek: () => openPeek(ctx,id),
         background: () => openGallery(ctx,'chat'),
         stickers: () => openContactStickerPacksSheet(ctx,id,{ onBack: () => ui.closeSheet(), onUpdated: refresh }),
+        'meet-records': () => openMeetRecords(page, refresh),
         branches: () => openBranches(ctx,id),
         'clear-chat': () => openClearChat(ctx,id),
         'text-size': () => openTextSize(ctx),

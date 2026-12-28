@@ -60,7 +60,7 @@
 #bp-live-root .lv-sheet .lv-morelist {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
 #bp-live-root .lv-morelist button {min-height:44px;text-wrap:balance;}
 #bp-live-root .lv-morelist [data-act=clear-chat] {grid-column:1/-1;order:1;color:var(--lv-danger);background:var(--lv-clear);}
-#bp-live-root .lv-sheet:has(.lv-morelist) :is(.lv-link,.lv-peek-entry) {min-height:42px;min-width:42px;}
+#bp-live-root .lv-sheet:has(.lv-morelist) .lv-link {min-height:42px;min-width:42px;}
 #bp-live-root .lv-sheet:has(.lv-morelist) > .lv-link {width:100%;}
 #bp-live-root .lv-sheet:has(.lv-morelist) .lv-note {text-wrap:pretty;}
 #bp-live-root .lv-brain.lv-bp :is(h2,h3,label,.lv-bp-text b,.lv-bp-label,nav [aria-selected=true]) {font-family:var(--lv-font-serif);font-weight:400;}

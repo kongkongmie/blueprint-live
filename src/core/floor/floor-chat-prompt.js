@@ -81,7 +81,8 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
         const peeked = pendingPeek(replay, thread.id, settings, clock.now());
         const ids = idsAt(s, index);
         const faces = floorOwn(floorFaces(base, replay, s, aliasOf, ids), replay, s, aliasOf, ids);
-        const own = ownPrompt(settings, faces.contacts, group?.participantIds ?? [thread.id], clock.now(), { user: base.user, name: host.getUserName?.() });
+        const own = ownPrompt(settings, faces.contacts, group?.participantIds ?? [thread.id], clock.now(), { user: base.user, name: host.getUserName?.() },
+            [...replay.messages.filter(m => aliasOf(s, m.threadId) === thread.id), ...(!beforeReply ? input : [])]);
         const avatarChoices = choicesFor(faces, thread.id, clock.now(), hotMessages, group);
         const prompt = buildChatMessages({
             settings, ...bondOptions, floorPhone: true, allowSearch: feedCandidates.length > 0, feedCandidates, feedState: social, feedRound: turnIds.size + (beforeReply ? 0 : 1),

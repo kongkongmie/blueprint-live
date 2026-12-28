@@ -9,7 +9,8 @@ import { recentPhoneMessages, offlinePhoneLine, messageLine } from './message-fo
 import { knownText, noteLines, personaOf, rankNotes, RECALL_LIMIT } from './notebook.js';
 import { agreementLine } from './prompt-builder.js';
 import { describeBlock } from './prompt-layout.js';
-import { labeled, promptAmount, promptLabel } from './prompts.js';
+import { personLevel } from './person-level.js';
+import { labeled, promptLabel, talkAmount } from './prompts.js';
 import { stripThinking } from './output-protocol.js';
 import { assembleRequest } from './request.js';
 import { STAY_KINDS } from './stay-format.js';
@@ -93,7 +94,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
             place && labeled(settings, 'place', place), sky && labeled(settings, 'weather', sky)].filter(Boolean).join('\n'), '\n'),
         transcript: bondTask ? () => '' : transcript,
         task: tpl => tpl(stay?.reply ? 'life_stay_reply' : describeBlock({ id: 'task' }, mode).template, { length: '约 ' + length + ' 字', ...mail.vars, ...(stay && stayVars(tpl)),
-            amount: novel || ['heart', 'stage'].includes(mode) ? '' : stay?.reply ? '' : promptAmount(settings, mode, { count: stay && stayCount() }) }),
+            amount: novel || ['heart', 'stage'].includes(mode) ? '' : stay?.reply ? '' : talkAmount(settings, mode, chatState.contacts, contactId, { count: stay && stayCount() }) }),
         input: () => bondTask && !input ? promptLabel(settings, 'taskStart')
             : [labeled(settings, 'intent', intent), promptLabel(settings, 'signalOpen'), signal(), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n'),
     };
@@ -103,7 +104,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         mood: tpl(stay.what === 'sleep' ? 'life_stay_sleep' : 'life_stay_mood'), ...(stay.reply && replyVars(stay.reply)) });
     const replyVars = ({ minute, plan, doing, said }) => ({ minute, doing: doing || '没写', goal: stay.goal ? `，想弄完「${stay.goal}」` : '',
         plan: plan.map(row => `第${row.minute}分钟 ${row.text}`).join('\n') || '各做各的', said: callLines(said, { charName, userLabel }).join('\n') || '还没开口' });
-    const stayCount = () => Math.round((STAY_LINES[stay.minutes] ?? 14) * (STAY_SHARE[settings.rules.promptProfile.amount] ?? 1) * (stay.what === 'sleep' ? 0.7 : 1));
+    const stayCount = () => Math.round((STAY_LINES[stay.minutes] ?? 14) * (STAY_SHARE[personLevel(chatState.contacts, contactId, 'talkAmount') || settings.rules.promptProfile.amount] ?? 1) * (stay.what === 'sleep' ? 0.7 : 1));
 
     // 电话里 TA 说完之后、还没回应的那几句才算最新信号。
     const cues = { dial: `（${userLabel}打来电话，手机在响）`, answer: `（${charName}打给${userLabel}，对方接起来了）`, listen: `（${userLabel}没出声，在听）` };

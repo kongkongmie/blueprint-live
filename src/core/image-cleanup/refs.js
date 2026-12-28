@@ -2,7 +2,7 @@ import { extractShardMessages, validateShardFileRef } from '../../storage/archiv
 import { DRAW_PATH, DRAW_FOLDER, isDrawFileKey } from '../../media/draw-path.js';
 
 export const IMAGE_NAME = /^bp-live-(?:img|avatar-box)-[\w.-]+\.(?:png|jpg|webp|gif)$/i;
-export const OWNED_NAME = /^bp-live-(?:img-life-draw|avatar-box)-\d+-[a-z0-9]{1,8}\.(?:png|jpg|webp|gif)$/;
+export const OWNED_NAME = /^bp-live-(?:img-life-draw|img-bubble|avatar-box)-\d+-[a-z0-9]{1,8}\.(?:png|jpg|webp|gif)$/;
 export const isOwnedImage = name => OWNED_NAME.test(name) || isDrawFileKey(name);
 export const isImageFile = name => IMAGE_NAME.test(name) || isDrawFileKey(name);
 export const imageBaseName = name => name.split('/').at(-1).toLowerCase();

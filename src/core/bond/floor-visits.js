@@ -1,3 +1,4 @@
+import { bondReturns } from './plan.js';
 import { isGreetingRow, isRecordRow } from '../../storage/floor-replay.js';
 import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { reject } from '../floor/floor-context.js';
@@ -28,8 +29,9 @@ export function createFloorVisits(floor, position, bond) {
         const s = position.scope();
         if (!s) return null;
         const bonds = bond.read(s, s.index, session.read({ through: s.index, limit: 0 }).events);
+        const settings = getSettings();
         const next = [...bonds].flatMap(([contactId, relation]) => relation.visits
-            .filter(v => v.status === 'open').map(v => ({ ...v, contactId }))).sort((a, b) => a.at - b.at)[0];
+            .filter(v => v.status === 'open' && (!v.bondPlan || bondReturns(settings) && v.at >= (settings.rules?.bondReturnStops?.at(-1) ?? 0))).map(v => ({ ...v, contactId }))).sort((a, b) => a.at - b.at)[0];
         return next && view.contacts[next.contactId] ? { s, next, name: view.contacts[next.contactId].name } : null;
     }
 

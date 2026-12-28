@@ -147,8 +147,6 @@
 #bp-live-root .lv-who h2 {margin:0;}
 #bp-live-root .lv-who small {color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
 #bp-live-root .lv-whoabout {margin:14px 0 0;font:calc(15px*var(--lv-fs))/1.75 var(--lv-font-serif);text-wrap:pretty;}
-#bp-live-root .lv-whoacts {display:grid;grid-auto-columns:1fr;grid-auto-flow:column;margin:16px 0 4px;border-block:1px solid var(--lv-border-soft);}
-#bp-live-root .lv-whoacts button {display:flex;flex-direction:column;align-items:center;gap:5px;min-height:68px;padding:12px 2px 10px;border:0;background:var(--lv-clear);color:var(--lv-accent-ink);font-size:calc(12.5px*var(--lv-fs));}
 #bp-live-root .lv-whofacts {margin:8px 0 0;}
 #bp-live-root .lv-whofacts > div {display:grid;grid-template-columns:4em 1fr auto;align-items:baseline;gap:8px;padding:9px 0;}
 #bp-live-root .lv-whofacts dt {color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}

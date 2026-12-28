@@ -1,10 +1,8 @@
 // 空明手札 · 聊天整理：透视键、主脑的破墙开关、清空重来、聊天分支。
 import { btn, esc, icon } from '../parts.js';
+import { confirmMeetDelete, meetRecords, removeMeetRecords } from './chat/meet-records.js';
 import { showError, splitTime, wire } from './shared.js';
 
-/** 顶栏「资料」旁的透视键。 */
-export const perspectiveButton = on => btn('perspective', icon('eye', 19), 'lv-iconbtn lv-eye', on ? '透视已开，点一下关掉' : '透视：看 TA 没说出口的心声')
-    .replace('<button ', `<button aria-pressed="${on}" `);
 export async function togglePerspective(ctx, id) {
     const on = ctx.data.getContact(id)?.perspective !== true;
     try {
@@ -44,21 +42,45 @@ export async function toggleWall(ctx, done) {
 export function openClearChat(ctx, id) {
     const { data, ui } = ctx;
     const brain = id === 'brain';
+    const records = meetRecords(ctx, id);
     ui.sheet(`<h2>清空聊天，重新开始</h2><p class="lv-note">当前分支的消息、草稿、聊天小结、约定和纪事都会清掉。${brain ? '主脑的提醒也会清掉。' : '联系人会保留。'}</p>
         <label class="lv-check"><input type="checkbox" name="keep" checked><span><b>先把现在的聊天存成一条分支</b><small>之后可以在「聊天分支」里切回来</small></span></label>
+        ${records.length ? '<label class="lv-check"><input type="checkbox" name="offline" disabled><span><b>线下模式写的也删掉</b><small>连同酒馆里的原文一起删，无法撤销</small></span></label>' : ''}
         <label class="lv-check"><input type="checkbox" name="notebook"><span><b>${brain ? '小本本也清空' : '连你们的关系和小本本一起忘掉'}</b><small>${brain ? '资料里的关系会留着，信件和交换日记也会清掉' : '勾选后，信件和交换日记也会清掉'}</small></span></label>
         <div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}${btn('clear-go', '清空', 'lv-primary lv-life-danger')}</div>`, {
-        ariaLabel: '清空聊天', wire: sheet => wire(sheet, {
-            'clear-go': async (_, button) => {
-                button.disabled = true;
-                try {
-                    await data.chatEdit.clear(id, { confirm: true, keep: sheet.querySelector('[name=keep]').checked, notebook: sheet.querySelector('[name=notebook]').checked });
-                    ui.closeSheet();
-                    ui.navigate('chat/' + id);
-                    ui.toast('聊天已清空');
-                } catch (error) { showError(ctx, error); button.disabled = false; }
-            },
-        }),
+        ariaLabel: '清空聊天', wire: sheet => {
+            const keep = sheet.querySelector('[name=keep]');
+            const offline = sheet.querySelector('[name=offline]');
+            keep.addEventListener('change', () => {
+                if (!offline) return;
+                offline.disabled = keep.checked;
+                if (keep.checked) offline.checked = false;
+            });
+            wire(sheet, {
+                'clear-go': async (_, button) => {
+                    const options = { confirm: true, keep: keep.checked, notebook: sheet.querySelector('[name=notebook]').checked };
+                    const clear = async () => {
+                        await data.chatEdit.clear(id, options);
+                        ui.closeSheet();
+                        ui.navigate('chat/' + id);
+                    };
+                    if (!options.keep && offline?.checked) {
+                        return confirmMeetDelete(ctx, {
+                            count: records.length,
+                            detail: '当前聊天也会清空。',
+                            together: async () => {
+                                const warnings = await removeMeetRecords(ctx, records.map(record => record.sessionId));
+                                await clear();
+                                ui.toast(warnings.join('；') || '聊天已清空');
+                            },
+                        });
+                    }
+                    button.disabled = true;
+                    try { await clear(); ui.toast('聊天已清空'); }
+                    catch (error) { showError(ctx, error); button.disabled = false; }
+                },
+            });
+        },
     });
 }
 

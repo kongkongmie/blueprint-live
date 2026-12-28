@@ -1,7 +1,7 @@
 import { createAccountOwner } from './account-owner.js';
 import { newId } from './uuid.js';
 import { chatLoading } from './host-st/story-chat.js';
-import { lifeMeetError, sameChat } from './life-meet.js';
+import { MARK, lifeMeetError, sameChat } from './life-meet/meet-shared.js';
 import { hashText } from '../memory/context-reader.js';
 
 const WORN = 'blueprint-live-worn';
@@ -130,6 +130,80 @@ export function createLifeMeetHost({ getContext, win, getKey }) {
             check();
             if (!saved[0]?.chat_metadata) throw lifeMeetError('SAVE_FAILED', '无法确认专属聊天的磁盘状态');
             return saved.slice(1);
+        },
+        async removeRows(key, sessionId, plan, verifyOwner, saveChat) {
+            const s = await script();
+            const check = () => {
+                if (s.isGenerating()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
+                if (chatLoading(context())) throw lifeMeetError('CHAT_CHANGED', '酒馆正在载入聊天');
+            };
+            await waitForNativeSave(check);
+            await verifyOwner();
+            const saved = await readCharacterChat(key);
+            const [header, ...disk] = saved;
+            const metadata = header?.chat_metadata;
+            if (!metadata?.integrity) throw lifeMeetError('SAVE_FAILED', '专属聊天缺少完整性标记');
+            const receiptKey = 'blueprintLiveMeetRemovals';
+            const receipts = metadata[receiptKey] ?? {};
+            await verifyOwner();
+            check();
+            const open = sameChat(getKey(), key);
+            const c = open ? context() : null;
+            if (Object.hasOwn(receipts, sessionId)) {
+                if (open && !Object.hasOwn(c.chatMetadata?.[receiptKey] ?? {}, sessionId)) {
+                    throw lifeMeetError('CHAT_CHANGED', '请重新打开专属聊天，再重试删除');
+                }
+                return { removed: receipts[sessionId] };
+            }
+            if (open && c.chatMetadata?.integrity !== metadata.integrity) {
+                throw lifeMeetError('CHAT_CHANGED', '专属聊天完整性标记已变化');
+            }
+            const rows = open ? c.chat : disk;
+            const result = plan(rows);
+            if (!result.removed.length) return result;
+            const removed = new Set(result.removed);
+            const next = rows.flatMap((row, index) => {
+                if (removed.has(index)) return [];
+                if (index < result.removed[0] || row.extra?.[MARK]?.role !== 'reply'
+                    || !row.extra.blueprintLiveMeetDigest) return [row];
+                // 对戏的压缩摘要可能记了被删楼层，后续请求由剩下的原文重新拼。
+                const nextRow = structuredClone(row);
+                delete nextRow.extra.blueprintLiveMeetDigest;
+                for (const candidate of nextRow.swipe_info ?? []) {
+                    if (candidate?.extra) delete candidate.extra.blueprintLiveMeetDigest;
+                }
+                return [nextRow];
+            });
+            const receipt = { ...receipts, [sessionId]: result.removed };
+            if (open) {
+                const original = rows.slice();
+                const previous = c.chatMetadata[receiptKey];
+                rows.splice(0, rows.length, ...next);
+                c.chatMetadata[receiptKey] = receipt;
+                try { await saveChat(); }
+                catch (error) {
+                    if (context().chat === rows && sameChat(getKey(), key)) {
+                        rows.splice(0, rows.length, ...original);
+                        if (previous === undefined) delete c.chatMetadata[receiptKey];
+                        else c.chatMetadata[receiptKey] = previous;
+                    }
+                    throw error;
+                }
+            } else {
+                const response = await request('chats/save', { ...chatNames(key), ch_name: 'Live',
+                    chat: [{ ...header, chat_metadata: { ...metadata, [receiptKey]: receipt } }, ...next] });
+                if (response.ok !== true) throw lifeMeetError('SAVE_FAILED', '酒馆未确认删除原文');
+            }
+            await verifyOwner();
+            const [written, ...writtenRows] = await readCharacterChat(key);
+            const confirmed = written?.chat_metadata;
+            if (confirmed?.integrity !== metadata.integrity ||
+                JSON.stringify(confirmed[receiptKey]?.[sessionId]) !== JSON.stringify(result.removed) ||
+                JSON.stringify(writtenRows) !== JSON.stringify(next)) {
+                throw lifeMeetError('SAVE_FAILED', '删除后无法核对酒馆原文');
+            }
+            if (open && sameChat(getKey(), key)) await s.redisplayChat({ fade: false });
+            return result;
         },
         async idle() { return !(await script()).isGenerating(); },
         async open(key, checkOwner) {

@@ -62,7 +62,12 @@ function createChatScreen() {
                 const saved = lastRead.get(data);
                 const card = ref && (data.getMessages(id).find(m => m.id === ref) ??
                     (saved?.lifeId === data.context.get().lifeId && saved.contact === id ? saved.card : null));
-                if (ref && (card?.id !== ref || !card.capsule?.candidates)) return ui.navigate('chat/' + id);
+                if (ref && (card?.id !== ref || !card.capsule?.candidates)) {
+                    const record = data.lifeMeet.listMeets({ lifeId: data.context.get().lifeId, contactId: id })
+                        .find(entry => entry.sessionId === ref);
+                    if (!record) return ui.navigate('chat/' + id);
+                    return lifePage(el, ctx, id, { id: ref, createdAt: record.at, capsule: { excerpt: true, text: record.summary } });
+                }
                 return lifePage(el, ctx, id, card);
             }
             if (sub === 'call' && data.isEnabled()) return callPage(el, ctx, id);
@@ -71,10 +76,20 @@ function createChatScreen() {
             let gone = false;
             ui.onLeave(() => { gone = true; });
             data.lifeMeet.status().then(status => {
-                if (gone || !status.sessionId || status.lifeId !== data.context.get().lifeId) return;
+                if (gone || !status.sessionId || status.contactId !== id || status.lifeId !== data.context.get().lifeId) return;
                 page.meeting = status;
                 compose.hidden = true;
                 compose.inert = true;
+                const label = status.phase === 'recovery' ? '上次有一段没写完，点这里处理' : '正在线下，点这里接着写';
+                const button = el.ownerDocument.createElement('button');
+                button.type = 'button';
+                button.className = 'lv-compose lv-meet-compose';
+                button.dataset.act = 'resume-meet';
+                button.setAttribute('aria-label', label);
+                const placeholder = el.ownerDocument.createElement('span');
+                placeholder.textContent = label;
+                button.append(placeholder);
+                compose.after(button);
                 page.refreshBody();
             }).catch(() => {});
         }

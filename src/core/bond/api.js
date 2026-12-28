@@ -1,7 +1,7 @@
 import { createThread, makeId } from '../../storage/schema.js';
 import { LiveError } from '../errors.js';
 import { createBondAnswer } from './answer.js';
-import { createBondPlan, registerBondArrivals } from './plan.js';
+import { bondReturns, clearBondPlan, createBondPlan, registerBondArrivals } from './plan.js';
 import { bondReason, bondView, emptyBond, voidOpenVisits } from './state.js';
 
 const reject = text => { throw new LiveError('rejected', text); };
@@ -38,11 +38,8 @@ export function createBondApi(ctx) {
             const now = clock.now();
             const before = bondReason(bond);
             const result = update(bond, now, p);
-            if (before && !bondReason(bond)) {
-                delete thread.bondPlan;
-                p.arrivals = (p.arrivals ?? []).filter(item =>
-                    item.contactId !== contactId || item.landedAt || !item.data?.bondPlan);
-            }
+            if (before && !bondReason(bond)) clearBondPlan(p, contactId);
+            if (!before && bondReason(bond)) modelPlan?.schedule(p, contactId, lifeId, now);
             if (bondReason(bond)) {
                 if (!before) thread.bondSince = now;
                 for (const plan of p.plannedMessages ?? []) {
@@ -54,7 +51,10 @@ export function createBondApi(ctx) {
             }
             return result;
         });
-        if (!onFloor) scheduler.syncHeartbeat();
+        if (!onFloor) {
+            scheduler.syncHeartbeat();
+            ctx.arrivals?.arm();
+        }
         if (notify(result)) bus.emit(event, event === 'bond:request' ? { contactId, held: result.held } : { contactId });
         return result;
     }
@@ -68,23 +68,35 @@ export function createBondApi(ctx) {
     const makeRequest = (from, lines, at, held = false) => ({ id: makeId('bond', at), from, lines: cleanLines(lines), at, status: 'pending', held, reply: '' });
     const addRequest = (b, r) => { b.requests.push(r); trim(b.requests, 30, 'pending'); return structuredClone(r); };
     const receiveRequest = (b, at, lines) => addRequest(b, makeRequest('them', lines, at, b.mine === 'blocked'));
-    const receiveVisit = (b, at, { place, intent }) => {
-        const visit = { id: makeId('visit', at), place, intent, at, status: 'open' };
+    const receiveVisit = (b, at, { place, intent, encounter, bondPlan }) => {
+        const visit = { id: makeId('visit', at), place, intent, at, status: 'open', ...(encounter && { encounter }), ...(bondPlan && { bondPlan }) };
         b.visits.push(visit);
         trim(b.visits, 10, 'open');
         return structuredClone(visit);
     };
 
     async function planAfter(id, update, plan) {
-        const lifeId = store.getLifeId(), onFloor = getFloor?.()?.owns(id);
-        const changed = await change(id, update, undefined, undefined, { plan });
-        // 想后续要等模型，关系先生效，界面不等它；同层由 floor.change 自己请求。
-        if (!onFloor && changed && store.getLifeId() === lifeId) void modelPlan?.(id, lifeId, plan === 'declined');
+        await change(id, update, undefined, undefined, { plan });
     }
 
     const service = {
         api: {
             view,
+            async setReturns(enabled) {
+                kernel.guard();
+                await store.mutateSettings(settings => {
+                    if (bondReturns(settings) === !!enabled) return;
+                    settings.rules.bondReturn = !!enabled;
+                    if (enabled) return;
+                    (settings.rules.bondReturnStops ??= []).push(clock.now());
+                    for (const phone of [settings.phone, ...Object.values(settings.lives ?? {}).map(life => life.phone)]) {
+                        if (!phone) continue;
+                        for (const contactId of Object.keys(phone.threads)) clearBondPlan(phone, contactId);
+                    }
+                });
+                ctx.arrivals?.arm();
+                bus.emit('bond:changed', {});
+            },
             inbox() {
                 const list = [], held = [];
                 const state = getComposedState();
@@ -167,10 +179,11 @@ export function createBondApi(ctx) {
                 }
                 return status === 'declined';
             }, status),
-            settleVisit: (id, visitId, status, lifeId) => change(id, b => {
+            settleVisit: (id, visitId, status, lifeId) => change(id, (b, at, phone) => {
                 const visit = b.visits.find(item => item.id === visitId);
                 if (!visit || visit.status !== 'open' || !['gone', 'met'].includes(status)) reject('这张邀请无法处理');
                 visit.status = status;
+                if (visit.bondPlan) phone.threads[id].bondContactAt = at;
             }, undefined, undefined, { lifeId }),
         },
         applyTheirs(id, { theirs, until = 0, found, undoRestore = false }, lifeId) {
@@ -187,17 +200,32 @@ export function createBondApi(ctx) {
         },
         receiveRequest: (id, lines) => change(id, (b, at) => receiveRequest(b, at, lines), 'bond:request'),
         receiveVisit: (id, visit) => change(id, (b, at) => receiveVisit(b, at, visit), 'bond:visit'),
-        land(phone, item) {
+        land(phone, item, now) {
             const bond = phone.threads[item.contactId]?.bond;
             const act = item.data.act;
+            if (bondReason(bond) && bondReturns(getSettings()) && item.data.bondPlan) {
+                const thread = phone.threads[item.contactId];
+                if (!thread.bondContactAt && act.encounter && phone.arrivals.some(entry =>
+                    entry.kind === 'bond-letter' && entry.contactId === item.contactId && entry.landedAt && entry.sentAt >= thread.bondSince)) {
+                    thread.bondContactAt = now;
+                }
+                const waiting = act.encounter && bond.visits.some(visit => visit.bondPlan && visit.status === 'open');
+                const earliest = waiting ? now + 86400000 : thread.bondContactAt + 86400000;
+                if (earliest > now) {
+                    item.at = earliest;
+                    item.landedAt = 0;
+                    return {};
+                }
+                phone.threads[item.contactId].bondContactAt = now;
+            }
             item.data = {};
             item.openedAt = item.at;
-            if (!bondReason(bond)) return {};
+            if (!bondReason(bond) || !bondReturns(getSettings())) return {};
             if (act.kind === 'request') return { held: receiveRequest(bond, item.at, act.lines).held };
-            receiveVisit(bond, item.at, act);
-            return {};
+            receiveVisit(bond, item.at, { ...act, bondPlan: true });
+            return { visit: true };
         },
     };
-    if (ctx.arrivals) registerBondArrivals({ ...ctx, bond: service });
+    if (ctx.arrivals) registerBondArrivals({ ...ctx, bond: service, plan: modelPlan });
     return service;
 }

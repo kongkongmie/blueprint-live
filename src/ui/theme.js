@@ -1,6 +1,7 @@
 import { cleanBackgrounds } from '../media/backgrounds.js';
 import { cleanLook } from './looks/choice.js';
 import { cleanBubbleCss } from './looks/own-css.js';
+import { cleanBubbleDesign, cleanBubbleStyles, isBubbleStyle } from './looks/bubble-recipe.js';
 // 主题引擎（内核）：由日 / 夜各 9 个蓝图种子色派生标准 --lv-* 语义 token，保证可读对比度。
 // 纯函数，不碰 DOM；版式包的装饰 token 走自己的 deriveTokens（见 界面\版式包接口草案 §2.4）。
 // 由 P0 原型 界面\空明手札\theme.js 抽出，行为不变。
@@ -109,6 +110,9 @@ export function validAppearance(raw) {
     for (const [k, allowed] of Object.entries(APPEARANCE_OPTIONS)) if (allowed.includes(raw?.[k])) v[k] = raw[k];
     for (const k of ['bubbleMe', 'bubbleTa', 'frameMe', 'frameTa']) v[k] = cleanLook(raw?.[k]);
     v.bubbleCss = cleanBubbleCss(raw?.bubbleCss);
+    v.bubbleDesign = cleanBubbleDesign(raw?.bubbleDesign);
+    v.bubbleStyles = cleanBubbleStyles(raw?.bubbleStyles);
+    for (const k of ['bubbleMe','bubbleTa']) if (isBubbleStyle(v[k]) && !v.bubbleStyles.some(s => s.id === v[k])) v[k] = 'soft';
     const own = raw?.fontFile;
     v.fontFile = FONT_FILE.test(own?.path) ? { path: own.path, name: String(own.name ?? '').slice(0, 60) } : null;
     v.fontLink = cleanFontLink(raw?.fontLink);

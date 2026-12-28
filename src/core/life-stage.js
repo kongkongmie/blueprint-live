@@ -1,3 +1,5 @@
+import { reserveBudget } from '../realtime/budget.js';
+import { resolveZoneParts } from '../realtime/clocks.js';
 // 对戏内核：见面里的短 RP。请求走副 API，双楼写入、回滚、停止与恢复都交给 life-meet 的同一套轮次。
 import { dropTaskHeads } from '../memory/reply-blocks.js';
 import { brainFeaturePersona } from './brain-feature.js';
@@ -91,7 +93,7 @@ export function createLifeStage(ctx, lifeMeet) {
         const who = me(session.lifeId), userLabel = who.name || '用户';
         const opening = startsMeet(rows(), session.start, index);
         const generatedInput = session.visit && index === session.start || (rows()[index] ? automaticOpening(rows()[index]) : !session.pending?.text?.trim());
-        if (session.visit && index === session.start) input = renderTemplate(resolvePrompt('bond_visit_open', settings).text, { ...session, charName: contact.name });
+        if (session.visit && index === session.start) input = renderTemplate(resolvePrompt(session.visit === 'encounter' ? 'bond_encounter_open' : 'bond_visit_open', settings).text, { ...session, charName: contact.name });
         const { messages } = buildStageMessages({
             storyOpening: lifeMeet.openingContext?.(), place: opening ? session.place : '',
             intent: opening && !generatedInput ? session.intent : '', sky: session.weather || session.sky, length: session.length, mode,
@@ -110,7 +112,14 @@ export function createLifeStage(ctx, lifeMeet) {
         try {
             const made = await request({ input, index, signal }), { messages } = made;
             ({ contact, selfNames } = made);
-            result = await subApi.request({ messages, signal, purpose: 'life-stage', priority: 'interactive', manual: false });
+            const session = lifeMeet.current();
+            const plannedVisit = ['encounter', 'bond'].includes(session?.visit) && index === session.start;
+            if (plannedVisit) {
+                const dateStr = resolveZoneParts(ctx.clock.now(), { offsetMinutes }).dateStr;
+                const budget = await reserveBudget({ store: store.scoped(session.lifeId), getSettings, subApi, kernel: ctx.kernel, dateStr });
+                if (!budget.ok) throw lifeMeetError('UPSTREAM_ERROR', '今日后台额度不足，请稍后再试');
+            }
+            result = await subApi.request({ messages, signal, purpose: 'life-stage', priority: plannedVisit ? 'background' : 'interactive', manual: false });
         } catch (error) {
             if (!error.kind && error.code === 'CONTACT_MISSING') throw error;
             throw lifeMeetError(CODES[error.kind] ?? 'UPSTREAM_ERROR', error.message);

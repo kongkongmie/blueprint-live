@@ -1,5 +1,5 @@
 // 外观页的「气泡和头像框」一节，联系人单独换的弹层，以及「我的信息」里的入口。
-import { NO_FRAME, OWN, PLAIN_LOOKS, bubbleOn, cleanDress, lookFor, pickBubble, pickFrame, shownName } from '../../../../src/apps/kit.js';
+import { NO_FRAME, OWN, PLAIN_LOOKS, bubbleOn, cleanDress, isBubbleStyle, lookFor, pickBubble, pickFrame, shownName } from '../../../../src/apps/kit.js';
 import { btn, esc } from '../../parts.js';
 import { wearFrame } from '../../looks/frames.js';
 import { showError, wire } from '../shared.js';
@@ -16,7 +16,7 @@ export function looksSection(ctx) {
     const save = patch => theme.updateAppearance(patch);
     return {
         html: `<section class="lv-pref lv-looks"><h3>气泡和头像框</h3>${stage(ctx, ta && { ...ta, dress: undefined })}${tabs()}
-            ${bubbleGrid(side, bubbleOn(prefs, side))}
+            ${bubbleGrid(side, bubbleOn(prefs, side), {styles:prefs.bubbleStyles})}
             ${frameGrid(faceOf(data, side === 'me' ? null : ta ?? { id: 'TA', name: 'TA' }), lookFor(prefs, side).frame || NO_FRAME)}
             ${changed ? btn('look-reset', '恢复默认', 'lv-link') : ''}</section>`,
         handlers: {
@@ -39,7 +39,7 @@ export function openDress(ctx, id, done) {
         const body = sheet.querySelector('.lv-looks') ?? sheet.appendChild(sheet.ownerDocument.createElement('div'));
         body.className = 'lv-looks';
         body.innerHTML = `<h2>${esc(shownName(contact))}的气泡和头像框</h2>${stage(ctx, contact)}
-            ${bubbleGrid('ta', own.bubble ?? '', { follow: '气泡跟着外观' })}${frameGrid(faceOf(data, contact), own.frame ?? '', { follow: '头像框跟着外观' })}
+            ${bubbleGrid('ta', isBubbleStyle(own.bubble) && !ctx.theme.prefs.bubbleStyles?.some(s=>s.id===own.bubble) ? 'soft' : own.bubble ?? '', { follow: '气泡跟着外观', styles:ctx.theme.prefs.bubbleStyles })}${frameGrid(faceOf(data, contact), own.frame ?? '', { follow: '头像框跟着外观' })}
             <div class="lv-sheetactions">${btn('done', '好了', 'lv-primary')}</div>`;
         sheet.scrollTop = top;
     };
@@ -48,7 +48,7 @@ export function openDress(ctx, id, done) {
         catch (error) { showError(ctx, error); }
     };
     paint();
-    wire(sheet, { bub: v => (v === OWN && !ctx.theme.prefs.bubbleCss.ta ? ui.toast('先去外观页写一份 TA 的') : save({ bubble: v })), frame: v => save({ frame: v }), done: () => { ui.closeSheet(); done?.(); } });
+    wire(sheet, { bub: v => (v === OWN ? openOwn(ctx,'ta',data.getContact(id),{contactId:id,done}) : save({ bubble: v })), frame: v => save({ frame: v }), done: () => { ui.closeSheet(); done?.(); } });
 }
 
 /** 资料页：头像戴上框，添一行入口。 */

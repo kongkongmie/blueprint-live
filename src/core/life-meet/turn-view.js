@@ -1,3 +1,4 @@
+import { isPlotBlock, resolveNovelBlocks } from '../../memory/novel-blocks.js';
 import { parseMeowFM } from '../../memory/context-reader.js';
 import { STAGE_KEY, stageItems } from '../../memory/stage-format.js';
 import { novelDisplay, novelPages, splitNovel } from '../../memory/novel-format.js';
@@ -31,14 +32,15 @@ export function createTurnView({ st, state }, { rows }) {
         const row = rows()[key.floor];
         return row?.extra?.[MARK]?.role === 'reply' ? imageUrl(row, key) : '';
     }
-    async function novel(mes, row, swipeId) {
+    async function novel(mes, row, swipeId, source, floor) {
         const parts = [];
         const { body, extras } = splitNovel(mes, parts);
         for (const part of parts) {
             if (part.prompt) part.url = imageUrl(row, { ...part, swipeId });
             else if (!part.tag) part.text = novelDisplay(part.text, await st.display(part.text));
         }
-        if (extras.length) return { display: body, parts };
+        if (extras.length) return { display: body, parts: parts.some(part => isPlotBlock(part.tag))
+            ? resolveNovelBlocks(parts, source.slice(0, floor)) : parts };
         return { display: novelDisplay(body, await st.display(body)) };
     }
 
@@ -50,7 +52,7 @@ export function createTurnView({ st, state }, { rows }) {
         return {
             kind: stage ? 'stage' : 'novel', ...(stage && { stage: { user: automaticOpening(user) ? [] : stageItems(user), reply: stageItems(row) } }),
             floor: index, userIndex: index - 1, userText: user?.extra?.blueprintLiveMeetText ?? user?.mes ?? '',
-            ...await novel(row.mes, row, swipeId), capsule: capsuleOf(row),
+            ...await novel(row.mes, row, swipeId, source, index), capsule: capsuleOf(row),
             swipeId, swipeCount: row.swipes?.length ?? 1,
         };
     }
@@ -61,7 +63,7 @@ export function createTurnView({ st, state }, { rows }) {
         const candidates = await Promise.all((row.swipes ?? [row.mes]).map(async (mes, swipeId) => {
             const extra = swipeId === result.swipeId ? row.extra : row.swipe_info?.[swipeId]?.extra;
             const candidate = { mes, extra };
-            return { swipeId, ...await novel(mes, row, swipeId), capsule: capsuleOf(candidate),
+            return { swipeId, ...await novel(mes, row, swipeId, source, index), capsule: capsuleOf(candidate),
                 ...(extra?.[STAGE_KEY] && { stage: { user: result.stage?.user ?? [], reply: stageItems(candidate) } }) };
         }));
         return { ...result, candidates };

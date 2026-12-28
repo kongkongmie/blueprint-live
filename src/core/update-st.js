@@ -1,5 +1,4 @@
 // 扩展自己的更新：公开仓库里的版本号一天看一次，用户点了才让酒馆去拉新版。总开关关着不看。
-export const REPO = 'https://github.com/kongkongmie/blueprint-live';
 const MANIFEST = 'https://raw.githubusercontent.com/kongkongmie/blueprint-live/main/manifest.json';
 const NOTE = 'bp-live-latest', DAY = 86_400_000;
 

@@ -3,9 +3,11 @@ export const prepareAvatar = (file, host, guard, marker) => prepareImage(file, h
 export const prepareChatImage = (file, host, guard) => prepareImage(file, host, 'img', guard).catch(() => '');
 export const prepareLifeDrawImage = (file, host, guard) => prepareImage(file, host, 'img', guard, 'life-draw-').catch(() => '');
 
+export const prepareBubbleSticker = (file, host, guard) => prepareImage(file, host, 'img', guard, 'bubble-', 256);
+
 export const prepareBackground = (file, host, guard) => prepareImage(file, host, 'bg', guard);
 
-async function prepareImage(file, host, kind, guard, marker = '') {
+async function prepareImage(file, host, kind, guard, marker = '', maxEdge = 0) {
     const background = kind === 'bg';
     const chat = kind === 'img';
     if (!file || !/^image\/(png|jpeg|webp|gif)$/i.test(file.type || '')) throw new Error('请选择 PNG / JPG / WebP / GIF 格式的图片');
@@ -19,7 +21,7 @@ async function prepareImage(file, host, kind, guard, marker = '') {
     try {
         const image = new Image();
         await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = dataUrl; });
-        const edge = background ? 1620 : chat ? 1280 : 256;
+        const edge = maxEdge || (background ? 1620 : chat ? 1280 : 256);
         const scale = Math.min(1, edge / image.width, edge / image.height);
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(image.width * scale));
@@ -30,11 +32,11 @@ async function prepareImage(file, host, kind, guard, marker = '') {
     const match = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl);
     if (!match) throw new Error('图片格式不支持');
     const bytes = Math.floor(match[2].length * 3 / 4) - (match[2].endsWith('==') ? 2 : match[2].endsWith('=') ? 1 : 0);
-    if (bytes <= (chat || background ? 2048 : 200) * 1024 && host.capabilities?.localMedia) {
+    if (bytes <= (maxEdge ? 200 : chat || background ? 2048 : 200) * 1024 && host.capabilities?.localMedia) {
         guard?.();
         return dataUrl;
     }
-    if (bytes <= (chat || background ? 2048 : 200) * 1024 && host.uploadUserFile) {
+    if (bytes <= (maxEdge ? 200 : chat || background ? 2048 : 200) * 1024 && host.uploadUserFile) {
         const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
         const name = `bp-live-${kind}-${marker}${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
         guard?.();

@@ -20,6 +20,7 @@ import { AFTER_IDS, previewAfter, previewPeek } from '../peek/peek-preview.js';
 import { groupRoster } from '../core/floor-groups.js';
 import { resolvePhoneClock } from '../realtime/clocks.js';
 import { fillNames } from './macros.js';
+import { personLevel } from './person-level.js';
 import { promptAmount, renderTemplate, resolvePrompt, listPromptTemplates } from './prompts.js';
 import { assembleRequest, buildTask, messageTokens } from './request.js';
 import { CHAT_KEYWORDS, TASK_KEYWORDS } from './output-protocol.js';
@@ -30,7 +31,7 @@ const variableLabels = {
     altOwner: '这次可以写谁的小号', knownStickers: '此轮可使用的表情列表', stickers: '群聊可用的表情名称',
     presenceText: '角色当前是忙线还是睡着', doing: '角色正在做的事', searchLine: '本轮真实动态的候选内容',
     items: '本轮提供的条目明细', maxPosts: '一轮最多新增的帖子数', maxComments: '一轮评论与回复的合计上限',
-    npcShare: '非联系人作者所占的比例', length: '希望生成的正文长度', content: '这一条的资料正文',
+    posters: '单独设过的人和各自发得多不多', npcShare: '非联系人作者所占的比例', length: '希望生成的正文长度', content: '这一条的资料正文',
     categories: '小本本用来归档的分类', personaBlock: '待参考或精简的人设原文', extractBlock: '勾选的设定与正文原料',
     sections: '本次选中的分区或被翻看的分区名称',
     dateText: '本轮任务使用的日期', messagesText: '上次小结以来的聊天与动态', current: '存档里已有的关系',
@@ -195,6 +196,8 @@ function sceneRequest(scene, f, settings, id) {
     // 交给酒馆正文的、夹在人设里的几段不单独占词条，单独看。
     const alone = { offline_open_intent: { intent: '只写沈既白整理旧地图' }, offline_open_continue: {}, life_meet_world_contact: { charName: contact.name }, life_meet_supplement: { content: '- 约好今晚在车站见。\n- 沈既白把银杏书签带在身上。' },
         bond_chat: {}, bond_relationship: { mine: 'deleted', theirs: 'ok' }, bond_plan_letter: {}, bond_plan_declined: {}, bond_plan: { relationship: userLabel + '删除了' + contact.name + '。', letterOption: resolvePrompt('bond_plan_letter', settings).text },
+        bond_plan_required: {}, bond_plan_phone_only: {}, bond_plan_encounters_only: {}, bond_plan_encounters: { count: 2 },
+        bond_encounter_open: { charName: contact.name, place: '旧书店收银台旁', intent: '选一本旧书' },
         bond_visit_open: { charName: contact.name, place: '旧书店收银台旁', intent: '把借走的书放在柜台上' },
         bond_context: { relationship: contact.name + '拉黑了<user>' }, bond_story: {}, bond_floor_disconnected: {}, bond_floor_visit_guide: {}, bond_story_request: {},
         story_name_card: { userName: userLabel, known: '<!--手机名片｜晚安勿扰｜沈既白｜小号｜不知道-->' },
@@ -219,7 +222,7 @@ function sceneRequest(scene, f, settings, id) {
         if (scene === 'morning') return assembleRequest(settings, scene, {
             ...self, identity: sample('morning_identity'), past: tpl => tpl('morning_past', { content: '- 昨天降温，围巾在柜子左边。' }),
             transcript: () => '【最近的聊天】\n主脑：今天归档到一本菜谱。',
-            task: tpl => tpl('morning_task', { amount: promptAmount(settings, 'morning') }),
+            task: tpl => tpl('morning_task', { amount: promptAmount(settings, 'morning', undefined, 'normal') }),
             input: tpl => tpl('morning_page', { clock: '07:40', content: '日子：2026-12-23 周三，冬至第二天\n天气：临江，小雨，5° 到 9°\n今天：和沈既白说好：车站见，19:00' }),
         }, { charName: '主脑', userName: userLabel });
         if (scene === 'daily') return assembleRequest(settings, scene, {
@@ -264,7 +267,8 @@ function sceneRequest(scene, f, settings, id) {
             recentChat: archive, agreements: '今晚在车站见', pendingList: '1. 书店还开着。' }, userLabel);
         return buildBatchRequest(contact, state, state, clockInfo, settings, { now, offlineHours: 24, compressed: id === 'schedule_compressed' });
     case 'feed': return buildFeedRequest(id === 'feed_npc_rules' ? { ...settings, feed: { ...settings.feed, npcLevel: 'normal' } } : settings,
-        { archive, ...names, layer: id === 'feed_floor_task',
+        { archive, ...names, ...(id === 'feed_person_rules' && !personLevel(state.contacts, f.id, 'postAmount')
+            ? { contacts: { [f.id]: { ...contact, postAmount: 'less' }, guest: { name: '林屿', postAmount: 'often' } }, people: [f.id, 'guest'] } : { contacts: state.contacts, people: [f.id] }), layer: id === 'feed_floor_task',
             ...((id.startsWith('feed_app') || id === 'feed_real_fit_app') && { feed: { apps: { weibo: { name: '暗网', about: '里面都是极客和黑客，说话带行话，没人用真名' } } } }),
             real: id.startsWith('feed_real') ? { mode: 'auto',
             items: [{ ref: 'F1', sourceLabel: '知乎热榜', title: '旧书集市开了', summary: '每周六上午' }] } : null });
@@ -278,10 +282,11 @@ function sceneRequest(scene, f, settings, id) {
         stickers: ['探出头'], poked: true, can: { mood: true, pat: true, bilingual: contact.bilingual ? contact.name : '' }, feedRound: settings.feed?.every ?? 1 };
     if (scene === 'group') {
         const guest = { id: 'preview-guest', name: '林屿' };
-        thread.kind = 'group';
+        Object.assign(thread, { kind: 'group', participantIds: [f.id, guest.id] });
+        const feedState = { ...state, contacts: { ...state.contacts, [guest.id]: guest } }; // 成员单独设过的「多少」照样看得到
         const roster = groupRoster({ name: '车站见', participantIds: [f.id, guest.id] }, { ...state.contacts, [guest.id]: guest }, c => c.personaCard);
         state.contacts[f.id] = { id: f.id, name: '车站见', kind: 'group' };
-        const { messages, meta } = buildChatMessages({ ...common, ...(id === 'group_watch' && { userBatchIds: [] }), groupTask: { name: '车站见', roster } });
+        const { messages, meta } = buildChatMessages({ ...common, feedState, ...(id === 'group_watch' && { userBatchIds: [] }), groupTask: { name: '车站见', roster } });
         return { messages, blocks: meta.blocks };
     }
     if (id === 'notebook_recall' && !thread.notebook.length) thread.notebook.push({ id: 'preview-note', category: '喜好', text: '爱找车站附近的旧书店。' });

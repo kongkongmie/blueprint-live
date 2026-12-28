@@ -11,7 +11,7 @@
 #bp-live-root .lv-lookgrid .lv-lookcell.lv-selected {border-color:var(--lv-accent);background:var(--lv-sheet);}
 #bp-live-root .lv-lookgrid .lv-lookfollow {grid-column:1/-1;min-height:42px;border:1px solid var(--lv-clear);border-radius:var(--lv-r-m);background:var(--lv-sheet);color:var(--lv-ink-2);}
 #bp-live-root .lv-lookgrid .lv-lookfollow.lv-selected {border-color:var(--lv-accent);color:var(--lv-accent-ink);}
-#bp-live-root .lv-lookcell small {color:var(--lv-ink-muted);font-size:calc(12px*var(--lv-fs));line-height:1.4;}
+#bp-live-root .lv-lookcell small {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--lv-ink-muted);font-size:calc(12px*var(--lv-fs));line-height:1.4;}
 #bp-live-root .lv-lookcell.lv-selected small {color:var(--lv-accent-ink);}
 #bp-live-root .lv-lookart {display:grid;place-items:center;align-self:stretch;}
 #bp-live-root .lv-lookart > svg {color:var(--lv-ink-muted);}

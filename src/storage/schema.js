@@ -1,4 +1,5 @@
-import { PROMPT_AMOUNTS, validatePromptLabels } from '../memory/prompts.js';
+import { PROMPT_AMOUNTS } from '../memory/person-level.js';
+import { validatePromptLabels } from '../memory/prompts.js';
 import { notebookOptions } from '../memory/notebook-ranking.js';
 import { normalizeLayouts } from '../memory/prompt-layout.js';
 import { emptyFeed, feedSettings } from '../social/feed-store.js';
@@ -6,6 +7,7 @@ import { drawSettings } from '../core/draw-styles.js';
 import { normalizePrivacyLock } from '../core/privacy-lock.js';
 import { modelImageSettings } from '../media/model-image.js';
 import { cleanBubbleCss } from '../ui/looks/own-css.js';
+import { cleanBubbleDesign, cleanBubbleStyles } from '../ui/looks/bubble-recipe.js';
 import { chimeSettings } from '../ui/chime/tones.js';
 import { visionSettings } from '../transport/adapters/vision.js';
 import { visionLineList } from '../core/vision-lines.js';
@@ -217,7 +219,11 @@ export function normalizeSettings(raw) {
     s.chime = chimeSettings(s.chime);
     // 读档、写档、导入整机备份都经过这里，别人写的样式进不了存档。
     const look = s.appearance?.themePack?.appearance;
-    if (isPlain(look) && 'bubbleCss' in look) look.bubbleCss = cleanBubbleCss(look.bubbleCss);
+    if (isPlain(look)) {
+        if ('bubbleCss' in look) look.bubbleCss = cleanBubbleCss(look.bubbleCss);
+        if ('bubbleDesign' in look) look.bubbleDesign = cleanBubbleDesign(look.bubbleDesign);
+        if ('bubbleStyles' in look) look.bubbleStyles = cleanBubbleStyles(look.bubbleStyles);
+    }
     s.opening = { seen: s.opening?.seen === true, tried: s.opening?.tried === true };
     s.feed = feedSettings(s.feed);
     s.draw = drawSettings(raw?.draw);

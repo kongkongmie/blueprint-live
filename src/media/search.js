@@ -47,16 +47,6 @@ export function siteInfo(url) {
     return { app: 'web', label: host, host };
 }
 
-/** 首页、登录页、下载页这类「拿到了等于没拿到」的结果不要。 */
-export function isUsefulHit(hit) {
-    try {
-        const u = new URL(hit.url);
-        if (u.pathname.length <= 1 && !u.search) return false;
-        if (/login|signin|passport|register|download|app\b/i.test(u.pathname + u.hostname.split('.')[0])) return false;
-        return !/登录|下载/.test(hit.title);
-    } catch { return false; }
-}
-
 // 平台名、时间虚词与口语高频词不算「话题」（否则「今天 羽毛球」会挑中「历史上的今天」，「我觉得可以」会配上任何带「可以」的帖）
 const NOISE = /小红书|红书|微博|推特|推文|抖音|b站|哔哩哔哩|知乎|豆瓣|贴吧|虎扑|网页|视频|链接|今天|今日|最近|现在|最新|推荐|一下|一个|怎么|什么|可以|没有|觉得|这个|那个|我们|你们|他们|就是|还是|但是|因为|所以|不是|然后|时候|感觉|真的|知道|自己|已经|这样|那样|有点|一起|还有|不要|不会|好像|应该|如果|这么|那么|哈哈|嗯嗯|在吗/gi;
 

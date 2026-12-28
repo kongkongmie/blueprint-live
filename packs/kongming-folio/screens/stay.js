@@ -1,3 +1,4 @@
+import { soundField, soundBar, withDucking } from './ambient/controls.js';
 // 空明手札 · 一起待着：一页安静的纸，中间是还剩多久，TA 在旁边做自己的事，隔一阵冒一句，浮出来又淡下去。
 import { shownName } from '../../../src/apps/kit.js';
 import { btn, esc, icon, portrait } from '../parts.js';
@@ -21,13 +22,14 @@ export const inStay = (data, id) => { const s = data.stay?.get?.(); return s && 
 
 /** 做什么、多久、弄完什么。 */
 export function openStayForm(ctx, id) {
-    const { data, ui } = ctx, { kinds, minutes } = data.stay.options(), was = data.stay.get();
+    const { data, ui } = ctx, { ambient, kinds, minutes } = data.stay.options(), was = data.stay.get();
     // 没开始成的那次写过的话还在
     const kept = was?.contactId === id && !was.elapsed && was.phase === 'ended' ? was : { what: 'work', minutes: 25, goal: '' };
     const pick = (name, value, text, on) => `<label><input type="radio" name="${name}" value="${value}" ${on ? 'checked' : ''}><span>${text}</span></label>`;
     ui.sheet(`<form class="lv-richform lv-stayform"><h2>一起待着</h2><p class="lv-note">连着线，各做各的。</p>
         <fieldset class="lv-staypick"><legend>做什么</legend>${Object.entries(kinds).map(([key, text]) => pick('what', key, text, key === kept.what)).join('')}</fieldset>
         <fieldset class="lv-staypick" data-four><legend>多久</legend>${minutes.map(n => pick('minutes', n, `${n} 分`, n === kept.minutes)).join('')}</fieldset>
+        ${soundField(ambient)}
         <label class="lv-field">我要弄完什么（可不写）<input name="goal" maxlength="80" autocomplete="off" value="${esc(kept.goal)}"></label>
         <p class="lv-stayerror" role="alert" hidden></p>
         <div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}<button type="submit" class="lv-btn lv-primary">开始</button></div></form>`, {
@@ -37,7 +39,7 @@ export function openStayForm(ctx, id) {
                 if (submit.disabled) return;
                 submit.disabled = true;
                 try {
-                    await data.stay.start(id, { what: form.elements.what.value, minutes: Number(form.elements.minutes.value), goal: form.elements.goal.value });
+                    await data.stay.start(id, { sound: form.elements.sound?.value, what: form.elements.what.value, minutes: Number(form.elements.minutes.value), goal: form.elements.goal.value });
                     close();
                     ui.navigate(`chat/${id}/stay`);
                 } catch (error) {
@@ -73,7 +75,8 @@ export function stayPage(el, ctx, id, { backPath = 'chat/' + id, backText = '回
     const contact = data.getContact(id), back = () => ui.navigate(backPath);
     const first = data.stay?.get();
     if (!contact || first?.contactId !== id || first.phase === 'ended') return back();
-    const name = shownName(contact), speaker = createSpeaker(win, VOICE_KEY);
+    const { ambient } = data.stay.options();
+    const name = shownName(contact), speaker = withDucking(createSpeaker(win, VOICE_KEY), ambient);
     const voiceOn = () => speaker.voices().some(v => v.voiceURI === speaker.picked());
     const mine = () => { const s = data.stay.get(); return s?.contactId === id ? s : null; };
     let sid = first.id, gone = false, fade = null, seen = first.line ? first.line.at - (first.line.ago > RECENT ? 0 : 1) : 0, poked = 0, drawn = '', bye = false, touched = false;
@@ -81,8 +84,9 @@ export function stayPage(el, ctx, id, { backPath = 'chat/' + id, backText = '回
     el.innerHTML = `<div class="lv-staypage" ${fruit ? 'data-fruit' : ''}><header>${btn('leave', icon('down', 20), 'lv-iconbtn', '先' + backText + '，不会中断')}<span></span>${speaker.supported ? btn('voice', '', 'lv-callvoice') : ''}</header>
         <main><p class="lv-stayask"></p><div class="lv-stayclock" role="timer"></div>${fruit ? `<div class="lv-fruit-duet"><div class="lv-fruit-growing">${fruitArt(0)}<span>萌芽</span></div>` : ''}
         <button type="button" class="lv-btn lv-stayface" data-act="poke" aria-label="点一下 ${esc(name)}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="57"/><circle class="lv-staygone" cx="60" cy="60" r="57" pathLength="100"/></svg>${portrait(contact, 'lv-stayportrait', data.getContactAvatar?.(id) ?? '')}</button>${fruit ? '</div>' : ''}
-        <p class="lv-staydoing"></p><div class="lv-staysay" aria-live="polite"></div></main>${typeForm}<footer></footer></div>`;
+        <p class="lv-staydoing"></p><div class="lv-staysay" aria-live="polite"></div></main><div class="lv-ambient"></div>${typeForm}<footer></footer></div>`;
     const $ = selector => el.querySelector(selector), page = $('.lv-staypage');
+    const paintSound = soundBar(el, ambient);
     const rootStyle = el.closest?.('#bp-live-root')?.style; // 提示条让开底下的按钮
     rootStyle?.setProperty('--lv-toast-lift', '112px');
     ui.onLeave(() => rootStyle?.removeProperty('--lv-toast-lift'));
@@ -90,7 +94,7 @@ export function stayPage(el, ctx, id, { backPath = 'chat/' + id, backText = '回
     function paintVoice() {
         const key = $('.lv-callvoice');
         if (!key) return;
-        key.innerHTML = icon('voice', 16) + (voiceOn() ? '念出来' : '不出声');
+        key.innerHTML = icon('voice', 16) + (voiceOn() ? '念出来' : '不朗读');
         key.setAttribute('aria-pressed', String(voiceOn()));
     }
     function say(text, { stir = false, stay = false } = {}) {
@@ -136,6 +140,7 @@ export function stayPage(el, ctx, id, { backPath = 'chat/' + id, backText = '回
             $('.lv-stayface').disabled = state !== 'running';
             void awake.sync();
         }
+        paintSound();
         typing.paint();
         if (state === 'running' && s.line && s.line.at > seen) { seen = s.line.at; say(s.line.text); }
         else if (state === 'running' && !s.line && !touched && !$('.lv-staysay p')) $('.lv-staysay').innerHTML = '<p data-stir>想听 TA 说话，就点一下 TA</p>';
@@ -153,7 +158,7 @@ export function stayPage(el, ctx, id, { backPath = 'chat/' + id, backText = '回
     ui.onLeave(() => { gone = true; win.clearInterval(timer); win.clearTimeout(fade); speaker.stop(); awake.stop(); });
     wire(el, {
         leave: back,
-        voice: () => voiceSheet(ctx, speaker, { title: '要不要念出来', off: '不出声', sample: '我在。', done: () => { paintVoice(); void awake.sync(); } }),
+        voice: () => voiceSheet(ctx, speaker, { title: '要不要念出来', off: '不朗读', sample: '我在。', done: () => { paintVoice(); void awake.sync(); } }),
         poke: () => attempt(async () => {
             if (Date.now() - poked < REST) return;
             poked = Date.now();

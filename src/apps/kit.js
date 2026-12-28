@@ -16,4 +16,6 @@ export { weatherSourceLabel } from '../realtime/story-weather.js';
 export { BACKUP_WARNING } from '../core/image-cleanup/backup-size.js';
 export { NO_FRAME, OWN, PLAIN_LOOKS, bubbleOn, cleanDress, lookFor, pickBubble, pickFrame } from '../ui/looks/choice.js';
 export { cleanBubbleCss, cleanOwn, readShare, writeShare } from '../ui/looks/own-css.js';
+export { BUBBLE_MARKS, BUBBLE_STYLE_LIMIT, cleanBubbleRecipe, cleanBubbleDesign, cleanBubbleStyles, cleanBubbleSticker, isBubbleStyle, readDesignShare, writeDesignShare } from '../ui/looks/bubble-recipe.js';
 export { nameBook, nameMatches, realNameLine, shownInitial, shownMessage, shownName } from '../core/names.js';
+export { isPlotBlock, resolveNovelBlocks } from '../memory/novel-blocks.js';

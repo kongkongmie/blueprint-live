@@ -1,5 +1,6 @@
 import { authorContact, visibleBondPost } from '../core/bond/feed.js';
 import { bondReason } from '../core/bond/state.js';
+import { personLevel } from '../memory/person-level.js';
 import { promptLabel } from '../memory/prompts.js';
 import { altAuthor, altNotes, authorName, matchAlt, openAlt, ownedByUser, renameAlt } from './feed-alts.js';
 import { appLabel } from './feed-names.js';
@@ -9,7 +10,6 @@ import { REAL_MODES } from './feed-real.js';
 
 /** NPC 动态多少：few = 只有联系人 / 卡里提到的熟人（旧行为，不追加规则）；normal 约三成；many 约五成。 */
 export const NPC_LEVELS = ['few', 'normal', 'many'];
-export const NPC_SHARE = { normal: '三成', many: '五成' };
 
 export function feedSettings(raw) {
     const limit = (n, max, min = 0, fallback = max) => Number.isFinite(n) ? Math.min(max, Math.max(min, Math.trunc(n))) : fallback;
@@ -134,6 +134,7 @@ export function applyFeed(feed, lines, { contacts, threads, ids, userName, netNa
             allowNpc: limits?.npcLevel !== 'few' && item.type === 'post' });
         if (!author || blocked(author, app) || (item.type !== 'post' && bondReason(threads?.[authorContact(author)]?.bond))) continue;
         if (item.type === 'post') {
+            if (personLevel(contacts, authorContact(author), 'postAmount') === 'none') continue; // 选了「不发」，小号也算
             if (limits.maxPosts != null && result.posts >= limits.maxPosts) continue;
             post = addPost(feed, item, author, source, at);
             if (!feed.posts.includes(post)) continue;
@@ -230,7 +231,10 @@ export function feedContext(state, ids, settings, altKeys = altKeysFor(state.con
         left -= cost;
     }
     if (state.feed) lines.push(...altNotes(state.feed, state.contacts ?? {}, altKeys, p => clip(snippet(p), 40)));
-    return { text: lines.length ? [promptLabel(settings, 'feed'), ...lines].filter(Boolean).join('\n') : '', actionIds, count: lines.length };
+    // 这份动态里看得见的联系人：在场的，加上露出名字的作者
+    const authors = recent.flatMap(p => [p.author, p.comments.at(-1)?.author]).filter(a => a && (a.kind !== 'alt' || altKeys.includes(a.key))).map(authorContact);
+    const people = [...new Set([...ids, ...authors])].filter(id => state.contacts?.[id] && !bondReason(state.threads?.[id]?.bond, { channel: 'weibo' }));
+    return { people, text: lines.length ? [promptLabel(settings, 'feed'), ...lines].filter(Boolean).join('\n') : '', actionIds, count: lines.length };
 }
 
 export function feedMemories(posts, since = -1, feed = null) {

@@ -17,13 +17,29 @@ export default {
                 '{{relationship}}普通消息发不出去。按「{{charName}}」的性格想想，接下来是等一等，还是有件事想说清？',
                 '格式必须严格遵照如下要求：',
                 '【好友计划】',
-                '选一到三行，按距现在多久写。想沉默就留空。申请最多三条留言。',
+                '选一到三行，按距现在多久写。按关系说明选择行动。申请最多三条留言。',
                 '6小时后 好友申请：能听我说完吗｜我等你回话',
                 '2天后 来找你：旧书店收银台旁｜把借走的书放在柜台上',
                 '来访只在非见不可时用。到点直接见面，<user>无法提前拦下。选对方可能在的地点，写到场后的第一个举动。',
                 '{{letterOption}}',
                 '{{setvar::好友计划::【好友计划】\n（可选）}}',
             ].join('\n'),
+        },
+        bond_plan_required: {
+            name: '计划 · 必须主动联系', stage: '好友关系', purpose: '沉默后重试时要求一次主动联系。', variables: [],
+            text: '至少安排一次主动联系。即使角色不肯示好，也按其性格写一句真实的留言或一个到场举动。',
+        },
+        bond_plan_phone_only: {
+            name: '计划 · 仅手机', stage: '好友关系', purpose: '只允许手机联络。', variables: [],
+            text: '主动联系只用一行带留言的好友申请。',
+        },
+        bond_plan_encounters_only: {
+            name: '计划 · 仅偶遇', stage: '好友关系', purpose: '补齐剩余偶遇。', variables: [],
+            text: '主动联系已安排。只交偶遇，不再安排主动联系。',
+        },
+        bond_plan_encounters: {
+            name: '计划 · 偶遇安排', stage: '好友关系', purpose: '另写碰巧相遇的场景。', variables: ['count'],
+            text: '主动联系以外，另写 {{count}} 行偶遇。选两人在各自生活里可能经过的地方，写角色原本要做什么。格式：5天后 偶遇：地点｜角色原本在做的事。',
         },
         bond_plan_letter: {
             name: '计划 · 寄信选项', stage: '好友关系', purpose: '可以寄信时提供动作示例。', variables: [],
@@ -63,6 +79,10 @@ export default {
         bond_visit_open: {
             name: '来找你 · 对戏开场', stage: '对戏第一段', purpose: '角色到场后先行动或开口。', variables: ['charName', 'place', 'intent'],
             text: '「{{charName}}」为「{{intent}}」来到「{{place}}」，此刻已出现在<user>面前。沿用对戏的格式，由「{{charName}}」的动作或台词起笔。',
+        },
+        bond_encounter_open: {
+            name: '偶遇 · 对戏开场', stage: '对戏第一段', purpose: '在日常活动中碰巧见面。', variables: ['charName', 'place', 'intent'],
+            text: '「{{charName}}」在「{{place}}」正忙着「{{intent}}」，碰巧看见<user>。按对戏格式从角色当下的动作或台词起笔，留给<user>决定如何回应。',
         },
         bond_story: {
             name: '正文 · 手机关系注释', stage: '同层正文', purpose: '记下角色对用户的关系变化。', variables: [],

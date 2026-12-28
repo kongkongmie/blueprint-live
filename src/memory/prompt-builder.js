@@ -9,7 +9,7 @@ import { normalizePhoneHistoryLimit, normalizeStoryHistory } from '../storage/ba
 import { altKeysFor, feedAudience, feedContext, feedSettings } from '../social/feed-store.js';
 import { limitStoryHistory } from './context-reader.js';
 import { selectVisibleContext } from '../core/visibility.js';
-import { feedBlock as feedTaskBlock, labeled, promptAmount, promptLabel, renderTemplate, resolvePrompt } from './prompts.js';
+import { feedBlock as feedTaskBlock, groupAmount, labeled, talkAmount, promptLabel, renderTemplate, resolvePrompt } from './prompts.js';
 import { messageLine } from './message-format.js';
 import { STAY_KINDS } from './stay-format.js';
 import { groupRecent } from './group-recent.js';
@@ -204,9 +204,9 @@ export function buildChatMessages(opts) {
     const limitsFeed = feedSettings(settings.feed);
     const round = opts.feedRound ?? (chatState.feed?.rounds ?? 0) + 1;
     // 没到点，但用户刚发了帖、评论或点赞还没人接，也带上，免得石沉大海。
-    const waiting = (opts.feedState ?? chatState).feed?.actions?.length > 0;
+    const around = opts.feedState ?? chatState, audience = feedAudience(around, contactId), waiting = around.feed?.actions?.length > 0;
     const due = limitsFeed.enabled && round > 0 && (waiting || round % limitsFeed.every === 0);
-    const context = due && on('feed_context') ? feedContext(opts.feedState ?? chatState, feedAudience(opts.feedState ?? chatState, contactId), settings) : null;
+    const context = due && on('feed_context') ? feedContext(around, audience, settings) : null;
     const canAlt = due && !isGroup && altKeysFor(chatState.contacts, [contactId], limitsFeed).length;
     const recall = isGroup || !thread?.notebook?.length || !on('notebook_recall') ? [] : opts.recallIds
         ? opts.recallIds.slice(0, wholeBook(settings.notebook) ? undefined : RECALL_LIMIT).map(id => thread.notebook.find(n => !n.deleted && n.id === id)).filter(Boolean)
@@ -302,14 +302,14 @@ export function buildChatMessages(opts) {
             },
             task: tpl => isGroup
                 ? tpl('group_task', { groupName: opts.groupTask?.name ?? thread.name ?? contact.name,
-                    roster: opts.groupTask?.roster ?? opts.personaCard ?? '', amount: promptAmount(settings, 'group') })
-                : tpl('chat_reply_rules', { knownStickers: known ? `已知表情：${known}` : '当前没有可用表情', amount: promptAmount(settings, 'chat') }) + (opts.bondChat ? '\n' + opts.bondChat : ''),
+                    roster: opts.groupTask?.roster ?? opts.personaCard ?? '', amount: groupAmount(settings, around.contacts, audience) })
+                : tpl('chat_reply_rules', { knownStickers: known ? `已知表情：${known}` : '当前没有可用表情', amount: talkAmount(settings, 'chat', around.contacts, contactId) }) + (opts.bondChat ? '\n' + opts.bondChat : ''),
             group_actions: tpl => tpl('floor_group_rich', { stickers: known || '暂无' }),
             rich_rules: tpl => tpl('chat_rich_rules', { web: !isGroup && allowSearch && feedCandidates.length, can: opts.can }),
             share_rules: tpl => tpl('chat_share_rules', { searchLine: allowSearch && feedCandidates.length ? feedBlock(feedCandidates, settings) : '' }),
             inner_voice_rules: tpl => contact.perspective === true && tpl('chat_inner_voice_rules'),
             notebook_rules: tpl => notesOn(thread) && tpl('notebook_rules', { categories: categories.join('、') }),
-            feed_rules: tpl => due && feedTaskBlock(tpl, { ...settings, feed: limitsFeed }, 'chat_feed_rules', { altOwner: canAlt ? contact.name : '', floor: opts.floorPhone, feed: (opts.feedState ?? chatState).feed }),
+            feed_rules: tpl => due && feedTaskBlock(tpl, { ...settings, feed: limitsFeed }, 'chat_feed_rules', { altOwner: canAlt ? contact.name : '', floor: opts.floorPhone, feed: around.feed, contacts: around.contacts, people: context?.people ?? audience }),
             mail_rules: tpl => opts.canMail && tpl('mail_chat_rules'),
             voice: () => {
                 const voice = String(contact.chatVoice ?? '').trim();
@@ -384,7 +384,7 @@ export function buildChatMessages(opts) {
             blocks,
             innerVoiceRuleTokens: blocks.find(b => b.id === 'inner_voice_rules')?.tokens ?? 0,
             recallIds: blocks.some(b => b.id === 'notebook_recall' && !b.empty) ? recall.map(n => n.id) : [],
-            feedActionIds: context?.actionIds ?? [], feedNames: { apps: (opts.feedState ?? chatState).feed?.apps },
+            feedActionIds: context?.actionIds ?? [], feedNames: { apps: around.feed?.apps },
             tokens: result.tokens,
             bodyTokens,
             headTailTokens,

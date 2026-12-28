@@ -5,7 +5,7 @@ import { cleanBubbleCss } from '../../../src/apps/kit.js';
 export function ownRules(raw) {
     const css = cleanBubbleCss(raw);
     return [['me', 'mine'], ['ta', 'theirs']].filter(([side]) => css[side])
-        .map(([side, cls]) => `#bp-live-root#bp-live-root#bp-live-root .lv-${cls}[data-bub=own] .lv-skin{${css[side].replace(/\n/g, '')}}`).join('\n');
+        .map(([side, cls]) => `#bp-live-root#bp-live-root#bp-live-root .lv-${cls}[data-bub=own]:not([data-bubble-saved]) .lv-skin{${css[side].replace(/\n/g, '')}}`).join('\n');
 }
 export function applyOwnStyle(root, raw) {
     const doc = root?.ownerDocument;

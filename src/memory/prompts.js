@@ -2,6 +2,7 @@ import { normalizeLayouts } from './prompt-layout.js';
 // 外部可管理提示词引擎：读取扩展/prompts/templates.js 的默认模板，叠加 settings.prompts.overrides，
 // 渲染 {{var}} 占位符，并支持列出 / 校验 / 导入导出。业务代码不硬编码提示词正文。
 import { appInfo, DEFAULT_NAMES } from '../social/feed-names.js';
+import { byLevel, personLevel, PROMPT_AMOUNTS } from './person-level.js';
 import { PROMPT_LABELS, PROMPT_TEMPLATES } from '../../prompts/templates.js';
 
 /** 动态上限为空（不限）时：默认模板里的硬上限句整句去掉；只限一项就只写那一项。自定义措辞里残留的变量显示「不限」。 */
@@ -40,12 +41,22 @@ export function withFeedAltRule(text, settings, owner) {
 }
 
 /** 动态任务全文：条数上限、路人、小号、正文里的手机，按设置拼好。altOwner 为空 = 这次没人能开小号。 */
-export function feedTask(settings, id, { altOwner = '', floor = false, real, feed } = {}) {
+export function feedTask(settings, id, { altOwner = '', floor = false, real, feed, contacts = {}, people = [] } = {}) {
     const named = appRules(settings, feed), base = renderFeedTemplate(resolvePrompt(id, settings).text, settings.feed);
     let text = withFeedNpcRule(named ? insertFeedRule(base, named) : base, settings, settings.feed.npcLevel);
-    if (altOwner) text = withFeedAltRule(text, settings, altOwner);
+    // 不发新帖、又还没有小号的人，不用再教 TA 开一个
+    const quiet = people.some(id => contacts[id]?.name === altOwner && personLevel(contacts, id, 'postAmount') === 'none' && !feed?.alts?.[id]);
+    if (altOwner && !quiet) text = withFeedAltRule(text, settings, altOwner);
+    const posting = postRule(settings, contacts, people);
+    if (posting) text = insertFeedRule(text, posting);
     if (floor) text = insertFeedRule(text, resolvePrompt('feed_floor_task', settings).text);
     return real ? insertFeedRule(text, realRule(settings, real, feed)) : text;
+}
+
+/** 这次看得见、又单独设过「发动态多少」的人，合成一行；没人设过是空的。 */
+function postRule(settings, contacts, people) {
+    const who = byLevel(contacts, people, 'postAmount').map(([level, names]) => promptLabel(settings, 'post' + postSuffix[level], { names: names.join('、') })).filter(Boolean);
+    return who.length ? renderTemplate(resolvePrompt('feed_person_rules', settings).text, { posters: who.join('；') }) : '';
 }
 
 /** 应用改过名、写过说明才有的几句；没改过是空的。 */
@@ -162,12 +173,21 @@ export function promptLabel(settings, key, vars) {
     return renderTemplate(typeof value === 'string' ? value : PROMPT_LABELS[key], vars).trim();
 }
 
-export const PROMPT_AMOUNTS = Object.freeze(['less', 'normal', 'more']);
-const amountSuffix = { less: 'Less', normal: 'Normal', more: 'More' };
+const postSuffix = { less: 'Less', often: 'Often', free: 'Free', none: 'None' };
+const amountSuffix = { less: 'Less', normal: 'Normal', more: 'More', free: 'Free' };
 
-export function promptAmount(settings, kind, vars) {
-    const value = settings?.rules?.promptProfile?.amount;
+export function promptAmount(settings, kind, vars, level = '') {
+    const value = level || settings?.rules?.promptProfile?.amount;
     return promptLabel(settings, kind + (PROMPT_AMOUNTS.includes(value) ? amountSuffix[value] : 'More'), vars);
+}
+
+/** 和一个人说话：TA 单独设过就按 TA 的，没设跟着全局。 */
+export const talkAmount = (settings, kind, contacts, id, vars) => promptAmount(settings, kind, vars, personLevel(contacts, id, 'talkAmount'));
+
+/** 群里按全局，单独设过的几个人再点一句谁话多谁话少。 */
+export function groupAmount(settings, contacts, ids) {
+    const people = byLevel(contacts, ids, 'talkAmount').map(([level, names]) => promptLabel(settings, 'groupTalk' + amountSuffix[level], { names: names.join('、') })).filter(Boolean);
+    return promptAmount(settings, 'group') + (people.length ? people.join('，') + '。' : '');
 }
 
 export function labeled(settings, key, content, separator = '', vars) {

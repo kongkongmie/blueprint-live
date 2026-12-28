@@ -1,3 +1,4 @@
+import { confirmMeetDelete } from '../chat/meet-records.js';
 import { chooseSky, skyInfo } from '../meet-sky.js';
 import { prose, userTurns } from './meet-view.js';
 
@@ -63,7 +64,10 @@ export function createMeetSession(context, paint) {
         paint('start');
     }
 
-    async function run(action) {
+    async function run(action, confirmed = false) {
+        if (action === 'discard' && !confirmed) {
+            return confirmMeetDelete(context.ctx, { together: () => run(action, true) });
+        }
         const sessionId = s.sessionId;
         s.busy = true;
         s.error = '';
@@ -81,12 +85,14 @@ export function createMeetSession(context, paint) {
             if (action === 'enter') {
                 const entered = await api.enter({ lifeId, contactId: id, kind: s.way, cardChoice: s.way === 'novel' ? s.cardChoice : undefined, sky: s.sky, weather: skyInfo(s.sky)?.[1] || wx?.current?.text || "", length: s.length });
                 Object.assign(s, { sessionId: entered.sessionId, chatKey: entered.chatKey });
-            } else if (action === 'leave' || action === 'return') {
+            } else if (action === 'leave' || action === 'collect' || action === 'discard') {
                 if (action === 'leave') {
                     const result = await api.leave({ sessionId });
                     if (!result.capsule && s.segments.length) ui.toast('没有摘要，未生成画卡');
+                } else {
+                    const result = await api.recover({ action });
+                    if (result?.warning) ui.toast(result.warning);
                 }
-                else await api.recover({ action });
                 drafts.delete(key);
                 if (!context.gone) back();
                 return;

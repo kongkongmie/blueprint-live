@@ -92,7 +92,7 @@
 }
 #bp-live-root .lv-workshop :is(input, textarea, select):focus { border-color: var(--lv-accent); outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--lv-accent) 18%, var(--lv-clear)); }
 #bp-live-root .lv-workshop :is(label, .lv-w-line) { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-left: 4px; }
-#bp-live-root .lv-w-seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 62%; padding: 3px; border: 1px solid var(--lv-border); border-radius: 11px; background: var(--lv-sheet); }
+#bp-live-root .lv-w-seg { display: grid; grid-template-columns: repeat(4, 1fr); width: 66%; padding: 3px; border: 1px solid var(--lv-border); border-radius: 11px; background: var(--lv-sheet); }
 #bp-live-root .lv-workshop .lv-w-seg button { min-height: 36px; padding: 0; border: 0; border-radius: 8px; }
 #bp-live-root .lv-workshop .lv-w-seg [aria-pressed=true] { background: var(--lv-accent); color: var(--lv-on-accent); }
 #bp-live-root .lv-workshop .lv-w-pick { margin-top: 12px; border: 1px solid var(--lv-border); border-radius: 11px; background: var(--lv-sheet); }

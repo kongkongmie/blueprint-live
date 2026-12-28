@@ -57,6 +57,7 @@ export function createFloorApi(base) {
     const { importStory, restoreSummary } = createFloorSummary(floor, position);
 
     return { setAvatar: manualFace(floor, position), setOwn: manualOwn(floor, position), bond, visits, sentRounds, agreements, feed, peek, seeRetraction: rich.seeRetraction, module, gate, overlay, editMemory, noteGeneration: onGenerationStart, adjustStory, storyTime, status, lockInfo, importStory,
+        isSending: id => floor.state.sending.has(id),
         draftTarget: id => ctx.inStoryPhone() ? draftTarget(id) : null, assertDraftTarget, floorDrafts, queueFloorDraft, removeFloorDraft, sendDrafts, api: {
         view,
         status,

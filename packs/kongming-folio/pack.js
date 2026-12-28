@@ -45,8 +45,10 @@ async function ensureFirstContact(ctx) {
 
 const capsuleSignal = `<svg width="16" height="16" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="14" height="25" rx="4"/><path d="M14 7h4m-4 18h4"/><path d="m12.2 15.9 3.8-4 3.8 4-3.8 4-3.8-4Z" fill="currentColor" stroke="none"/></svg>`;
 
-function deriveTokens(_base, _seeds, mode, { get, mix }) {
+function deriveTokens(base, _seeds, mode, { get, mix, legible }) {
     const night = mode === 'night';
+    // 中间调的主题色上，黑白对比度差不多，兜底会退到纯黑；小图标用白的才看得清
+    const dim = base['--lv-on-accent'] === '#000000' && legible('#ffffff', base['--lv-accent'], 3) === '#ffffff';
     return Object.fromEntries(Object.entries({
         plate: night ? mix('surface', 'accent', 78) : mix('accent', 'ink', 78),
         leaf: night ? mix('ink', 'highlight', 53) : mix('surface', 'highlight', 75),
@@ -54,6 +56,7 @@ function deriveTokens(_base, _seeds, mode, { get, mix }) {
         sky: night ? mix('highlight', 'sheet', 72) : mix('surface', 'highlight', 68),
         hill: mix('folio-plate', 'folio-sky', 38), flare: mix('gold', 'highlight', night ? 64 : 57),
         frame: night ? mix('surface', 'ink', 94) : mix('ink', 'accent', 84), glass: mix('sheet', 'ink', 92),
+        'send-ink': dim ? '#ffffff' : get('on-accent'),
         'frame-r': '38px', 'panel-r': '32px', 'photo-ink': mix('accent-ink', 'ink', 78), 'photo-paper': get('accent-soft'),
         record: `repeating-radial-gradient(circle, ${get('folio-plate')} 0 2px, ${get('folio-hill')} 2.3px 2.8px, ${get('folio-plate')} 3px 5px)`,
     }).map(([k, v]) => [`--lv-folio-${k}`, v]));
@@ -123,7 +126,7 @@ function renderShell(el) {
 
 export const kongmingFolio = {
     id: 'kongming-folio', name: '空明手札', version: '1.0.0', apiVersion: 1, author: 'KKM', description: '蓝晒封面、银杏、纸页风格的小手机。',
-    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'my-info.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'stage.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'fruit-time.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'word-card.css', 'translation.css', 'link-card.css', 'feed-follow.css', 'chat-header.css', 'file-pick.css', 'opening.css', 'bond.css', 'plaza.css', 'outlink.css', 'screens/avatar/box.css', 'looks/frames.css', 'looks/bubbles.css', 'screens/looks/looks.css'],
+    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'my-info.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'screens/life-meet/plot-blocks.css', 'stage.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'fruit-time.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'word-card.css', 'translation.css', 'link-card.css', 'feed-follow.css', 'chat-header.css', 'file-pick.css', 'opening.css', 'bond.css', 'plaza.css', 'outlink.css', 'screens/avatar/box.css', 'looks/frames.css', 'looks/bubbles.css', 'looks/bubble-design.css', 'screens/looks/looks.css', 'screens/looks/designer.css'],
     capabilities: {
         palettes: ['fern', 'plum'].map(id => ({ id, name: id === 'fern' ? '月台青' : '梅子灰', kind: 'builtin', day: seedsFor(id, 'day'), night: seedsFor(id, 'night') })),
         bubbles: BUBBLES, frames: FRAMES.map(({ id, name }) => ({ id, name })),

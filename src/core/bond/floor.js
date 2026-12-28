@@ -1,3 +1,4 @@
+import { bondReturns } from './plan.js';
 import { visitStoryGuide } from './floor-visits.js';
 import { storyBondEvents, storyBondPrompt } from './floor-story.js';
 import { bondReason, bondText, emptyBond, voidOpenVisits } from './state.js';
@@ -74,12 +75,14 @@ export function createFloorBond(floor, position) {
         if (source === 'clock' || source === 'none') return 0;
         return Date.parse(text?.replace(' ', 'T')) || 0;
     }
-    function read(s, index, events, { episodes = new Map(), arrivals } = {}) {
+    function read(s, index, events, { episodes = new Map(), arrivals, jobs } = {}) {
         const notes = storyBondEvents(s.rows, index, getBaseState(s.chatId).contacts, position.idsAt(s, index))
             .filter(event => event.bond.storyRequest || getSettings().rules.bondByThem !== false);
         const path = [...notes, ...events].sort((a, b) => a.floorIndex - b.floorIndex);
         const time = i => storyAt(s, i);
-        const plans = floorPlanReplay({ rows: s.rows, storyAt: time, episodes, arrivals });
+        const settings = getSettings();
+        const plans = floorPlanReplay({ rows: s.rows, storyAt: time, episodes, arrivals,
+            jobs: bondReturns(settings) ? jobs : undefined, stops: settings.rules.bondReturnStops });
         const bonds = replayBonds(path, id => aliasOf(s, id), time, index, plans);
         const met = new Set();
         for (let i = 0; i <= index; i++) {
@@ -115,11 +118,11 @@ export function createFloorBond(floor, position) {
             const attempt = planAttempt(plan, before, after, episodes.get(id));
             if (attempt) bond.planAttempt = attempt;
             const result = await session.commit(s.snapshot, { type: 'event', entry: {
-                id: 'bond:' + uuid(), events: [{ id: uuid(), threadId: id, bond }],
+                id: 'bond:' + uuid(), events: [{ id: uuid(), at: clock.now(), threadId: id, bond }],
             } });
             if (!result.ok) throw reject('好友关系保存失败，请刷新后重试');
             changed();
-            if (attempt) job = [s, result.snapshot, attempt, after, uuid()];
+            if (attempt && bondReturns(getSettings())) job = [s, result.snapshot, attempt, after, uuid()];
             return value;
         });
         if (job) void controller.writePlan?.(...job);
@@ -156,8 +159,16 @@ export function createFloorBond(floor, position) {
         announced.set(s.row, seen);
         const events = storyBondEvents(s.rows, s.index, getBaseState(s.chatId).contacts, position.idsAt(s, s.index));
         const received = events.filter(e => e.floorIndex === s.index && e.bond.storyRequest);
-        const arrivals = [];
-        const bonds = read(s, s.index, session.read({ through: s.index, limit: 0 }).events, { arrivals });
+        const arrivals = [], jobs = new Map();
+        const bonds = read(s, s.index, session.read({ through: s.index, limit: 0 }).events, { arrivals, jobs });
+        for (const [id, { attempt, relation }] of jobs) {
+            if (!bondReason(relation)) continue;
+            const target = scope({ threadId: id });
+            if (target?.snapshot) {
+                void controller.writePlan?.(target, target.snapshot, attempt, relation, uuid());
+                break;
+            }
+        }
         const seenPlans = announcedPlans.get(s.rows) ?? new Set();
         announcedPlans.set(s.rows, seenPlans);
         for (const { contactId, key, request, held } of arrivals) {

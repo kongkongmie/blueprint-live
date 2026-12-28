@@ -141,7 +141,6 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
             }));
         }));
     }
-    /** 备份里随身带着的图片和旧聊天放回用户文件，存档本身才不会越来越大。放不回去的留在存档里，照样能看。 */
     async function settle(data) {
         const images = new Map(), shards = [];
         const scan = value => {
@@ -155,8 +154,9 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
         scan(data);
         if (host.uploadUserFile) for (const [image, links] of images) {
             const [, type, body] = /^data:image\/(\w+);base64,(.*)$/i.exec(image);
-            const kind = links.some(([, key]) => /avatar/i.test(key)) ? 'avatar' : 'img';
-            const path = await host.uploadUserFile(`bp-live-${kind}-${makeId('in')}.${type.toLowerCase() === 'jpeg' ? 'jpg' : type.toLowerCase()}`, body).catch(() => '');
+            const bubble = links.some(([owner, key]) => key === 'src' && owner.kind === 'upload' && ['tl','tr','bl','br'].includes(owner.anchor));
+            const name = bubble ? `bp-live-img-bubble-${clock.now()}-${Math.random().toString(36).slice(2,10) || '0'}` : `bp-live-${links.some(([, key]) => /avatar/i.test(key)) ? 'avatar' : 'img'}-${makeId('in')}`;
+            const path = await host.uploadUserFile(`${name}.${type.toLowerCase() === 'jpeg' ? 'jpg' : type.toLowerCase()}`, body).catch(() => '');
             if (path) for (const [owner, key] of links) owner[key] = path;
         }
         if (host.save && host.writeArchiveShard) for (const list of shards) {

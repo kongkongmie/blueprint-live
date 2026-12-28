@@ -75,7 +75,9 @@ export function createDraftsApi(ctx) {
     }
 
     return {
-        getDrafts: threadId => structuredClone(getComposedState().threads[threadId]?.draftMessages ?? []),
+        /** sending：已经发出、正等回复，界面当发出的消息显示。 */
+        getDrafts: threadId => structuredClone(getComposedState().threads[threadId]?.draftMessages ?? [])
+            .map(d => (ctx.floor?.isSending(d.id) ? { ...d, sending: true } : d)),
         /** 回车：进待发送区。返回草稿记录。 */
         queueDraft: (threadId, payload) => queueDraft(threadId, payload),
         /** 撤回一条待发送。 */

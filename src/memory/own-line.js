@@ -2,7 +2,8 @@
 const WORDS = { 状态: 'mood', 狀態: 'mood', 拍一拍: 'pat' };
 export const OWN_WORDS = { 改状态: 'mood', 改拍一拍: 'pat' };
 const WORD_OF = Object.fromEntries(Object.entries(OWN_WORDS).map(([word, key]) => [key, word]));
-export const OWN_LIMIT = { mood: 20, pat: 16 };
+export const OWN_LIMIT = { mood: 24, pat: 20 }; // 拍一拍是每个后缀的字数
+export const PAT_MAX = 3;
 
 const NAME = Object.keys(WORDS).join('|');
 const OPEN = '[\\[［【（(]', CLOSE = '[\\]］】）)]';
@@ -14,10 +15,19 @@ const tail = new RegExp(`^(.*\\S)\\s*(${OPEN}\\s*改\\s*(?:${NAME})\\s*[:：][^\
 const self = new Set(['我', '自己', 'TA', 'ta', '本人', '{{char}}']);
 const quotes = /^[「『“"'‘]+|[」』”"'’]+$/g;
 
-/** 清洗成一小句：换行、竖线、尖括号、花括号都去掉，照抄来的格式说明也去掉。 */
+/** 拍一拍存成一行，几个后缀用｜隔开；以前只写一个的照样认。 */
+export const patList = text => String(text ?? '').split(/[｜|]/).map(part => part.trim()).filter(Boolean);
+
+/** 清洗成一小句：换行、竖线、尖括号、花括号都去掉，照抄来的格式说明也去掉。拍一拍留下隔开后缀的竖线。 */
 export function cleanOwn(key, value) {
-    const text = String(value ?? '').replace(/[（(][^（()）]*(?:字内|字以内|省略|不改|清掉|名字下面|后面|单独一行)[^（()）]*[)）]?/g, '')
-        .replace(/[｜|<>＜＞{}\s]+/g, ' ').trim().replace(quotes, '').trim();
+    if (key !== 'pat') return cleanLine(key, value);
+    const parts = patList(dropNotes(value)).map(part => cleanLine(key, part)).filter(Boolean);
+    const real = parts.length > 1 ? parts.filter(part => !NONE.test(part) && !SAME.test(part)) : parts;
+    return [...new Set(real)].slice(0, PAT_MAX).join('｜');
+}
+const dropNotes = value => String(value ?? '').replace(/[（(][^（()）]*(?:字内|字以内|省略|不改|清掉|名字下面|后面|单独一行|随机出一个)[^（()）]*[)）]?/g, '');
+function cleanLine(key, value) {
+    const text = dropNotes(value).replace(/[｜|<>＜＞{}\s]+/g, ' ').trim().replace(quotes, '').trim();
     return Array.from(text).slice(0, OWN_LIMIT[key]).join('').trim();
 }
 const NONE = /^(?:无|没有|暂无|空|清空|清掉|清除|取消|none)[。.]?$/i;
@@ -45,6 +55,8 @@ export function ownLine(source, speaker = '') {
     rest = rest.replace(/^[*_\x60]+/, '').replace(/[*_\x60\s]+$/, '');
     if (match[2] && !/^[:：「『“"]/.test(rest)) return null; // 「把状态改成忙」是平常说话
     const colon = /^([^:：｜|=＝「『“"]{0,24})[:：｜|=＝][*_\x60\s]*[:：]?\s*(.*)$/.exec(rest);
+    // 没写冒号、直接列了几个后缀的，竖线前面不是名字
+    if (colon && key === 'pat' && colon[1].trim() && /^[｜|]/.test(rest.slice(colon[1].length))) return { key, word, who: '', body: rest };
     if (colon) {
         const who = colon[1].replace(/^[\s@（(]+|[\s）)*_]+$/g, '');
         return who && !spaced && !/^[\s@（(]/.test(colon[1]) ? null : { key, word, who: who === speaker || self.has(who) ? '' : who, body: colon[2] };

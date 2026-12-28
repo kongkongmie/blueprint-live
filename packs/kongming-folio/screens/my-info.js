@@ -62,7 +62,7 @@ export function myInfo(el, ctx) {
         ${override}
         ${btn('call', '<span>主脑怎么叫我</span><b>' + esc(data.brain.get().callMe || '设置称呼') + '</b>', 'lv-info-call')}
         ${btn('net', '<span>网名</span><b>' + esc(current.netName || '起个网名') + '</b>', 'lv-info-call')}
-        ${btn('own:pat', '<span>拍一拍</span><b>' + esc(data.own.inspect('me').pat.text || '写后缀') + '</b>', 'lv-info-call')}
+        ${btn('own:pat', '<span>拍一拍</span><b>' + esc(data.own.inspect('me').pat.text.replaceAll('｜', ' / ') || '写后缀') + '</b>', 'lv-info-call')}
         <div class="lv-info-actions">${sub('身份列表')}${action('new', '新建备用身份')}</div>
         ${identityGroups(items).map(card).join('')}</div>`;
     wearOn(el, ctx);

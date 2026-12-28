@@ -11,6 +11,7 @@ export function createFloorContext(ctx) {
     const session = createFloorSession({ host, isEnabled: () => kernel.isEnabled(), scripted: true });
     const state = {
         pending: undefined,
+        sending: new Set(), // 正等回复的草稿编号：整轮写完才从存档清掉，这期间算已发出
         largePromptConfirmation: undefined,
         focus: null, // 回看的历史楼 { index, row, latestRow }；null = 跟随最新楼
         lastLock: null, // 上一次锁住的原因代号，给诊断看

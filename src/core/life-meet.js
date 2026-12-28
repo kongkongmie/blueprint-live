@@ -7,6 +7,7 @@ import { createTurnView } from './life-meet/turn-view.js';
 import { createTurnJournal } from './life-meet/turn-journal.js';
 import { createTavernGeneration } from './life-meet/tavern-generation.js';
 import { createMeetTurns } from './life-meet/turns.js';
+import { createMeetRemoval } from './life-meet/removal.js';
 import { createMeetCloseout } from './life-meet/closeout.js';
 
 export { lifeMeetError, sameChat, clean as cleanMeetText } from './life-meet/meet-shared.js';
@@ -24,7 +25,9 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
     const generation = createTavernGeneration(ctx, controls, journal);
     const { openingContext } = generation;
     const { send, change, stop, appendPair, openVisit } = createMeetTurns(ctx, controls, journal, view, generation);
-    const { leave, recover, status } = createMeetCloseout(ctx, controls, view, journal);
+    const removal = createMeetRemoval(ctx, controls);
+    const { leave, recover, status } = createMeetCloseout(ctx, controls, view, journal, removal);
+    const { listMeets, removeMeet, collectMeet } = removal;
     const { capsuleOf } = view;
     let off = [], retry = null;
     const active = () => {
@@ -42,7 +45,7 @@ export function createLifeMeet({ me, host, kernel, store, bus, clock, scheduler,
     return {
         /** localNovel：独立版自己写长文；digest：把这次见面压成总结；ensureCard：没有角色卡就建一张。 */
         setHelpers(helpers) { Object.assign(state, helpers); },
-        api: { image: view.image, pages: view.pages, active, dedicatedChat, isDedicatedChat, contactName, route, enter, send, change, stop, leave, recover, status, readMeet, updateMeet },
+        api: { image: view.image, pages: view.pages, active, dedicatedChat, isDedicatedChat, contactName, route, enter, send, change, stop, leave, recover, status, readMeet, updateMeet, listMeets, removeMeet, collectMeet },
         appendPair, openVisit, idle: () => st?.idle(), capsuleOf, openingContext, rows, current: () => state.session,
         replyFloors: () => rows().flatMap((row, index) => row.extra?.[MARK]?.role === 'reply' ? [index] : []),
         paused, frozen, hasSession: () => state.ownerPending || !!controls.observed(), ownsChat: () => sameChat(current(), controls.observed()?.chatKey),

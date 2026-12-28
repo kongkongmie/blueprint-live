@@ -1,5 +1,7 @@
 // 聊天里穿什么：气泡款和头像框。内核只认记号，长相由版式包画；认不出的记号由版式包当作没选。
-export const OWN = 'own'; // 自己写的样式
+import { cleanBubbleRecipe, cleanBubbleStyles, isBubbleStyle } from './bubble-recipe.js';
+import { cleanBubbleCss } from './own-css.js';
+export const OWN = 'own'; // 自己做 / 高级 CSS
 export const NO_FRAME = 'none'; // 联系人单独不要框；全局不要就是空
 
 export const cleanLook = id => (typeof id === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(id) ? id : '');
@@ -16,7 +18,15 @@ export function cleanDress(raw) {
 export function lookFor(prefs, side, contact = null) {
     const own = side === 'ta' ? cleanDress(contact?.dress) : {};
     const frame = own.frame || cleanLook(prefs?.[key('frame', side)]);
-    return { bubble: own.bubble || cleanLook(prefs?.[key('bubble', side)]), frame: frame === NO_FRAME ? '' : frame };
+    const bubble = own.bubble || cleanLook(prefs?.[key('bubble', side)]);
+    const base = { bubble, frame: frame === NO_FRAME ? '' : frame };
+    if (isBubbleStyle(bubble)) {
+        const saved = cleanBubbleStyles(prefs?.bubbleStyles).find(s => s.id === bubble);
+        const other = side === 'me' ? 'ta' : 'me';
+        return saved ? {...base, bubble: OWN, saved: bubble, recipe: saved.design[side] ?? (!saved.css[side] ? saved.design[other] : null), css: saved.css[side] || (!saved.design[side] ? saved.css[other] : '')} : {...base, bubble:'soft'};
+    }
+    if (bubble === OWN && prefs?.bubbleDesign?.[side]) { base.recipe = cleanBubbleRecipe(prefs.bubbleDesign[side]); base.css = cleanBubbleCss(prefs.bubbleCss)[side]; }
+    return base;
 }
 
 /** 现在选着哪一款气泡（给选择界面打勾）。整台手机设成实色时，实的只有 TA 那边。 */

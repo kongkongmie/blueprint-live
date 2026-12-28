@@ -20,7 +20,6 @@
 #bp-live-root .lv-drawversions img {display:block;width:100%;height:58px;object-fit:cover;border-radius:2px;}
 #bp-live-root .lv-drawactions {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;}
 #bp-live-root .lv-drawactions .lv-btn {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;}
-#bp-live-root .lv-drawkey > summary {min-height:40px;padding:8px 0;color:var(--lv-accent-ink);font-size:calc(14px*var(--lv-fs));cursor:pointer;}
 #bp-live-root .lv-drawcheck {display:flex;align-items:center;gap:9px;min-height:36px;color:var(--lv-ink-2);font-size:calc(14px*var(--lv-fs));}
 #bp-live-root .lv-drawcheck input {flex:none;width:18px;height:18px;margin:0;}
 #bp-live-root .lv-drawnumbers {display:grid;grid-template-columns:1fr 1fr;gap:12px;}

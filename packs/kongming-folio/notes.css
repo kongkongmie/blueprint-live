@@ -5,7 +5,7 @@
 #bp-live-root[data-text="xl"] {--lv-fs:1.27;}
 /* 地方固定的几处不跟着长 */
 #bp-live-root :is(.lv-status, .lv-capsule, .lv-home-date) {--lv-fs:1;}
-#bp-live-root[data-text="xl"] :is(.lv-dock, .lv-homeapps) {--lv-fs:1.13;}
+#bp-live-root[data-text="xl"] .lv-dock {--lv-fs:1.13;}
 #bp-live-root .lv-sizes {display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--lv-border);border-radius:var(--lv-r-m);overflow:hidden;}
 #bp-live-root .lv-sizes button {display:grid;grid-template-rows:34px auto;justify-items:center;align-items:end;gap:3px;min-height:72px;padding:8px 0 10px;border:0;border-radius:0;background:var(--lv-clear);color:var(--lv-ink-2);}
 #bp-live-root .lv-sizes button + button {border-inline-start:1px solid var(--lv-border-soft);}

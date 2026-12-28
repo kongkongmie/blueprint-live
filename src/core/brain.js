@@ -253,7 +253,7 @@ export function createBrain(ctx) {
         const told = ctx.morning?.told(), posted = ctx.daily?.told(), won = profile.feats ? ctx.feats.untold() : [];
         turn.featIds = won.map(feat => feat.id);
         const composed = ctx.getComposedState(undefined, BRAIN);
-        const own = ownPrompt(settings, composed.contacts, [BRAIN], now);
+        const own = ownPrompt(settings, composed.contacts, [BRAIN], now, undefined, hot);
         turn.avatarChoices = choicesFor(composed, BRAIN, now);
         const built = assembleRequest(settings, BRAIN, {
             avatar_rules: turn.avatarChoices.render,

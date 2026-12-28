@@ -1,3 +1,7 @@
+import { getBudgetStatus } from '../../realtime/budget.js';
+import { resolveZoneParts } from '../../realtime/clocks.js';
+import { bondReturns } from './plan.js';
+
 export function createLifeVisits(ctx, stage) {
     const { store, kernel, host, bus, getComposedState, subApi, bond, lifeMeet } = ctx;
     let ui, transition, running = false, attempted = null, homeRequired = false;
@@ -5,12 +9,17 @@ export function createLifeVisits(ctx, stage) {
         const lifeId = store.getLifeId();
         if (!ui?.open() || !kernel.isEnabled() || kernel.isFrozen?.() || !store.getSettings().lives?.[lifeId]
             || lifeMeet.hasSession() || host.chatLoading?.() || (homeRequired && !ui.home())) return null;
+        const settings = store.getSettings();
+        const life = settings.lives[lifeId];
+        const canPlan = () => bondReturns(settings) && subApi.status({ manual: false }).backgroundAllowed
+            && getBudgetStatus({ phone: life.phone, settings,
+                dateStr: resolveZoneParts(ctx.clock.now(), { offsetMinutes: ctx.offsetMinutes }).dateStr }).remaining > 0;
         const view = getComposedState();
         if (Object.values(view.contacts).some(c => c.meetingSession?.active)
             || [ctx.api.call.get(), ctx.api.stay.get()].some(s => s && s.phase !== 'ended')) return null;
         homeRequired = false;
         const visit = Object.entries(view.threads).flatMap(([contactId, thread]) => view.contacts[contactId]
-            ? (thread.bond?.visits ?? []).filter(v => v.status === 'open').map(v => ({ ...v, contactId })) : [])
+            ? (thread.bond?.visits ?? []).filter(v => v.status === 'open' && (!v.bondPlan || canPlan())).map(v => ({ ...v, contactId })) : [])
             .sort((a, b) => a.at - b.at)[0];
         return visit && { ...visit, lifeId, key: JSON.stringify([lifeId, visit.contactId, visit.id]) };
     }
@@ -26,12 +35,17 @@ export function createLifeVisits(ctx, stage) {
             if (!await lifeMeet.idle() || !valid()) return;
             const controller = new AbortController();
             transition = { controller, valid };
-            await display.show(visit, controller.signal);
+            const choice = await display.show(visit, controller.signal);
+            if (choice === 'gone' && !controller.signal.aborted && valid()) {
+                attempted = visit.key;
+                await bond.api.settleVisit(visit.contactId, visit.id, 'gone', visit.lifeId);
+                return;
+            }
             if (controller.signal.aborted || !valid() || !await lifeMeet.idle() || !valid()) return;
             transition = null;
             attempted = visit.key;
-            const kind = subApi.status({ manual: false }).configured ? 'stage' : 'novel';
-            const { sessionId } = await lifeMeet.api.enter({ ...visit, visit: true, kind, validateVisit: valid });
+            const kind = visit.bondPlan || subApi.status({ manual: false }).configured ? 'stage' : 'novel';
+            const { sessionId } = await lifeMeet.api.enter({ ...visit, visit: visit.encounter ? 'encounter' : visit.bondPlan ? 'bond' : true, kind, validateVisit: valid });
             homeRequired = true;
             let opening;
             try {
@@ -47,7 +61,7 @@ export function createLifeVisits(ctx, stage) {
             const cancelled = transition?.controller.signal.aborted;
             transition = null;
             running = false;
-            if (cancelled) wake();
+            if (cancelled || (attempted === visit.key && next()?.key !== visit.key)) wake();
         }
     }
 

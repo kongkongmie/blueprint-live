@@ -1,3 +1,4 @@
+import { clearBondPlan } from './plan.js';
 import { voidOpenVisits } from './state.js';
 
 export const expiringBond = bond => bond?.theirs === 'blocked' && bond.until > 0;
@@ -14,6 +15,7 @@ export async function expireBonds(scope, now, bus) {
             bond.until = 0;
             if (bond.mine === 'ok') {
                 delete p.threads[id].bondSince;
+                clearBondPlan(p, id);
                 voidOpenVisits(bond);
             }
         }

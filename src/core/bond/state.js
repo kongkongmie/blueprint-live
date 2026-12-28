@@ -23,7 +23,7 @@ export const bondText = reason => reason === 'blocked' ? '消息已发出，但�
 
 export function publicBondPhone(phone) {
     if (!phone || !Object.values(phone.threads).some(t => t.bond)) return phone;
-    const threads = Object.fromEntries(Object.entries(phone.threads).map(([id, { bond, bondSince, bondPlan, ...thread }]) => [id, thread]));
+    const threads = Object.fromEntries(Object.entries(phone.threads).map(([id, { bond, bondSince, bondPlan, bondContactAt, ...thread }]) => [id, thread]));
     return { ...phone, threads };
 }
 

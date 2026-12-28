@@ -59,8 +59,8 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
         rail();
         const persona = api.persona();
         left.innerHTML = `<input type="search" aria-label="搜索名字或正文" placeholder="搜名字，或正文里的一句话" value="${esc(query)}">
-        ${shelf === 'often' ? `<div class="lv-w-line">回信篇幅 <div class="lv-w-seg">${['少','常','多'].map((s, i) => {
-            const amount = ['less','normal','more'][i];
+        ${shelf === 'often' ? `<div class="lv-w-line">回信篇幅 <div class="lv-w-seg">${['少','常','多','随性'].map((s, i) => {
+            const amount = ['less','normal','more','free'][i];
             return btn('amount:' + amount, s, chosen(api.getAmount() === amount));
         }).join('')}</div></div>
         ${picker('persona', '主脑人格', all.filter(t => t.persona).map(t => [t.id, t.persona]), persona)}` : ''}

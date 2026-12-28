@@ -246,7 +246,7 @@ export function createFeedService(ctx) {
             const run = async () => {
                 // 手动刷新由旁白写所有人，联系人的小号归属都要交代。
                 const altKeys = settings.feed.alts === false ? [] : Object.keys(view.contacts).filter(id => view.contacts[id].kind !== 'group');
-                const { text, actionIds } = feedContext(view, ids, settings, altKeys);
+                const { text, actionIds, people } = feedContext(view, ids, settings, altKeys);
                 const profile = resolveContactProfile(contact);
                 const userName = user().name, netName = myNet(view);
                 const story = lifeId !== 'brain' && (!contact || isContactHomeChat(contact, home)) ? storyNow() : null;
@@ -260,9 +260,11 @@ export function createFeedService(ctx) {
                     ...(story?.chatHistory ?? []).map(row => row.speaker + '：' + publicText(row.text)),
                     ...recent.filter(m => m.deliveryState === 'sent').slice(-8).map(m => messageLine(m, contact.name, userName)), text,
                 ].filter(Boolean).join('\n');
+                // 资料里提到名字的人也算看得见
+                const seen = Object.values(view.contacts).filter(c => c.kind !== 'group' && c.name.length > 1 && !view.hiddenCardIds?.has(c.id) && archive.includes(c.name)).map(c => c.id);
                 const news = await realCandidates({ search, timers: kernel.timers, settings: settings.feed, posts: read()?.posts,
                     text: recent.slice(-8).map(m => m.text).filter(Boolean).join('\n'), persona: profile.persona });
-                const { messages } = buildFeedRequest(settings, { userName, charName: contact?.name, archive, layer, feed: view.feed,
+                const { messages } = buildFeedRequest(settings, { userName, charName: contact?.name, archive, layer, feed: view.feed, contacts: view.contacts, people: [...new Set([...people, ...seen])],
                     real: news.length ? { mode: settings.feed.realNews, items: news } : null });
                 kernel.guard();
                 if (lifeId === 'brain' && store.getLifeId() !== lifeId) reject('手机已切换，本次刷新已放弃');
@@ -315,10 +317,10 @@ export function createFeedService(ctx) {
     };
 }
 
-export function buildFeedRequest(settings, { userName, charName, archive, layer, real, feed }) {
+export function buildFeedRequest(settings, { userName, charName, archive, layer, real, feed, contacts, people }) {
     return buildTask(settings, 'feed', {
         source: () => archive,
-        task: tpl => feedBlock(tpl, settings, 'feed_refresh_task', { altOwner: settings.feed.alts === false ? '' : '联系人', floor: !!layer, feed,
+        task: tpl => feedBlock(tpl, settings, 'feed_refresh_task', { altOwner: settings.feed.alts === false ? '' : '联系人', floor: !!layer, feed, contacts, people,
             real: real && { mode: real.mode, content: realLines(real.items) } }),
     }, { userName, charName });
 }

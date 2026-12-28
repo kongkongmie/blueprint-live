@@ -24,6 +24,12 @@ export function groupMessages(messages) {
     return items;
 }
 
+/** 同层等回复时，发出的那几条还留在草稿里：算已发出，不算待发送。 */
+export function splitDrafts(data, contactId) {
+    const all = data.getDrafts?.(contactId) ?? [];
+    return { sending: all.filter(d => d.sending), waiting: all.filter(d => !d.sending) };
+}
+
 export function collectMessages({ data, contactId, loadedShards, optimistic }) {
     const archivedMsgs = [];
     const archivedSeen = new Set();
@@ -38,7 +44,9 @@ export function collectMessages({ data, contactId, loadedShards, optimistic }) {
     const stored = data.getMessages(contactId).filter(m => !archivedSeen.has(m.id));
     const have = new Set(stored.map(m => m.id));
     const extra = [...optimistic.values()].filter(m => !have.has(m.id) && !archivedSeen.has(m.id));
-    const drafts = (data.getDrafts?.(contactId) ?? []).map(d => ({
+    const { sending, waiting } = splitDrafts(data, contactId);
+    for (const { sending: _, ...m } of sending) if (!optimistic.has(m.id) && !have.has(m.id)) extra.push({ ...m, from: 'me', deliveryState: 'sent' });
+    const drafts = waiting.map(d => ({
         ...d,
         from: 'me',
         deliveryState: 'draft',

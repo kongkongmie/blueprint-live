@@ -48,7 +48,7 @@ export function chatHeading({ ctx, data, select }, v, { c, name, lifeGroup, cont
 }
 
 export function resumeBanner({ meeting, data, id }) {
-    return (meeting ? btn('resume-meet', '回到线下模式', 'lv-recap') : inCall(data, id) ? btn('call', icon('handset', 14) + '还在通话，点这里回去', 'lv-recap') : inStay(data, id) ? btn('stay-back', icon('stay', 15) + '还在一起待着，点这里回去', 'lv-recap') : '');
+    return (meeting ? '' : inCall(data, id) ? btn('call', icon('handset', 14) + '还在通话，点这里回去', 'lv-recap') : inStay(data, id) ? btn('stay-back', icon('stay', 15) + '还在一起待着，点这里回去', 'lv-recap') : '');
 }
 
 export function headerHandlers(page) {

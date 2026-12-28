@@ -6,7 +6,7 @@ export function bondPrompt(settings, id, fields = {}) {
     return renderTemplate(resolvePrompt(id, settings).text, fields);
 }
 
-export async function askBond(ctx, { lifeId, scope, contactId, purpose, input = '', bondTask, allowEmpty }) {
+export async function askBond(ctx, { lifeId, scope, contactId, purpose, input = '', bondTask, allowEmpty, priority = 'interactive' }) {
     const { kernel, store, subApi, getSettings, clock } = ctx;
     const controller = new AbortController();
     const untrack = kernel.requests.track(controller);
@@ -24,7 +24,7 @@ export async function askBond(ctx, { lifeId, scope, contactId, purpose, input = 
             now: clock.now(), offsetMinutes: ctx.offsetMinutes, budget: ctx.budgetTokens,
             input, bondTask, generatedInput: true,
         });
-        const result = await subApi.request({ messages, purpose, manual: false, priority: 'interactive', allowEmpty, signal: controller.signal });
+        const result = await subApi.request({ messages, purpose, manual: false, priority, allowEmpty, signal: controller.signal });
         if (!controller.signal.aborted && kernel.isEnabled() && store.getLifeId() === lifeId) return result.text;
     } catch (error) {
         if (!controller.signal.aborted && store.getLifeId() === lifeId && kernel.isEnabled()) throw error;

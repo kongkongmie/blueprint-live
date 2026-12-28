@@ -23,7 +23,7 @@
 #bp-live-root .lv-sheet [data-nick] {min-width:0;overflow-wrap:anywhere;}
 #bp-live-root .lv-sheet .lv-nickrow :is(h2,b) {min-width:0;text-wrap:balance;font:400 calc(19px*var(--lv-fs))/1.5 var(--lv-font-title);}
 #bp-live-root .lv-sheet [data-nick] small {color:var(--lv-ink-2);}
-#bp-live-root .lv-sheet :is(.lv-nickedit,[data-act="journal:relation"]),#bp-live-root .lv-contactline > .lv-citybtn {min-width:40px;min-height:40px;}
+#bp-live-root .lv-sheet :is(.lv-nickedit,[data-act="journal:relation"]) {min-width:40px;min-height:40px;}
 #bp-live-root .lv-sheet input[name=nickname],#bp-live-root .lv-search input {min-height:40px;}
 #bp-live-root .lv-page:is([data-page=list],[data-page=contacts]) .lv-search {padding-block:2px;}
 #bp-live-root .lv-top .lv-nickinput + small {margin-top:5px;font-size:calc(12px*var(--lv-fs));}
@@ -37,7 +37,10 @@
 #bp-live-root .lv-contactpage .lv-who {padding:16px 8px 4px;}
 #bp-live-root .lv-contactpage .lv-who h2 {font:500 calc(23px*var(--lv-fs))/1.5 var(--lv-font-title);}
 #bp-live-root .lv-contactpage > section {background:var(--lv-surface);border:1px solid var(--lv-border);border-radius:16px;padding:0 14px;margin:12px 0;}
-#bp-live-root .lv-contactpage .lv-cardrow {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:54px;padding:8px 0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap;}
+#bp-live-root :is(.lv-contactpage,.lv-message-actions) .lv-cardrow {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:54px;padding:8px 0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap;}
+#bp-live-root .lv-message-actions:has(.lv-cardrow) {display:block;}
+#bp-live-root button.lv-meet-compose {flex:none;width:100%;text-align:left;color:var(--lv-accent-ink);font-size:calc(13px*var(--lv-fs));cursor:pointer;}
+#bp-live-root .lv-meet-compose > span {display:flex;align-items:center;width:100%;height:40px;padding-inline:11px;border:1px solid var(--lv-border);border-radius:var(--lv-r-pill);background:var(--lv-sheet);}
 #bp-live-root .lv-cardrow + :is(.lv-cardrow,details) {border-top:1px solid var(--lv-border);}
 #bp-live-root .lv-cardrow > span {flex:1;overflow:hidden;text-overflow:ellipsis;text-align:right;color:var(--lv-ink-muted);font-size:.88em;}
 #bp-live-root .lv-cardrow img {width:34px;height:34px;object-fit:cover;border-radius:6px;margin-left:4px;}
@@ -52,6 +55,12 @@
 #bp-live-root .lv-chatcheck i::after {content:"";display:block;width:18px;height:18px;border-radius:50%;background:var(--lv-surface);}
 #bp-live-root .lv-chatcheck[aria-checked=true] i {background:var(--lv-accent);}
 #bp-live-root .lv-chatcheck[aria-checked=true] i::after {margin-left:auto;}
+#bp-live-root .lv-levelrow {display:grid;gap:8px;padding:14px 0;}
+#bp-live-root .lv-levelrow + .lv-levelrow {border-top:1px solid var(--lv-border);}
+#bp-live-root .lv-levelrow b {font-weight:inherit;}
+#bp-live-root .lv-levelrow small {float:right;color:var(--lv-ink-muted);font-size:.88em;}
+#bp-live-root .lv-levelrow .lv-bp-seg {grid-template-columns:repeat(5,1fr);gap:2px;padding:4px;}
+#bp-live-root .lv-levelrow .lv-bp-seg .lv-btn {min-width:0;min-height:38px;padding:0;white-space:nowrap;}
 #bp-live-root .lv-contactdanger,#bp-live-root .lv-contactdanger .lv-bond-actions {display:grid;gap:8px;}
 #bp-live-root .lv-contactdanger :is([data-act=erase],[data-act="relation:block"],[data-act="relation:remove"]) {color:var(--lv-danger);}
 

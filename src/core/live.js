@@ -33,6 +33,7 @@ import { createFontApi } from './api-font.js';
 import { createDressApi } from './dress/api.js';
 import { createSavesApi } from './api-saves.js';
 import { createContactsApi } from './api-contacts.js';
+import { createContactLevelApi } from './contact-level.js';
 import { createDraftsApi } from './api-drafts.js';
 import { createStickersApi } from './api-stickers.js';
 import { createShareApi } from './api-share.js';
@@ -58,7 +59,8 @@ import { createStoryRecordModule } from './api-story-record.js';
 import { createStoryImportModule } from './api-story-import.js';
 import { createArchiveModule } from './api-archive.js';
 import { createLorePeople } from './lore-people.js';
-import { prepareAvatar, prepareBackground } from './avatar-upload.js';
+import { prepareAvatar, prepareBackground, prepareBubbleSticker } from './avatar-upload.js';
+import { BUBBLE_IMAGE } from '../ui/looks/bubble-recipe.js';
 import { createVisionAdapter } from '../transport/adapters/vision.js';
 import { createVisionApi, dropStaleKey } from './api-vision.js';
 import { visibleSettings } from './visible-settings.js';
@@ -89,10 +91,6 @@ import { createPrivacyLock } from './privacy-lock.js';
 import { createPowerSwitch } from './power-switch/index.js';
 import { createPowerSaveApi } from './power-switch/save-api.js';
 import { LINE_TEST_LIMIT } from '../transport/reply-limits.js';
-
-export const EVENTS = ['bond:changed', 'bond:request', 'bond:visit', 'ready', 'feats:did', 'feats:changed', 'feats:news', 'brain:changed', 'brain:knowledge', 'enabled:changed', 'chat:switched', 'message:queued', 'message:added', 'message:updated', 'message:typing', 'call:changed', 'call:incoming', 'draw:changed', 'arrival:landed', 'mail:changed', 'stay:changed', 'diary:changed', 'morning:changed', 'daily:changed',
-    'turn:debouncing', 'turn:status', 'agreement:changed', 'chronicle:changed', 'contact:changed', 'meet:requesting', 'meet:started', 'meet:ended', 'meet:failed', 'transport:progress', 'storage:error', 'storage:saved', 'image:missed', 'theme:changed', 'pack:changed', 'story:guard',
-    'realtime:tick', 'world:changed', 'weather:changed', 'prompt:changed', 'summary:created', 'draft:changed', 'stickers:changed', 'story-import:changed', 'archive:created', 'profile-deck:changed', 'peek:changed', 'privacy-lock:changed', 'floor:changed', 'context:changed', 'lives:changed', 'save:notice', 'session:frozen', 'lifeMeet:entered', 'lifeMeet:left', 'lifeMeet:started', 'lifeMeet:text', 'lifeMeet:committed', 'lifeMeet:stopped', 'lifeMeet:failed', 'lifeMeet:recovered', 'lifeStory:clean'];
 
 export function createLive({ host, version = '', clock = createRealClock(), logger: baseLogger = console, maxTokens, budgetTokens = null, fetchImpl = null, offsetMinutes, peekRandom, dailyRandom, bondRandom, drawOptions, updates = null, crypto = host?.window?.crypto ?? globalThis.crypto } = {}) {
     const { rows: errors, logger } = rememberErrors(baseLogger, () => clock.now());
@@ -375,6 +373,13 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             return prepareBackground(file, host, () => kernel.guard());
         },
         uploadAvatar: file => prepareAvatar(file, host),
+        async uploadBubbleSticker(file) {
+            kernel.guard();
+            const src = await prepareBubbleSticker(file, host, () => kernel.guard());
+            if (!src) throw new Error('贴纸上传失败，请换一张小图');
+            if (BUBBLE_IMAGE.test(src)) await store.mutateSettings(s => { (s.drawImageFiles ??= {})[src.split('/').pop()] = clock.now(); });
+            return src;
+        },
         getPhoneState: () => publicBondPhone(publicCardPhone(ctx.arrivals.sealed(store.getPhoneState()), store, host)),
         getCurrentHomeChat: () => host.getHomeChatRef?.() ?? null,
         getTransportStatus: () => subApi.status(),
@@ -417,6 +422,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
             status: () => store.getLifeId() == null ? floor.status() : { active: false, enabled: kernel.isEnabled(), unsupportedGroup: false },
         },
         ...createContactsApi(ctx),
+        ...createContactLevelApi(ctx),
         ...createSavesApi(ctx),
         ...createNotebookApi(ctx),
         ...createFontApi(ctx),

@@ -73,3 +73,11 @@
 #bp-live-root .lv-staylines p {margin:0;font:400 calc(15px*var(--lv-fs))/1.7 var(--lv-font-title);overflow-wrap:anywhere;}
 @media (max-height:700px) {#bp-live-root .lv-stayclock {margin-bottom:18px;font-size:64px;} #bp-live-root .lv-stayface {width:104px;height:104px;} #bp-live-root .lv-stayface .lv-stayportrait {width:82px;height:82px;} #bp-live-root .lv-staysay {height:100px;padding-top:12px;}}
 @media (prefers-reduced-motion:reduce) {#bp-live-root .lv-staysay p {animation:none;transition:none;}}
+
+#bp-live-root .lv-ambient {display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 16px;max-width:100%;flex-wrap:wrap;color:var(--lv-ink-2);}
+#bp-live-root .lv-staypage:not([data-phase=running],[data-phase=paused]) .lv-ambient,
+#bp-live-root[data-keyboard=yes] .lv-ambient,#bp-live-root .lv-ambient:empty {display:none;}
+#bp-live-root .lv-ambient :is(button,select) {display:flex;align-items:center;gap:5px;width:auto;min-height:40px;padding:0 6px;border:0;background:var(--lv-clear);color:var(--lv-accent-ink);font-size:calc(13px*var(--lv-fs));cursor:pointer;}
+#bp-live-root .lv-ambient select {appearance:auto;color:var(--lv-ink-2);}
+#bp-live-root .lv-ambient option {background:var(--lv-surface);color:var(--lv-ink);}
+#bp-live-root .lv-ambient input {width:clamp(58px,20vw,94px);height:34px;margin:0;accent-color:var(--lv-accent);cursor:pointer;}

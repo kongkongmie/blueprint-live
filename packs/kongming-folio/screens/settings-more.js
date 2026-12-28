@@ -31,7 +31,8 @@ export function moreSettings(env) {
                 + sub('你在哪') + `<form class="lv-inlineform" data-form="city"><input name="city" maxlength="40" aria-label="所在地城市" value="${esc(v.location.city || '')}" placeholder="写城市名，例如上海、京都"><button class="lv-paperbtn">保存</button></form><div class="lv-options">${btn('locate-ip', '按网络估计城市', 'lv-paperbtn')}</div><p class="lv-note">城市只用来看天气和算远近。现实时间一直跟着这台设备走，开不开代理都不影响。</p>`
                 + sub('纪念日') + annivList + '<form class="lv-inlineform" data-form="anniv"><input name="title" maxlength="40" aria-label="纪念日名称" placeholder="如：初遇纪念"><input name="date" maxlength="12" aria-label="纪念日日期" placeholder="2027-01-01 或 01-01"><button class="lv-paperbtn">添加</button></form>' },
             chat: { title: '聊天与记忆', note: '每次带多少旧消息、写法和提示词', html: () => btn('notebook-settings', 'TA 的小本本怎么带、怎么记', 'lv-paperbtn')
-                + (data.bond ? sw('toggle-bond', 'TA 会删好友、拉黑你', '', v.rules.bondByThem !== false) : '')
+                + (data.bond ? sw('toggle-bond', 'TA 会删好友、拉黑你', '', v.rules.bondByThem !== false)
+                    + sw('toggle-bond-return', '断开后 TA 会来找我', '', v.rules.bondReturn !== false) : '')
                 + (data.peek ? sw('toggle-peek-secret', 'TA 手机里有辱追备忘录', '', v.rules.peekSecret !== false) : '')
                 + `<label class="lv-field">每次回信带上最近多少条（50–300）<input type="number" name="phoneHistoryLimit" min="50" max="300" step="1" value="${v.rules.phoneHistoryLimit ?? 50}" data-setting></label>
                 <label class="lv-field">聊天里留多少条 <output data-hot-limit>${v.rules.hotMessageLimit ?? 300} 条</output><input type="range" min="100" max="1000" step="50" value="${v.rules.hotMessageLimit ?? 300}" name="hotMessageLimit" data-setting></label>
@@ -55,6 +56,7 @@ export function moreSettings(env) {
             'request-log': () => ui.navigate('request-log'),
             'manage-prompts': () => openWorkshop(el, ctx),
             'toggle-story-history': async () => { await data.updateSettings({ rules: { storyHistory: { enabled: !history.enabled } } }); ui.refresh(); },
+            'toggle-bond-return': async () => { await data.bond.setReturns(v.rules.bondReturn === false); ui.refresh(); },
             'toggle-bond': async () => { await data.updateSettings({ rules: { bondByThem: v.rules.bondByThem === false } }); ui.refresh(); },
             'toggle-peek-secret': async () => { await data.updateSettings({ rules: { peekSecret: v.rules.peekSecret === false } }); ui.refresh(); },
             'toggle-met': async () => { await data.updateSettings({ rules: { onlyAddMetInStory: !v.rules.onlyAddMetInStory } }); ui.refresh(); },

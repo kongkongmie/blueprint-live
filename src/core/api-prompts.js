@@ -3,7 +3,8 @@ import { describePromptModules, lintPrompt, previewPrompt, previewScene } from '
 import { makeId } from '../storage/schema.js';
 import { SCENES, defaultLayout, normalizeLayouts, validateLayout } from '../memory/prompt-layout.js';
 // api 子模块：外部可管理提示词（列出 / 取当前 / 覆写 / 重置 / 导入导出）。
-import { PROMPT_AMOUNTS, exportPromptBundle, listPromptTemplates, promptBase, resolvePrompt, validatePromptLabels, validatePromptOverrides } from '../memory/prompts.js';
+import { PROMPT_AMOUNTS } from '../memory/person-level.js';
+import { exportPromptBundle, listPromptTemplates, promptBase, resolvePrompt, validatePromptLabels, validatePromptOverrides } from '../memory/prompts.js';
 
 export function createPromptsApi(ctx) {
     const { store, bus, getSettings } = ctx;

@@ -102,7 +102,9 @@ export function parseBondPlan(raw) {
         const hours = hoursOf(match[1]);
         if (hours === null) continue;
         const source = undecorate(match[2]);
-        const act = actionOf(source);
+        const chance = /^偶遇\s*[:：]\s*(.+)$/.exec(source);
+        const act = chance ? actionOf('来找你：' + chance[1]) : actionOf(source);
+        if (chance && act) act.encounter = true;
         if (act?.kind === 'request' || act?.kind === 'visit') plan.push({ hours, act });
         else {
             const body = /^寄信\s*[:：]\s*(.+)$/.exec(source)?.[1];

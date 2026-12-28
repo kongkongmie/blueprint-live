@@ -1,15 +1,15 @@
 import { meetAvatar, meetLife } from '../../storage/life-chats.js';
-import { putNote } from '../../memory/notebook.js';
+import { decideNote, putNote } from '../../memory/notebook.js';
 import { VIEW, lifeMeetError, sameChat, chatExists, forgetMissingChat, clone, clean } from './meet-shared.js';
 
 const DIGEST_WAIT = 90_000; // 散场时等总结最多这么久
 
-export function createMeetCloseout({ st, kernel, store, bus, clock, state }, controls, { collect }, { syncSavedRows, rollback }) {
+export function createMeetCloseout({ st, kernel, store, bus, clock, state }, controls, { collect }, { syncSavedRows, rollback }, { removeLocked, collectLocked }) {
     const { rows, checkSession, checkReadySession, clear, bound, persist, restore, finish, requireHost, lock, read, pause, emit, current, verifyOwner } = controls;
 
-    async function leave({ sessionId }) {
+    async function close({ sessionId }, useDigest) {
         await controls.verifyOwner();
-        checkSession(sessionId);
+        if (useDigest) checkSession(sessionId);
         state.opening = true;
         try {
             await controls.verifyOwner(true);
@@ -20,9 +20,13 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
             clear();
             const segments = await collect(true);
             const visible = segments.filter(segment => !rows()[segment.floor]?.is_system);
+            if (!visible.length && !useDigest) {
+                const result = await removeLocked(state.session);
+                return { ...await finishReturn(false), ...result };
+            }
             bound();
             // 全是长文：每段自带摘要，接起来就行。有对戏：整段对话压成一则总结，没写成就用现有的。
-            const digest = visible.some(s => s.kind === 'stage') && await state.digest?.({ signal: AbortSignal.timeout(DIGEST_WAIT) }).catch(() => '');
+            const digest = useDigest && visible.some(s => s.kind === 'stage') && await state.digest?.({ signal: AbortSignal.timeout(DIGEST_WAIT) }).catch(() => '');
             kernel.guard();
             bound();
             const summary = digest || visible.map(s => s.capsule).filter(Boolean).join('\n');
@@ -49,7 +53,12 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
                     thread.hotMessages.push({ id: sessionId, from: contactId, kind: 'text', text, capsule, createdAt: at,
                         visibility: 'private', deliveryState: 'read', origin: 'live' });
                     thread.lifeMeetLastAt = at;
-                    if (summary) putNote(thread, { category: '经历', text: text.slice(0, 240) }, 'life-meet', at);
+                    if (summary) {
+                        const note = { category: '经历', text: text.slice(0, 240) };
+                        if (decideNote(thread.notebook ?? [], note).action === 'ADD') {
+                            putNote(thread, note, 'life-meet', at).meetSessionId = sessionId;
+                        }
+                    }
                 });
                 bus.emit('message:added', { lifeId, threadId: contactId, messageId: sessionId });
             }
@@ -110,12 +119,25 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
             }
             await controls.verifyOwner(true);
             if (!await st.idle()) throw lifeMeetError('HOST_BUSY', '酒馆正在生成');
-            const returning = action === 'return' || state.session.leaving;
-            if (!returning && action !== 'rollback') throw lifeMeetError('INVALID_ACTION', '未知恢复操作');
+            if (!['return', 'collect', 'discard', 'rollback'].includes(action)) throw lifeMeetError('INVALID_ACTION', '未知恢复操作');
             const missing = state.session.chatKey && !await chatExists(st, state.session.chatKey);
-            if (returning || missing) return await finishReturn(missing);
+            const collectAndReturn = action === 'collect' || action === 'return' && !missing;
+            if (state.session.leaving) return await finishReturn(missing);
+            const saved = meetLife(store.getSettings(), state.session.lifeId)?.meets?.[state.session.sessionId];
+            if (collectAndReturn && missing && saved?.segments?.length) {
+                const capsule = await collectLocked(state.session);
+                return { ...await finishReturn(true), capsule };
+            }
+            if (action === 'discard' || collectAndReturn && missing) {
+                const result = await removeLocked(state.session);
+                return { ...await finishReturn(missing), ...result };
+            }
+            if (missing) return await finishReturn(true);
+            const continueOrCollect = async () => collectAndReturn
+                ? close({ sessionId: state.session.sessionId }, false)
+                : status();
             await verifyOwner(true);
-            if (state.retryCommit && state.session.pending) {
+            if (!collectAndReturn && state.retryCommit && state.session.pending) {
                 try { await state.retryCommit(); }
                 catch (error) {
                     error.recoveryRequired = true;
@@ -139,7 +161,7 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
                 pause();
                 state.segments = await collect();
                 emit('recovered');
-                return status();
+                return await continueOrCollect();
             }
             const life = meetLife(store.getSettings(), state.session.lifeId);
             const binding = life?.dedicatedChats?.[state.session.contactId];
@@ -164,7 +186,7 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
             pause();
             state.segments = await collect();
             emit('recovered');
-            return { ...await status(), text };
+            return { ...await continueOrCollect(), text };
         } finally { state.opening = false; }
     }
 
@@ -176,8 +198,10 @@ export function createMeetCloseout({ st, kernel, store, bus, clock, state }, con
         return { sessionId: s.sessionId, lifeId: s.lifeId, contactId: s.contactId, chatKey: s.chatKey,
             phase: (active ? state.job?.phase : null) ?? (!active || s.pending || s.leaving || s.chatKey && !sameChat(current(), s.chatKey) ? 'recovery' : 'ready'), text: s.restoredText,
             intent: s.intent, place: s.place, sky: s.sky, kind: s.kind, ...(s.visit && { visit: true }),
-            segments: active && (!s.chatKey || sameChat(current(), s.chatKey)) ? await collect() : view?.sessionId === s.sessionId ? view.segments : [] };
+            segments: active && !s.pending && (!s.chatKey || sameChat(current(), s.chatKey)) ? await collect()
+                : (view?.sessionId === s.sessionId && view.segments?.length ? view.segments // 旁观的页面以刚读到的为准，自己的存档可能还停在开场
+                    : meetLife(store.getSettings(), s.lifeId)?.meets?.[s.sessionId]?.segments) ?? [] };
     }
 
-    return { leave, recover, status };
+    return { leave: args => close(args, true), recover, status };
 }

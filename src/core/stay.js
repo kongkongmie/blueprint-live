@@ -1,3 +1,4 @@
+import { createAmbient } from './ambient/index.js';
 import { assertCanChat, bondReason } from './bond/state.js';
 // 一起待着：开始时一次请求写好整段，之后只按起止时刻放出来，不再请求。只走副 API。
 // 进行中的存在 phone.stayNow；待满、提前结束、进线下模式、切走人生、关总开关都会收尾，变成聊天里的一张卡片。
@@ -44,6 +45,7 @@ export function createStay(ctx) {
 
     const open = () => !!stay && stay.phase !== 'ended';
     const running = () => stay?.phase === 'running';
+    const ambient = createAmbient(() => running() && kernel.isEnabled() && stayElapsed(stay, clock.now()) < stay.minutes * MINUTE);
     const changed = () => bus.emit('stay:changed', { threadId: stay?.contactId, phase: stay?.phase });
     const quietly = promise => void promise.catch(error => logger.warn?.('[蓝图Live] 一起待着没存上', error));
     const record = () => { const { id, contactId, what, goal, minutes, startedAt, pausedAt, pausedMs, script, poked, heard, talk } = stay;
@@ -100,10 +102,11 @@ export function createStay(ctx) {
             if (script.beats.filter(beat => beat.kind === 'say').length < 3) throw new LiveError('unknown', '没有收到内容，再试一次');
             Object.assign(mine, { phase: 'running', busy: false, script, startedAt: clock.now(), pausedAt: 0, pausedMs: 0, poked: 0, stirred: 0, heard: [], ...talking.fresh() });
             passed = 0;
+            ambient.begin();
             arm();
             quietly(save());
         } catch (error) {
-            if (stay === mine && turn === controller) mine.error = error?.message || '没连上，再试一次';
+            if (stay === mine && turn === controller) { ambient.reset(); mine.error = error?.message || '没连上，再试一次'; }
         } finally {
             untrack();
             if (turn === controller) turn = null;
@@ -121,6 +124,7 @@ export function createStay(ctx) {
         const now = clock.now(), began = was.phase === 'running';
         // 锁屏睡过了头，也按说好的那一刻结束
         was.endedAt = was.pausedAt || (began ? Math.min(now, was.startedAt + was.pausedMs + was.minutes * MINUTE) : now);
+        ambient.finish(began && stayElapsed(was, was.endedAt) >= was.minutes * MINUTE);
         Object.assign(was, { phase: 'ended', busy: false });
         waiting?.abort(new LiveError('cancelled', '不等了'));
         if (began) {
@@ -156,10 +160,10 @@ export function createStay(ctx) {
         end: lifeId => (open() && stay.lifeId === lifeId ? finish() : undefined),
         with: contactId => open() && stay.contactId === contactId,
         api: {
-            options: () => ({ kinds: { ...STAY_KINDS }, minutes: [...STAY_MINUTES] }),
+            options: () => ({ ambient: ambient.api, kinds: { ...STAY_KINDS }, minutes: [...STAY_MINUTES] }),
             get: snapshot,
             /** 立刻返回；稿子写好才开始计时，没写成时 error 有话，可以 retry。 */
-            async start(contactId, { what = 'any', minutes = 25, goal = '' } = {}) {
+            async start(contactId, { what = 'any', minutes = 25, goal = '', sound = 'off' } = {}) {
                 kernel.guard();
                 if (!subApi.status({ manual: false }).configured) throw new LiveError('unconfigured', '一起待着要先接好模型，去设置里接一下');
                 if (bondReason(store.getPhoneState()?.threads[contactId]?.bond)) await assertCanChat(ctx, contactId);
@@ -173,12 +177,13 @@ export function createStay(ctx) {
                     throw new LiveError('rejected', '你正和别人一起待着，请先结束');
                 }
                 stay = { id: makeId('stay', clock.now()), lifeId, contactId, what, minutes, goal: String(goal ?? '').replace(/\s+/g, ' ').trim().slice(0, 80), phase: 'preparing', error: '' };
+                ambient.prepare(sound);
                 void write();
                 return snapshot();
             },
             async retry() {
                 kernel.guard();
-                if (stay?.phase === 'preparing' && !stay.busy) void write();
+                if (stay?.phase === 'preparing' && !stay.busy) { ambient.prepare(); void write(); }
                 return snapshot();
             },
             /** 点一下 TA：先出写好的话，用完了只有动静。 */
@@ -221,6 +226,6 @@ export function createStay(ctx) {
             },
             end: () => finish(true),
         },
-        module: { id: 'stay', activate: () => quietly(recover()), deactivate: async () => { stop(); try { await finish(); } catch (error) { logger.warn?.('[蓝图Live] 一起待着没存上', error); } } },
+        module: { id: 'stay', activate: () => quietly(recover()), deactivate: async () => { ambient.reset(); stop(); try { await finish(); } catch (error) { logger.warn?.('[蓝图Live] 一起待着没存上', error); } } },
     };
 }

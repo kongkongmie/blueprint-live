@@ -197,7 +197,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
             await verifyOwner(true);
             const missing = dedicated && existing && !await chatExists(st, existing) ? existing : null;
             const chatKey = dedicated ? (!missing && existing) || newChatKey(avatar, contact.name, uuid) : null;
-            const setup = { ...(visit && { visit }), kind, place: clean(place), intent: cleanIntent(intent), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
+            const setup = { ...(visit && { visit: ['encounter', 'bond'].includes(visit) ? visit : true }), kind, place: clean(place), intent: cleanIntent(intent), sky: String(sky ?? ''), weather: clean(weather), length: [400, 800, 1500].includes(length) ? length : 800 };
             if (chatKey && chatKey.avatar !== avatar) throw lifeMeetError('CHAT_CHANGED', '角色卡与专属聊天绑定不符');
             await verifyOwner(true);
             if (chatKey && (!existing || missing)) {
@@ -229,7 +229,7 @@ export function createMeetSession({ host, st, win, kernel, store, bus, clock, sc
                     throw lifeMeetError('CHAT_CHANGED', '专属聊天绑定已变化');
                 }
                 target.meets ??= {};
-                target.meets[state.session.sessionId] = { id: state.session.sessionId, contactId, ...setup, segments: [] };
+                target.meets[state.session.sessionId] = { id: state.session.sessionId, contactId, chatKey, at: state.session.at, taggedRows: true, ...setup, segments: [] };
                 if (!chatKey) return;
                 if (missing) forgetMissingChat(target, lifeId, contactId, missing);
                 if (old && old.avatar !== avatar) {

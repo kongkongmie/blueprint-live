@@ -14,6 +14,7 @@ import { choicesFor, resolveChoice, chosenFace } from './avatar/choices.js';
 import { myNet } from './net-name.js';
 import { hangOwn, myPat, ownPrompt, takeOwn } from './own/state.js';
 import { parseReply } from '../memory/line-protocol.js';
+import { dropEchoes } from '../memory/echo-lines.js';
 import { buildChatMessages } from '../memory/prompt-builder.js';
 import { clockText } from '../memory/relative-time.js';
 import { resolvePhoneClock, upcomingAnniversaries } from '../realtime/clocks.js';
@@ -56,6 +57,8 @@ export function createCadenceModule(ctx) {
     /** TA 改状态的几行挂到这一轮的气泡上；own 留下没处挂的，等着挂到用户那条。 */
     const withOwn = (turn, parsed, view) => !parsed.own ? parsed
         : { ...parsed, own: hangOwn(parsed.bubbles, takeOwn(parsed.own, view.contacts, turn.threadId, clock.now())) };
+    /** 和近聊里 TA 说过的长句一字不差的去掉；这一轮自己已经冒出来的不拿来比。 */
+    const noEcho = (turn, parsed, thread) => ({ ...parsed, bubbles: dropEchoes(parsed.bubbles, (thread?.hotMessages ?? []).filter(m => m.from === 'me' || m.turnId !== turn.turnId), turn.userMsgIds) });
     const bilingual = (contact, parsed) => contact?.bilingual ? withTranslations(parsed) : parsed;
     const ownChanged = changes => { for (const { id } of changes) bus.emit('contact:changed', { contactId: id }); };
 
@@ -185,7 +188,7 @@ export function createCadenceModule(ctx) {
                         turn.recallTrace = { layer: 'local', attempts: ['local'], hits: [] };
                     }
                     turn.avatarChoices = choicesFor(fresh, turn.threadId, clock.now());
-                    const own = ownPrompt(settings, fresh.contacts, group?.participantIds ?? [turn.threadId], clock.now(), { user: fresh.user, name: me.name });
+                    const own = ownPrompt(settings, fresh.contacts, group?.participantIds ?? [turn.threadId], clock.now(), { user: fresh.user, name: me.name }, eff.threads[turn.threadId]?.hotMessages);
                     const prompt = buildChatMessages({
                         can: own.can, avatarChoices: turn.avatarChoices,
                         feedRound, storyOpening: turn.storyOpening, tavernPersona: me.tavernPersona,
@@ -247,15 +250,15 @@ export function createCadenceModule(ctx) {
                 const known = (state, contact) => chatStickers(stickers, contact, state.threads[turn.threadId]?.hotMessages).knownNames();
                 if (turn.lifeId === BRAIN) {
                     const brain = getComposedState(turn.chatId, BRAIN), contact = brain.contacts[BRAIN];
-                    return withOwn(turn, bilingual(contact, ctx.brain.parse(text, { speaker: contact?.name, stickers: known(brain, contact), innerVoice: turn.promptMeta?.innerVoiceRuleTokens > 0 }, turn)), { contacts: { [BRAIN]: contact } });
+                    return withOwn(turn, noEcho(turn, bilingual(contact, ctx.brain.parse(text, { speaker: contact?.name, stickers: known(brain, contact), innerVoice: turn.promptMeta?.innerVoiceRuleTokens > 0 }, turn)), brain.threads[BRAIN]), { contacts: { [BRAIN]: contact } });
                 }
                 const view = getComposedState(turn.chatId, turn.lifeId ?? null);
                 const contact = view.contacts[turn.threadId] ?? null;
-                if (isLifeGroup(contact)) return withOwn(turn, parseGroupReply(splitFeed(stripThinking(text)).text, view.groups[turn.threadId], view.contacts, known(view, contact), [turn.promptMeta?.userLabel, myNet(view)]), view);
+                if (isLifeGroup(contact)) return withOwn(turn, noEcho(turn, parseGroupReply(splitFeed(stripThinking(text)).text, view.groups[turn.threadId], view.contacts, known(view, contact), [turn.promptMeta?.userLabel, myNet(view)]), view.threads[turn.threadId]), view);
                 const bond = turn.bondChat ? takeBond(text, { kinds: ['delete', 'block'] }) : { text, act: null };
                 const bondAct = ['delete', 'block'].includes(bond.act?.kind) ? bond.act : null;
-                return { ...withOwn(turn, bilingual(contact, parseReply(bond.text, { speaker: contact?.name, stickers: known(view, contact),
-                    innerVoice: turn.promptMeta?.innerVoiceRuleTokens > 0 })), view), bondAct, cleanText: bond.text };
+                return { ...withOwn(turn, noEcho(turn, bilingual(contact, parseReply(bond.text, { speaker: contact?.name, stickers: known(view, contact),
+                    innerVoice: turn.promptMeta?.innerVoiceRuleTokens > 0 })), view.threads[turn.threadId]), view), bondAct, cleanText: bond.text };
             },
             afterBubbles: async turn => {
                 const act = turn.reply.bondAct;

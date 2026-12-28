@@ -5,7 +5,7 @@ const SAVE_BACKOFF_MS = [0, 40, 100];
 export function createTurnJournal({ host, st, kernel, state }, { rows, bound, refresh, persist, verifyOwner }) {
     function mark(row, pending, role) {
         row.extra ??= {};
-        row.extra[MARK] = { id: pending.id, role };
+        row.extra[MARK] = { id: pending.id, role, sessionId: state.session.sessionId };
     }
 
     function tagged(row, pending, role) {

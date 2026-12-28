@@ -5,6 +5,7 @@ import { LiveError } from '../errors.js';
 import { splitFeed } from '../../social/feed-protocol.js';
 import { parseReply, stripThinking } from '../../memory/line-protocol.js';
 import { chatStickers } from '../../stickers/sent.js';
+import { dropEchoes } from '../../memory/echo-lines.js';
 import { withTranslations } from '../../memory/translation.js';
 import { matchQuote } from '../../memory/message-format.js';
 import { clockText } from '../../memory/relative-time.js';
@@ -44,7 +45,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
     function replyFrom(s, bubbles, history, innerVoice) {
         const now = clock.now();
         const time = timeAt(s.rows, s.index, roundsOf(s.row) + 1).text;
-        const pat = myPat(ctx.getComposedState(s.chatId).user);
+        const me = ctx.getComposedState(s.chatId).user;
         const messages = [];
         const patches = [];
         for (let bubble of bubbles) {
@@ -62,7 +63,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
             const quoteId = quoteKeyword ? matchQuote([...history, ...messages.map(m => ({ ...m, deliveryState: 'sent' }))], quoteKeyword) : null;
             const hit = bubble.kind === 'sticker' && !bubble.words && stickers ? chatStickers(stickers, s.contact, history).resolve(bubble.sticker) : null;
             messages.push({
-                ...storable(payload), ...(bubble.kind === 'poke' && pat), ...(quoteId ? { quoteId } : {}), ...(hit ? { stickerId: hit.stickerId } : {}),
+                ...storable(payload), ...(bubble.kind === 'poke' && myPat(me)), ...(quoteId ? { quoteId } : {}), ...(hit ? { stickerId: hit.stickerId } : {}),
                 ...(innerVoice && voice ? { innerVoice: voice } : {}),
                 id: uuid(), threadId: s.thread.id, from: bubble.from ?? 'peer', speaker, threadName: s.thread.name,
                 ...(s.group ? { visibility: 'group', threadName: s.thread.name } : {}),
@@ -133,6 +134,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                     }
                     if (action === 'send') {
                         optimistic = input;
+                        if (useDraftIds) state.sending = new Set(input.map(m => m.id));
                         for (const message of input) bus.emit('message:queued', { threadId: thread.id, message: toPhoneMessage(message, s) });
                     }
                     const visionPatches = [];
@@ -176,7 +178,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                     const groupResult = s.group ? splitFeed(stripThinking(result.text)) : null;
                     const parsed = s.group ? parseGroupReply(groupResult.text, prompt.group, getBaseState(s.chatId).contacts, names, [prompt.meta.userLabel, myNet(getBaseState(s.chatId))])
                         : (s.contact?.bilingual ? withTranslations : same => same)(parseReply(relationship.text, { speaker: s.contact?.name, stickers: names, innerVoice: prompt.meta.innerVoiceRuleTokens > 0 }));
-                    const swapped = webShares(parsed.bubbles, feeds), bubbles = swapped.bubbles;
+                    const swapped = webShares(dropEchoes(parsed.bubbles, prior, input.map(m => m.id)), feeds), bubbles = swapped.bubbles;
                     sharedUrl = swapped.sharedUrl;
                     const ready = await resolveFloorFaces(ctx, prompt, bubbles, thread, prior);
                     controller.signal.throwIfAborted();
@@ -228,11 +230,13 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
             if (caught) bus.emit('feats:did', { act: 'caught' });
             return view(args);
         } catch (error) {
+            if (optimistic.length) state.sending = new Set(); // 先认回草稿，再通知界面重画
             const failure = controller.signal.aborted ? reject('当前聊天、楼层、候选或开关已变化，操作已结束') : error;
             if (optimistic.length) bus.emit('turn:status', { threadId: thread.id, status: 'failed', error: { kind: failure.kind ?? 'unknown', message: failure.message } });
             throw failure;
         } finally {
             if (state.pending === controller) state.pending = null;
+            if (optimistic.length) state.sending = new Set();
             bus.emit('message:typing', { threadId: thread.id, typing: false });
         }
     }

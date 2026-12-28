@@ -14,7 +14,7 @@ const SERVICES = {
     cards: true,
     drawKey: true,
     imageCleanup: true,
-    lifeMeet: new Set(['scope', 'saveCard', 'syncCard', 'open', 'restore', 'create', 'verify', 'readSaved',
+    lifeMeet: new Set(['scope', 'saveCard', 'syncCard', 'open', 'restore', 'create', 'verify', 'readSaved', 'removeRows',
         'waitForNativeSave', 'wear', 'takeOffLeftover', 'send', 'generate', 'swipe', 'refresh']),
     lines: new Set(['list', 'save', 'remove', 'test', 'resolve', 'upsert', 'setDefault', 'clear']),
 };

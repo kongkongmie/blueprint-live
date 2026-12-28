@@ -48,7 +48,7 @@ export function createTavernGeneration({ me, host, st, store, kernel, clock, sta
         const relationship = bondRelationship(thread?.bond, contact.name);
         const content = [
             relationship && renderTemplate(resolvePrompt('bond_context', settings).text, { relationship }),
-            state.session.visit && index === state.session.start && renderTemplate(resolvePrompt('bond_visit_open', settings).text, { ...state.session, charName: contact.name }),
+            state.session.visit && index === state.session.start && renderTemplate(resolvePrompt(state.session.visit === 'encounter' ? 'bond_encounter_open' : 'bond_visit_open', settings).text, { ...state.session, charName: contact.name }),
             block('life_meet_world_contact', contact.cardOriginName && contact.cardOriginName !== contact.name && state.session.chatKey?.avatar === contact.cardAvatar),
             opening && labeled(settings, 'place', state.session.place),
             opening && !automaticOpening(user) && labeled(settings, 'intent', state.session.intent),

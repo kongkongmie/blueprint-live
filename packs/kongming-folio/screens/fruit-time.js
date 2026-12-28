@@ -1,3 +1,4 @@
+import { soundField } from './ambient/controls.js';
 // 果实时间：人生首页的陪伴入口。计时、脚本、完成记录和成就都复用 stay，不另外启动请求。
 import { shownName } from '../../../src/apps/kit.js';
 import { btn, empty, esc, go, heading, icon, portrait } from '../parts.js';
@@ -25,7 +26,8 @@ export function fruitTime(el, ctx, route) {
         return stayPage(el, ctx, current().contactId, { backPath: target, backText: '回果实时间', again: () => ui.navigate(target), fruit: true });
     }
     let contactId = same && available(data).some(c => c.id === previous.contactId) ? previous.contactId : available(data)[0]?.id;
-    const { kinds, minutes: choices } = data.stay.options();
+    const { ambient, kinds, minutes: choices } = data.stay.options();
+    let sound = ambient?.get().kind;
     const focusKinds = Object.entries(kinds).filter(([key]) => ['work', 'study', 'read', 'tidy', 'any'].includes(key));
     let what = same && focusKinds.some(([k]) => k === previous.what) ? previous.what : 'study';
     let minutes = same && choices.includes(previous.minutes) ? previous.minutes : 25, goal = '', busy = false, error = '', alive = true;
@@ -51,16 +53,17 @@ export function fruitTime(el, ctx, route) {
             <button type="button" class="lv-btn lv-fruit-person" data-act="choose" aria-label="选择陪伴联系人">${portrait(contact, '', data.getContactAvatar?.(contact.id) ?? '')}<span><small>和谁一起</small><b>${esc(shownName(contact))}</b></span>${icon('right', 17)}</button>
             <fieldset class="lv-staypick" data-four><legend>专注时长</legend>${choices.map(n => radio('minutes', n, `${n} 分`, n === minutes)).join('')}</fieldset>
             <fieldset class="lv-staypick lv-fruit-kinds"><legend>做什么</legend>${focusKinds.map(([key, text]) => radio('what', key, text, key === what)).join('')}</fieldset>
+            ${soundField(ambient, sound)}
             <label class="lv-field lv-fruit-goal">这轮要做什么（可选）<input name="goal" maxlength="80" value="${esc(goal)}" autocomplete="off" placeholder="读完这一章…"></label>
             <p class="lv-stayerror" role="alert" ${error ? '' : 'hidden'}>${esc(error)}</p>
             <button type="submit" class="lv-btn lv-primary lv-fruit-start" ${busy || !ctx.isEnabled() ? 'disabled' : ''}>${busy ? '正在准备…' : '开始专注 ' + icon('arrow', 17)}</button><p class="lv-fruit-foot">开始时请求一次；计时期间不会自动追加请求。</p></form>`);
         wire(el, { choose: () => pickContact(ctx, '和谁一起专注？', id => { if (!inScope() || busy) return; contactId = id; paint(); }) }, {
             input: e => { if (e.target.name === 'goal') goal = e.target.value; },
-            change: e => { if (e.target.name === 'what') what = e.target.value; if (e.target.name === 'minutes') { minutes = Number(e.target.value); el.querySelector('[data-fruit-time]').textContent = `${pad(minutes)}:00`; } },
+            change: e => { if (e.target.name === 'sound') sound = e.target.value; if (e.target.name === 'what') what = e.target.value; if (e.target.name === 'minutes') { minutes = Number(e.target.value); el.querySelector('[data-fruit-time]').textContent = `${pad(minutes)}:00`; } },
             submit: async () => {
                 if (busy || !inScope() || !ctx.isEnabled() || !available(data).some(c => c.id === contactId)) return;
                 busy = true; error = ''; paint();
-                try { await data.stay.start(contactId, { what, minutes, goal }); if (inScope() && ctx.isEnabled()) ui.navigate(target + '/session'); }
+                try { await data.stay.start(contactId, { sound, what, minutes, goal }); if (inScope() && ctx.isEnabled()) ui.navigate(target + '/session'); }
                 catch (e) { error = e?.message ?? String(e); busy = false; if (inScope()) paint(); }
             },
         });

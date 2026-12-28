@@ -1,4 +1,4 @@
-import { readingSize, scale, sizeLabel } from './reading-size.js';
+import { readingSize, scale, readingWindow, toggleReading } from './reading-size.js';
 import { watchArt } from './illustrations.js';
 import { nativeBlock, reading } from './modules.js';
 import { mountFrames } from './frames.js';
@@ -92,7 +92,7 @@ export function createMeetView(context, weather) {
     const note = () => s.error && !(s.recovery && s.error === '上次写到一半中断了') ? `<p class="lv-mnote" role="status">${esc(s.error)}</p>` : '';
     const scene = () => `<div class="lv-scene" data-sky="${s.sky}" data-shade="${skyInfo(s.sky)?.[2] ? 'night' : 'day'}" style="--lv-lift:-${active() && stage() ? 0 : LIFT[s.sky] ?? 0}%">${photo(ctx, s.sky)}</div>`;
     const header = () => `<header class="lv-meetbar">${button('back', I.back, 'aria-label="返回聊天"')}${active() ? (
-        button('size', I.type, 'aria-label="调整字号"'))
+        button('size', I.type, 'aria-label="阅读：字号与背景透明度"'))
         + `<div class="lv-style">${Object.entries(ways).map(([k, v]) => button('way:' + k, v, pressed(k === s.way))).join('')}</div>`
         + (stage() ? button('eye', I.eye, pressed(s.think) + ' aria-label="显示 TA 的心声"') : '')
         + (card || s.recovery ? '' : button('leave', '散场', 'class="lv-part"'))
@@ -133,7 +133,7 @@ export function createMeetView(context, weather) {
     }
     function pen() {
         if (card) return '';
-        if (s.recovery && !s.busy) return `<footer class="lv-pen">${note()}<div class="lv-mtools lv-broken"><span>上次写到一半中断了</span>${button('rollback', '接着写')}${button('return', '放弃这一轮并返回')}</div></footer>`;
+        if (s.recovery && !s.busy) return `<footer class="lv-pen">${note()}<div class="lv-mtools lv-broken"><span>${s.segments.length ? '收好会留下已写好的段落。' : '还没有写好的段落。'}</span>${button('rollback', '接着写')}${s.segments.length ? button('collect', '收好并返回') + button('discard', '这次不要了') : button('discard', '不写了，返回')}</div></footer>`;
         if (s.busy) return `<footer class="lv-pen">${s.writing && !stage() ? '<p class="lv-mwait">长文写得久，常要一两分钟。可以先去别的页面，写好了会留在这里。</p>' : ''}<div class="lv-mtools">${s.writing ? '正在写…' + button('stop', '停止') : s.leaving ? '正在收好这段故事…' : '请稍候…'}</div></footer>`;
         if (s.visitOpening) return `<footer class="lv-pen">${note()}${button('start', '重试 TA 的开场')}</footer>`;
         const start = s.segments.length ? '' : button('start', stage() ? '让 TA 先开口' : '直接开始写', s[s.way].trim() ? 'hidden' : '');
@@ -175,6 +175,7 @@ export function createMeetView(context, weather) {
         const old = reader(), top = old?.scrollTop || 0;
         const follow = scroll === 'end' || (scroll === 'follow' && old && near(old));
         const prev = find('.lv-scene'), row = find('.lv-skyrow');
+        const opening = find('.lv-novel .lv-mpaper:empty');
         const keep = prev?.dataset.sky === s.sky;
         page.dataset.think = s.think ? 'on' : 'off';
         page.style?.setProperty('--lv-reading', scale(s.size));
@@ -187,9 +188,15 @@ export function createMeetView(context, weather) {
             panel.replaceWith(prev);
         }
         const box = reader();
-        box.onscroll = () => find('.lv-meetbar').classList.toggle('lv-strip', box.matches('.lv-read') && box.scrollTop > 210);
+        // 重绘会卸下再挂回窗景，先让浏览器记录清晰态，首段才会渐入。
+        if (opening && find('.lv-novel .lv-mpaper:not(:empty)')) {
+            const novel = find('.lv-novel');
+            novel.classList.add('lv-unveiled');
+            void novel.offsetWidth;
+            novel.classList.remove('lv-unveiled');
+        }
         box.scrollTop = follow ? box.scrollHeight : scroll === 'start' ? 0 : top;
-        box.onscroll();
+
         const fresh = find('.lv-skyrow');
         if (fresh && row) { // 缩略图接着用，不闪
             for (const b of row.children) b.setAttribute('aria-pressed', b.dataset.m === 'sky:' + s.sky);
@@ -217,10 +224,8 @@ export function createMeetView(context, weather) {
         if (!context.frame) context.frame = win.requestAnimationFrame(stream);
     });
     s.size = readingSize(win);
-    function resize() {
-        s.size = readingSize(win, s.size);
-        page.style?.setProperty('--lv-reading', scale(s.size));
-        ui.toast(sizeLabel(s.size));
-    }
+    s.window = readingWindow(win);
+    page.style?.setProperty('--lv-window', s.window / 100);
+    const resize = () => toggleReading(page, win, s);
     return { find, paint, restock, resize };
 }

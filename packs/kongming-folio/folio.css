@@ -38,8 +38,6 @@
 
 #bp-live-root .lv-home .lv-weather {border:0;padding:5px 0;}
 #bp-live-root .lv-home .lv-apps {grid-template-columns:repeat(4,minmax(0,1fr));gap:15px 4px;}
-#bp-live-root .lv-appslot .lv-app span {color:var(--lv-accent);}
-#bp-live-root[data-icons="tile"] .lv-appslot .lv-app span {background:var(--lv-sheet);}
 #bp-live-root .lv-app .lv-feed-dot {right:2px;top:2px;width:10px;height:10px;}
 #bp-live-root .lv-dock button {flex:1;flex-direction:column;justify-content:center;gap:2px;font-size:calc(12px*var(--lv-fs));padding:4px;}
 #bp-live-root .lv-dock button span {display:flex;position:relative;}
@@ -77,7 +75,6 @@
 #bp-live-root .lv-save-row summary small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 #bp-live-root .lv-save-active {background:var(--lv-clear);box-shadow:inset 2px 0 var(--lv-accent);}
 #bp-live-root .lv-identity .lv-chip {background:var(--lv-clear);border:0;padding:0;}
-#bp-live-root .lv-sheet .lv-peek-entry {padding:8px 0;margin:6px 0;background:var(--lv-clear);}
 #bp-live-root .lv-sheet .lv-deck-intro {padding:8px 10px;margin:8px 0;background:var(--lv-sheet);border:0;}
 #bp-live-root .lv-sheet .lv-deck-pending {border-left:2px solid var(--lv-gold);}
 #bp-live-root .lv-formstack[data-form="edit-profile"] {gap:6px;padding-bottom:24px;}
@@ -325,10 +322,9 @@
 #bp-live-root .lv-brain-welcome > .lv-btn {display:flex;align-items:center;justify-content:center;gap:7px;width:220px;margin:0 auto;font-size:calc(15px*var(--lv-fs));}
 #bp-live-root .lv-brain-welcome > .lv-wallkey {margin-top:12px;border:1px solid var(--lv-border);border-radius:var(--lv-r-m);color:var(--lv-ink);}
 #bp-live-root .lv-brain-welcome > .lv-wallkey[aria-pressed=true] {border-color:var(--lv-accent);background:var(--lv-accent-soft);color:var(--lv-accent-ink);}
-#bp-live-root :is(.lv-brain,.lv-brain-welcome) :is(button,summary,input:not([type=checkbox])),#bp-live-root .lv-brain-link {min-height:44px;min-width:44px;}
-#bp-live-root :is(.lv-brain,.lv-brain-welcome) :focus-visible,#bp-live-root :is(.lv-brain-link,.lv-brain-entry):focus-visible {outline:2px solid var(--lv-accent);outline-offset:2px;}
+#bp-live-root :is(.lv-brain,.lv-brain-welcome) :is(button,summary,input:not([type=checkbox])) {min-height:44px;min-width:44px;}
+#bp-live-root :is(.lv-brain,.lv-brain-welcome) :focus-visible,#bp-live-root .lv-brain-entry:focus-visible {outline:2px solid var(--lv-accent);outline-offset:2px;}
 #bp-live-root :is(.lv-brain,.lv-brain-welcome) :disabled,#bp-live-root .lv-brain-entry:disabled {opacity:.55;cursor:default;}
-#bp-live-root .lv-page:has(.lv-brain-link) .lv-compose input {font-size:calc(16px*var(--lv-fs));}
 @media (prefers-reduced-motion:reduce) {
   #bp-live-root .lv-brain .lv-knob,#bp-live-root .lv-brain .lv-knob::after {transition:none;}
 }
@@ -411,7 +407,6 @@
 #bp-live-root .lv-bp [data-confirm] {margin-top:10px;padding-top:14px;}
 #bp-live-root .lv-bp [data-confirm] label {display:flex;align-items:center;gap:8px;margin:0;font-size:calc(14px*var(--lv-fs));font-weight:400;}
 #bp-live-root .lv-bp [data-confirm] .lv-btn {flex:1;border-radius:11px;font-size:calc(14.5px*var(--lv-fs));}
-#bp-live-root .lv-page:has(.lv-brain-link) .lv-top button {min-width:44px;min-height:44px;}
 #bp-live-root .lv-brain-welcome .lv-portrait {display:flex;}
 #bp-live-root .lv-delete-contact {display:block;margin:16px auto 0;min-height:44px;color:var(--lv-danger);}
 
@@ -446,11 +441,6 @@
 #bp-live-root .lv-whois > p { margin: 0; }
 
 /* 推荐配好的东西：识图助手。 */
-#bp-live-root .lv-recommend {margin:14px 0;padding:14px 16px;border:1px solid var(--lv-gold);border-radius:var(--lv-r-s);background:var(--lv-surface-a);}
-#bp-live-root .lv-recommend > small {display:block;color:var(--lv-gold);font-size:calc(12px*var(--lv-fs));letter-spacing:.08em;}
-#bp-live-root .lv-recommend > b {display:block;margin-top:2px;font:500 calc(17px*var(--lv-fs))/1.5 var(--lv-font-title);}
-#bp-live-root .lv-recommend > p {margin:4px 0 12px;color:var(--lv-ink-muted);font-size:calc(13.5px*var(--lv-fs));line-height:1.7;text-wrap:pretty;}
-#bp-live-root .lv-recommend.lv-done {border-color:var(--lv-border-soft);background:var(--lv-clear);}
 #bp-live-root .lv-sheet:has(.lv-ownfonts) h3 {margin:18px 0 8px;}
 #bp-live-root .lv-ownfonts {display:grid;gap:7px;margin:10px 0 4px;}
 #bp-live-root .lv-ownfonts button {display:flex;justify-content:space-between;gap:12px;min-height:42px;font-size:calc(13px*var(--lv-fs));text-align:left;}

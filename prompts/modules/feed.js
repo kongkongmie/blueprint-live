@@ -52,6 +52,11 @@ export default {
             name: '路人也发动态', stage: '动态', purpose: '「路人动态」选适中或多时追加。', variables: ['npcShare'],
             text: '- 朋友圈里约{{npcShare}}由熟人、路人（同事、店主、邻居……）发，写他们自己的名字，不私聊<user>。',
         },
+        feed_person_rules: {
+            name: '谁发得多谁发得少', stage: '动态', purpose: '聊天信息里单独设过「发动态多少」的人才追加，合成一行。', variables: ['posters'],
+            tips: '每一档的句子在「小标题表」里改。选了「不发」的人，就算模型写了新帖，手机也不收。',
+            text: '- 各人发新帖的习惯：{{posters}}。',
+        },
         feed_alt_rules: {
             name: '微博小号', stage: '动态', purpose: '让角色在小号上说真话。设置里关掉「角色会有小号」就不发。', variables: ['altOwner'],
             tips: '「真名（小号）」这个写法和四行格式是手机认的，别改；手机会自动换成昵称显示。',

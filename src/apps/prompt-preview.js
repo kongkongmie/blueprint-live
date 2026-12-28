@@ -86,7 +86,7 @@ export function buildPromptPreview(data, contactId, kind, pending = null) {
         ? []
         : upcomingAnniversaries(phone.anniversaries ?? world.anniversaries ?? [], clockInfo.dateStr, 7);
 
-    const own = ownPrompt(settings, contacts, contact.kind === 'group' ? contact.participantIds ?? [] : [contactId], world.clock, { user: phone.user, name: data.getUserProfile?.()?.name });
+    const own = ownPrompt(settings, contacts, contact.kind === 'group' ? contact.participantIds ?? [] : [contactId], world.clock, { user: phone.user, name: data.getUserProfile?.()?.name }, threadClone.hotMessages);
     const { messages, meta } = buildChatMessages({
         can: own.can, nowNote: own.note, settings,
         chatState,
@@ -123,6 +123,6 @@ export function buildPromptPreview(data, contactId, kind, pending = null) {
         tokenAdvice: meta.tokenAdvice ?? null,
         trimmed: meta.trimmed,
         worldMode: cw.worldMode,
-        draftCount: drafts.length,
+        draftCount: drafts.filter(d => !d.sending).length,
     };
 }

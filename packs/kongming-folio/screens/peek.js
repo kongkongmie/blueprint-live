@@ -8,7 +8,6 @@ import { itemDialog, lineForm, remarkForm } from './peek/dialog.js';
 import { appPage, bookTabs, minePage, mineTitle, threadPage, weiboPage } from './peek/pages.js';
 import { formatClockDisplay, showError, wire } from './shared.js';
 
-export const peekEntry = btn('peek', `${icon('phone', 19)}查看 TA 的手机${icon('right', 15)}`, 'lv-peek-entry');
 const UP = { mine: 'messages', thread: 'messages', hidden: 'album', alt: 'weibo' };
 
 export function openPeek(ctx, id, onBack = ctx.ui.closeSheet) {

@@ -50,6 +50,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
         if (ui.canShowSheet?.() === false) return false;
         const actions = ctl.act('menu', msgId);
         const pick = select.canPick(msgId);
+        const card = pick && data.getMessages(id).some(message => message.id === msgId && message.capsule?.candidates);
         const round = data.rounds?.of(id, msgId);
         const share = select.canShare(msgId);
         if (!actions.quote && !actions.retract && !actions.record && !pick && !round && !share) return false;
@@ -58,6 +59,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
             + (share ? btn('share-message', '分享', 'lv-paperbtn lv-sc-open') : '')
             + (actions.retract ? btn('retract-message', '撤回', 'lv-paperbtn') : '')
             + (actions.record ? btn('record-message', '记入剧情', 'lv-paperbtn') : '')
+            + (card ? btn('delete-card', '删除画卡', 'lv-paperbtn') : '')
             + (pick ? btn('pick-messages', '多选', 'lv-paperbtn') : '')
             + (pick && editable() ? btn('branch-message', '从这里分支', 'lv-paperbtn') : '')
             + btn('close', '取消', 'lv-link') + '</div>', {
@@ -68,6 +70,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
                 'share-message': () => { close(); openShare(el,ctx,'chat',id,new Set([msgId])); },
                 'retract-message': () => { close(); return run(ctx, ctl.act('retract', msgId)); },
                 'record-message': () => { close(); openStoryRecord(ctx, ctl, msgId); },
+                'delete-card': () => { close(); return select.deletePicked([msgId]); },
                 'pick-messages': () => { close(); select.enter(msgId); },
                 'branch-message': () => { close(); return branchFrom(ctx, id, msgId); },
             }),

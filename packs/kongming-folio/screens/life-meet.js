@@ -61,6 +61,7 @@ function createLifePage(weather) {
         };
         page.onclick = async e => {
             const raw = e.target.closest('[data-m]')?.dataset.m;
+            if (raw !== 'size' && !e.target.closest('.lv-reading')) find('.lv-reading')?.remove();
             if (!raw) return;
             const [a, v] = raw.split(':');
             if (a === 'back' && (!s.busy || s.writing)) return back();

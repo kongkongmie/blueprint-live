@@ -5,8 +5,8 @@ import { sheetLeaf } from '../sheet-leaf.js';
 import { showError, sw, wire } from '../shared.js';
 
 const ITEMS = {
-    mood: { title: '状态', auto: '让 TA 自己改状态', max: 20, hint: '熬夜中，勿扰' },
-    pat: { title: '拍一拍', auto: '让 TA 自己改拍一拍', max: 16, hint: '踹了你一脚' },
+    mood: { title: '状态', auto: '让 TA 自己改状态', max: 24, hint: '熬夜中，勿扰' },
+    pat: { title: '拍一拍', auto: '让 TA 自己改拍一拍', max: 62, hint: '的脑袋，掉出一大捧金币' },
 };
 
 /** 开关一行；放在「让 TA 自己换头像」旁边。toggle 返回新的开关状态。 */
@@ -30,7 +30,7 @@ export function openOwn(ctx, id, key, { parent = null, onDone } = {}) {
     const close = () => { leave(); onDone?.(); };
     root.innerHTML = `<header><h2>${item.title}</h2>${btn('return-box', '返回', 'lv-link')}</header>
         <label class="lv-field">${id === 'me' ? '我的' : 'TA 的'}${item.title}<input name="own" maxlength="${item.max}" value="${esc(text)}" placeholder="${item.hint}" ${now.readOnly ? 'disabled' : ''}></label>
-        ${key === 'pat' ? '<p class="lv-event" data-sample></p>' : ''}
+        ${key === 'pat' ? '<p class="lv-event" data-sample></p><p class="lv-note">最多三个，用 | 隔开，拍到时随机出一个。</p>' : ''}
         ${id === 'me' ? '' : ownSwitches(ctx, id, [key])}
         ${now.readOnly ? '' : `<div class="lv-sheetactions">${text ? btn('own-clear', '清掉', 'lv-paperbtn') : ''}${btn('own-save', '保存', 'lv-primary')}</div>`}`;
     const save = async value => {
@@ -39,7 +39,11 @@ export function openOwn(ctx, id, key, { parent = null, onDone } = {}) {
     };
     const input = root.querySelector('input');
     const sample = root.querySelector('[data-sample]'), name = id === 'me' ? '' : shownName(data.getContact(id)) || 'TA';
-    const paint = () => { if (sample) sample.textContent = (id === 'me' ? 'TA 拍了拍你' : `你拍了拍${input.value.trim() ? `「${name}」` : name}`) + input.value.trim(); };
+    const paint = () => {
+        if (!sample) return;
+        const all = input.value.split(/[｜|]/).map(part => part.trim()).filter(Boolean).slice(0, 3);
+        sample.innerHTML = (all.length ? all : ['']).map(part => esc((id === 'me' ? 'TA 拍了拍你' : `你拍了拍${part ? `「${name}」` : name}`) + part)).join('<br>');
+    };
     paint();
     wire(root, {
         'return-box': close, 'own-clear': () => save(''), 'own-save': () => save(input.value),

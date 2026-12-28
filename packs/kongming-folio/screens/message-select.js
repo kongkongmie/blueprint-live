@@ -3,6 +3,7 @@ import { openShare } from './share-card/index.js';
 import { describeMessagePlain, nameBook, shownMessage } from '../../../src/apps/kit.js';
 import { btn, esc, icon } from '../parts.js';
 import { branchFrom } from './chat-tools.js';
+import { confirmMeetDelete, removeMeetRecords } from './chat/meet-records.js';
 import { showError, wire } from './shared.js';
 
 const HIDE_UNDO_MS = 8000;
@@ -71,7 +72,7 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
             const off = picked.size && !working ? '' : ' disabled';
             const action = (op, title, note) => `<button type="button" class="lv-btn lv-paperbtn lv-pickaction" data-act="${op}"${off}><b>${title}</b><small>${note}</small></button>`;
             const share = sharing() ? `<button type="button" class="lv-btn lv-paperbtn lv-sc-open" data-act="sel-share" title="最多 12 条"${off}>分享</button>` : "";
-            if (inLife()) return `<div class="lv-pickbar" role="group" aria-label="所选消息操作">${share}${action('sel-delete', '删除', '只删聊天原文，<wbr>TA 记下的事还在')}${(picked.size === 1 ? action : (op, title, note) => action(op, title, note).replace(/( disabled)?>/, ' disabled>'))('sel-branch', '从这里分支', '只选一条，<wbr>从这句往后重新聊')}</div>`;
+            if (inLife()) return `<div class="lv-pickbar" role="group" aria-label="所选消息操作">${share}${action('sel-delete', '删除', '线下画卡会连同正文删除')}${(picked.size === 1 ? action : (op, title, note) => action(op, title, note).replace(/( disabled)?>/, ' disabled>'))('sel-branch', '从这里分支', '只选一条，<wbr>从这句往后重新聊')}</div>`;
             return `<div class="lv-pickbar" role="group" aria-label="所选消息操作">${share}${action('sel-hide', '仅隐藏', '只在手机里不显示，<wbr>剧情仍然记得')}${action('sel-rollback', '回退到这之前', '从最早所选那一轮起<wbr>撤掉之后的记录')}</div>`;
         }
         const strip = (text, op) => `<div class="lv-undobar lv-chatnote" role="status"><span>${text}</span>${btn(op, '撤销', 'lv-link')}</div>`;
@@ -125,12 +126,13 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
     }
 
     const moreHTML = () => {
+        const row = (op, title) => btn(op, title + icon('right', 16), 'lv-cardrow');
         const share = sharing()
-            ? btn('pz-chat','分享','lv-paperbtn lv-sc-open') : '';
+            ? row('pz-chat', '分享聊天') : '';
         if (!available()) return share;
         const n = hiddenIds().length;
-        return share + (messages().length ? btn('sel-start', '多选消息', 'lv-paperbtn') : '')
-            + (n ? btn('sel-restore', `显示已隐藏的 ${n} 条`, 'lv-paperbtn') : '');
+        return share + (messages().length ? row('sel-start', '多选消息') : '')
+            + (n ? row('sel-restore', `显示已隐藏的 ${n} 条`) : '');
     };
     /** 「更多」弹层里这几项的处理。 */
     const moreHandlers = {
@@ -187,6 +189,35 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
         );
     }
 
+    function deleteSelected(ids) {
+        return attempt(async () => {
+            const ticket = await data.chatEdit.deleteMessages(id, ids);
+            reset();
+            dropHidden();
+            if (!ticket.count) return;
+            removed = ticket;
+            hiddenTimer = win()?.setTimeout(() => { hiddenTimer = null; removed = null; paint(); }, HIDE_UNDO_MS) ?? null;
+        });
+    }
+
+    function deletePicked(ids) {
+        if (working || !ids.length) return;
+        const chosen = new Set(ids);
+        const meetIds = messages().filter(message => chosen.has(message.id) && message.capsule?.candidates).map(message => message.id);
+        if (!meetIds.length) return deleteSelected(ids);
+        return confirmMeetDelete(ctx, {
+            count: meetIds.length,
+            ordinary: ids.length - meetIds.length,
+            together: async () => {
+                const warnings = await removeMeetRecords(ctx, meetIds);
+                const remaining = ids.filter(messageId => !meetIds.includes(messageId));
+                if (remaining.length) await deleteSelected(remaining);
+                else { reset(); dropHidden(); refresh(); }
+                if (warnings.length) ui.toast(warnings.join('；'));
+            },
+        });
+    }
+
     const handlers = {
         ...moreHandlers,
         'sel-more': () => ui.sheet('<h2>群聊操作</h2><div class="lv-message-actions">' + moreHTML() + btn('close', '关闭', 'lv-link') + '</div>', {
@@ -201,15 +232,7 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
             if (!full) for (const msgId of all) picked.add(msgId);
             refresh();
         },
-        'sel-delete': () => attempt(async () => {
-            if (!picked.size) return;
-            const ticket = await data.chatEdit.deleteMessages(id, [...picked]);
-            reset();
-            dropHidden();
-            if (!ticket.count) return;
-            removed = ticket;
-            hiddenTimer = win()?.setTimeout(() => { hiddenTimer = null; removed = null; paint(); }, HIDE_UNDO_MS) ?? null;
-        }),
+        'sel-delete': () => deletePicked([...picked]),
         'sel-undelete': () => attempt(async () => {
             const ticket = removed;
             if (!ticket) return;
@@ -266,5 +289,5 @@ export function createMessageSelect(ctx, { el, id, refresh }) {
     });
     seen = where(available());
 
-    return { active: () => selecting, canPick, canShare, enter, header, rows, sync, paint, moreHTML, moreHandlers, groupMore, handlers };
+    return { deletePicked, active: () => selecting, canPick, canShare, enter, header, rows, sync, paint, moreHTML, moreHandlers, groupMore, handlers };
 }

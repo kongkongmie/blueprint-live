@@ -2,7 +2,7 @@ import { nameBook, shownMessage, shownName, shownRecord } from '../../core/names
 import { quoteText } from '../../memory/message-format.js';
 import { resolveContactWorld } from '../../core/contact-world.js';
 import { buildPromptPreview } from '../prompt-preview.js';
-import { groupMessages } from './message-list.js';
+import { groupMessages, splitDrafts } from './message-list.js';
 
 export const STATUS_TEXT = { online: '在线', busy: '忙线', asleep: '可能睡了', meeting: '线下模式中' };
 /** 引用上写谁说的；撤回的那条自己会说清楚。 */
@@ -25,7 +25,7 @@ export function buildChatView(context) {
     const all = messages();
     const queued = all.filter(m => m.from === 'me' && m.deliveryState === 'pending');
     const failed = all.filter(m => m.from === 'me' && m.deliveryState === 'failed');
-    const rawDrafts = data.getDrafts?.(contactId) ?? [];
+    const rawDrafts = splitDrafts(data, contactId).waiting;
     const agreements = data.getAgreements(contactId);
     const active = agreements.filter(a => a.state === 'active').map(describeAgreement);
     const session = contact?.meetingSession ?? {};

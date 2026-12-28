@@ -12,10 +12,6 @@ export function splitFeed(raw) {
     return { text: visible.join('\n'), lines };
 }
 
-export function parseFeedLine(line) {
-    return feedFromToken(tokenize(line, 'feed')[0]);
-}
-
 export function feedFromToken(token) {
     if (!token || !FEED_KEYWORDS.has(token.keyword)) return null;
     const { keyword: op, args, body } = token;

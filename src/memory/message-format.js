@@ -102,6 +102,15 @@ export function matchQuote(messages, keyword) {
     return messages.findLast(msg => canQuote(msg) && (describeTranscript(msg).includes(keyword) || msg.linkCard?.title?.includes(keyword)))?.id;
 }
 
+// TA 自己发过的图只留个大概：整段描述原样递回去，模型会照着再写一张差不多的。
+const PHOTO_BRIEF = 40;
+function photoBrief(desc) {
+    const text = String(desc ?? '').replace(/\s+/g, ' ').trim();
+    if (Array.from(text).length <= PHOTO_BRIEF) return text;
+    const head = Array.from(text).slice(0, PHOTO_BRIEF).join('');
+    return /^(.{8,})[，。；、,.;]/.exec(head)?.[1] ?? head;
+}
+
 export function messageLine(msg, name, me = '用户', { reply = false, lookup, included } = {}) {
     const speaker = msg?.from === 'me' ? me : name;
     if (msg?.kind === 'retracted') {
@@ -113,7 +122,8 @@ export function messageLine(msg, name, me = '用户', { reply = false, lookup, i
         const detail = seen && text ? (reply ? `，你在撤回前已看到：「${text}」` : `：「${text}」`) : '';
         return `${speaker}：（撤回了一条消息${detail}）`;
     }
-    const d = msg?.linkCard ? linkLine(msg, reply) : describeTranscript(msg);
+    const d = msg?.linkCard ? linkLine(msg, reply)
+        : describeTranscript(reply && msg?.kind === 'image' && msg.from !== 'me' && msg.desc ? { ...msg, desc: photoBrief(msg.desc) } : msg);
     if (msg?.kind === 'system_note') return d;
     if (msg?.from === 'me' && d) included?.add(msg.id);
     const target = msg?.quoteId ? lookup?.get(msg.quoteId) : null;

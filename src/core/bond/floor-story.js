@@ -20,7 +20,9 @@ export function storyBondEvents(rows, through, contacts, ids) {
                 continue;
             }
             const theirs = { block: 'blocked', delete: 'deleted', restore: 'ok' }[act.kind];
-            events.push({ floorIndex, threadId: matches[0], bond: { theirs, until: 0, resetFound: true } });
+            const at = Number(row.send_date) || Date.parse(row.send_date) || 0;
+            const id = 'story-bond:' + JSON.stringify([row.send_date ?? floorIndex, row.swipe_id ?? 0, order, matches[0], theirs]);
+            events.push({ id, at, floorIndex, threadId: matches[0], bond: { theirs, until: 0, resetFound: true } });
         }
     }
     return events;
