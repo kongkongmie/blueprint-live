@@ -2,6 +2,7 @@ import { avatarBox } from './avatar/box.js';
 import { btn, esc, icon, portrait } from '../parts.js';
 import { accountRow, openAccount, openClearChat, wallKey } from './chat-tools.js';
 import { callMeInput } from './identity.js';
+import { openOwn } from './own/box.js';
 import { openWorkshop } from './prompt-workshop.js';
 import { readAvatarFile, showError, splitTime, wire } from './shared.js';
 
@@ -52,14 +53,17 @@ export function brainProfile(ctx) {
     const online = ctx.theme.prefs.onlineAssets !== false;
     const field = key => `<label>${area[key][0]}<textarea rows="2" name="${key}" placeholder="${area[key][1]}">${esc(p[key])}</textarea></label>`;
     const toggle = key => `<button type="button" class="lv-btn lv-switch" data-act="toggle-brain:${key}" aria-pressed="${!!p[key]}">${words(...switches[key])}<span class="lv-knob" aria-hidden="true"></span></button>`;
+    const inBrain = data.context?.get().lifeId === 'brain';
+    const ownRow = (key, title) => btn('own:' + key, `<b>${title}</b>${icon('right', 16)}`, 'lv-bp-own');
     const sheet = ui.sheet(`<div class="lv-brain lv-bp">
         <header><div><h2>主脑资料</h2></div>${btn('close', '取消', 'lv-link')}${btn('save-brain', '保存', 'lv-primary')}
         <nav role="tablist" aria-label="主脑资料分页">${tabs.map((name, i) => `<button type="button" class="lv-btn" role="tab" id="lv-bp-tab${i}" aria-controls="lv-bp-panel${i}" data-act="tab:${i}">${name}</button>`).join('')}</nav></header>
 
         <div role="tabpanel" id="lv-bp-panel0" aria-labelledby="lv-bp-tab0">
-        <div class="lv-bp-card lv-bp-id">${btn(data.avatarBox && data.context?.get().lifeId === 'brain' ? 'faces' : 'face', `<span data-face>${face()}</span><i>${icon('image', 14)}</i>`, '', '更换头像')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <div class="lv-bp-card lv-bp-id">${btn(data.avatarBox && inBrain ? 'faces' : 'face', `<span data-face>${face()}</span><i>${icon('image', 14)}</i>`, '', '更换头像')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
         <div><label>名字<span><input name="name" maxlength="40" value="${esc(p.name)}">${icon('edit', 17)}</span></label>
         <p>${btn('face', '更换头像', 'lv-link')}${btn('reset-face', '恢复头像', 'lv-link')}</p></div></div>
+        ${data.own && inBrain ? `<div class="lv-bp-card">${ownRow('mood', '状态')}${ownRow('pat', '拍一拍')}</div>` : ''}
         ${part('人格')}
         <details class="lv-bp-card" data-personas><summary>${words('layers', '人格', '选择原作人格，或保留原生')}<em data-persona></em>${icon('right', 16)}</summary>
         <input type="search" data-filter placeholder="搜名字或原作" aria-label="搜人格名字或原作"><div class="lv-brain-choices"></div></details>
@@ -125,6 +129,7 @@ export function brainProfile(ctx) {
     };
     wire(sheet, {
         faces: () => avatarBox(ctx, 'brain', sheet, setFace),
+        own: key => openOwn(ctx, 'brain', key, { parent: sheet }),
         face: () => find('[type=file]').click(),
         'reset-face': () => setFace(''),
         tab: i => showTab(+i),

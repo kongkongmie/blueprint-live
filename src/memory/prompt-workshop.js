@@ -45,7 +45,7 @@ const variableLabels = {
     realName: '用户本人的名字，在主脑资料里填', storyUser: '用户在酒馆故事里扮演的角色名', userId: '用户的蓝图编号',
     storyName: '酒馆里开着的故事', floors: '这段故事的楼数', storyPersona: '用户在故事里的人设', storyCard: '故事的角色卡设定', storyText: '前情总结与全部正文',
     what: '用户这段时间要做的事', minutes: '一起待多少分钟', mood: '这段时间的气氛（平常或睡前）', entries: '没勾进素材的世界书条目开头',
-    cards: '这一趟要写几张明信片', hours: '这一趟总共多少小时', userName: '用户在正文里的名字', known: '已经登记过的手机名片',
+    cards: '这一趟要写几张明信片', hours: '这一趟总共多少小时', userName: '用户在正文里的名字', known: '已经登记过的手机名片', bilingualNames: '开了双语气泡的人',
     app: '应用原来的名字', appName: '应用现在的名字', crowd: '用户写的「这里都是什么人」',
     handle: '小号的网名', real: '小号正主的名字',
     voice: '用户为主脑自定的口吻', version: '本轮参考的知识库版本',
@@ -71,7 +71,8 @@ export function lintPrompt(id, fields = {}) {
         const original = def[field];
         if (typeof original !== 'string' || typeof text !== 'string') continue;
         const actual = references(text);
-        for (const key of new Set(references(original))) if (!actual.includes(key)) report('error', `${field} 缺少 {{${key}}}`);
+        // 跟着开关走的行可以整行删掉，里面的变量不算必填
+        for (const key of new Set(references(original.replace(/^\{\{\/\/\w+\}\}.*$/gm, '')))) if (!actual.includes(key)) report('error', `${field} 缺少 {{${key}}}`);
         for (const key of new Set(actual)) if (!def.variables.includes(key) && !references(original).includes(key)) report('error', `${field} 不能使用 {{${key}}}`);
         for (const token of ['[LOAD:]', '<live>', '</live>', '<blueprint_archive>', '</blueprint_archive>']) {
             if (original.includes(token) && !text.includes(token)) report('warn', `${field} 缺少 ${token}`);
@@ -234,7 +235,7 @@ function sceneRequest(scene, f, settings, id) {
             identity: sample('brain_identity'), now: sample('brain_now'), task: sample('brain_task'),
             brain_archives: sample('brain_archives'), brain_knowledge: sample('brain_knowledge'),
             transcript: () => '【最近的聊天】\n主脑：今天归档到一本菜谱。', inner_voice_rules: sample('chat_inner_voice_rules'),
-            rich_rules: tpl => tpl('chat_rich_rules', { share }), share_rules: tpl => share && tpl('chat_share_rules', { searchLine: '' }),
+            rich_rules: tpl => tpl('chat_rich_rules', { share, can: { mood: true, pat: true } }), share_rules: tpl => share && tpl('chat_share_rules', { searchLine: '' }),
             notebook_rules: sample('notebook_rules'), brain_later: sample('brain_later'),
             input: tpl => id === 'brain_opener' ? tpl('brain_opener') : `<最新信号>\n${userLabel}：${input}\n</最新信号>`,
         }, { charName: '主脑', userName: userLabel });
@@ -274,7 +275,7 @@ function sceneRequest(scene, f, settings, id) {
     const common = {
         avatarChoices: { render: tpl => id === 'avatar_rules' && tpl('avatar_rules', { choices: '可选头像：小猫·左〔对方在用〕、小猫·右（与小猫·左成对）' }) },
         settings, chatState: state, contactId: f.id, now, clockInfo, userName: userLabel, userBatchIds: ['prompt-preview-input'],
-        stickers: ['探出头'], poked: true, feedRound: settings.feed?.every ?? 1 };
+        stickers: ['探出头'], poked: true, can: { mood: true, pat: true, bilingual: contact.bilingual ? contact.name : '' }, feedRound: settings.feed?.every ?? 1 };
     if (scene === 'group') {
         const guest = { id: 'preview-guest', name: '林屿' };
         thread.kind = 'group';

@@ -1,6 +1,6 @@
 import { safeImageSrc } from '../../media/sanitize.js';
 
-const MANUAL_HOLD = 60 * 60 * 1000;
+export const MANUAL_HOLD = 60 * 60 * 1000;
 export const owner = (state, id) => id === 'me' ? state.user : state.contacts?.[id];
 export const canChange = (person, now) => !!person && person.avatarAuto !== false && !(person.avatarHold > now);
 

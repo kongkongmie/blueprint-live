@@ -13,6 +13,7 @@ export function createStickersApi({ store, bus, getSettings, getComposedState, s
         /** 渲染用：优先按 stickerId 精确取；旧消息只有名字时按联系人包顺序回落。 */
         resolveSticker(ref, contactId = null) {
             if (!ref) return null;
+            if (ref.words) return { stickerId: '', packId: '', name: ref.sticker, category: '', src: '', missing: true };
             const byId = typeof ref === 'object' ? ref.stickerId : (String(ref).includes('/') ? ref : null);
             const name = typeof ref === 'object' ? ref.sticker : ref;
             return (byId && stickers.resolveId(byId)) || stickers.resolve(name, contactOf(contactId));

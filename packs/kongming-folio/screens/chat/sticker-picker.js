@@ -2,12 +2,21 @@
 import { btn, esc, icon, sticker } from '../../parts.js';
 import { openContactStickerPacksSheet } from '../contact-profile.js';
 import { run, wire } from '../shared.js';
+import { openWordSticker } from './word-sticker.js';
 
 const ALL = ''; // 「全部」的包编号
 const BATCH = 60;
 
+/** 放进待发送，没选「攒几句」就接着发。sticker 是编号，或一张文字表情。 */
+export async function sendSticker({ ctx, ctl, flow }, sticker) {
+    const from = flow.place();
+    const queued = await run(ctx, ctl.act('queueSticker', sticker));
+    if (queued?.ok !== false) await flow.sendQueued(from);
+    return queued;
+}
+
 export function openStickerPicker(page) {
-    const { ctx, id, ui, data, ctl, refreshBody, flow } = page;
+    const { ctx, id, ui, data, refreshBody } = page;
     const packs = data.listStickerPacks?.(id)
         ?? [{ id: 'pack-art', name: '手绘表情', items: data.listStickers().map(n => ({ stickerId: `pack-art/${n}`, packId: 'pack-art', name: n, category: '手绘', src: '' })) }];
     const everything = packs.flatMap(p => p.items);
@@ -29,7 +38,7 @@ export function openStickerPicker(page) {
     }
 
     ui.sheet(
-        `<div class="lv-sheethead"><h2>表情</h2>${btn('manage-stickers', '管理此人表情包', 'lv-link')}</div>`
+        `<div class="lv-sheethead"><h2>表情</h2><span>${btn('word-sticker', '文字表情', 'lv-link')}${btn('manage-stickers', '管理此人表情包', 'lv-link')}</span></div>`
         + (packs.length
             ? `<div class="lv-options lv-stickerrow" data-pack-row>${packRow()}</div>
                <div class="lv-options lv-stickerrow" data-cat-row ${cats().length > 2 ? '' : 'hidden'}>${catRow()}</div>`
@@ -58,14 +67,14 @@ export function openStickerPicker(page) {
                         repaint();
                     },
                     'st-cat': next => { cat = next; select('[data-cat-row]', 'st-cat:' + next); repaint(); },
+                    'word-sticker': () => openWordSticker(page),
                     'manage-stickers': () => openContactStickerPacksSheet(ctx, id, {
                         onBack: () => openStickerPicker(page),
                         onUpdated: () => refreshBody(),
                     }),
                     'pick-sticker': async sid => {
                         close();
-                        const from = flow.place();
-                        if ((await run(ctx, ctl.act('queueSticker', sid)))?.ok !== false) await flow.sendQueued(from);
+                        await sendSticker(page, sid);
                     },
                 }, {
                     input: e => {

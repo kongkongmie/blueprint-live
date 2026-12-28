@@ -1,5 +1,7 @@
 // 空明手札 · 零件（parts）：只把数据画成 HTML 字符串，不碰存档、不发请求。
 // 换版式包时，业务控制器（src/apps/chat-controller.js）原样复用，只换这里的长相。
+import { translationLine } from './translation.js';
+import { wordCard } from './word-card.js';
 import { chatImageSrc, describeMessagePlain, guessSex, paymentStatus, safeHttpUrl, safeImageSrc, shownName } from '../../src/apps/kit.js';
 import { defaultImageCard, defaultShare, defaultSticker, renderMessageBody } from '../../src/ui/message-parts.js';
 import { icon } from './icons.js';
@@ -8,6 +10,8 @@ import { avatarPrint } from './materials.js';
 import { plates } from './prints.js';
 import { photoNote } from './fake-photo.js';
 import { drawnPhoto } from './drawn-photo.js';
+import { bubbleAttr, skinClass, skinVoice } from './looks/bubbles.js';
+import { framed } from './looks/frames.js';
 
 const BRAIN_FACE = new URL('./media/brain.svg', import.meta.url).href;
 
@@ -56,7 +60,7 @@ const DOODLES = {
 export const STICKERS = Object.keys(DOODLES);
 export function sticker(ref) {
     if (ref && typeof ref === 'object') {
-        if (ref.missing) return `<span class="lv-stickerfallback">[${esc(ref.name || '表情')}]</span>`;
+        if (ref.missing) return wordCard(ref.name);
         if (ref.src) return defaultSticker(ref);
         const name = String(ref.name ?? '');
         if (ref.packId === 'pack-art' || Object.hasOwn(DOODLES, name)) return sticker(name);
@@ -109,7 +113,7 @@ function richBody(m, canOpenPayment = false, canOpenCall = false, photo = {}) {
         }
         case 'voice': {
             const wave = [4,9,16,8,5,12,22,14,7,5,11,16,9,19,10,6,12,7,4].map(h => `<i style="height:${h}px"></i>`).join('');
-            return `<details class="lv-rich lv-audio"><summary aria-label="展开语音文字，${esc(m.seconds)} 秒">${wave}<b>${esc(m.seconds)}″</b>${icon('down', 13)}</summary>${detail(m.text)}</details>`;
+            return `<details class="lv-rich lv-audio"><summary aria-label="展开语音文字，${esc(m.seconds)} 秒">${wave}<b>${esc(m.seconds)}″</b>${icon('down', 13)}</summary>${detail(m.text)}${translationLine(m)}</details>`;
         }
         case 'transfer':
         case 'redpacket':
@@ -133,9 +137,9 @@ function richBody(m, canOpenPayment = false, canOpenCall = false, photo = {}) {
     }
 }
 
-/** 单条消息。item = groupMessages 的 { msg, mine, continued }；ctx = { contact, name, contactAvatar, userAvatar }。 */
+/** 单条消息。item = groupMessages 的 { msg, mine, continued }；ctx = { contact, name, contactAvatar, userAvatar, look }，look 是 lookFor 给的气泡款和头像框。 */
 export function messageBubble(item, ctx = {}) {
-    const { msg, mine, continued } = item;
+    const { msg, mine, continued } = item, look = ctx.look ?? {};
     const voice = ctx.perspective && !mine && typeof msg.innerVoice === 'string' && msg.innerVoice.trim()
         ? '<details class="lv-inner-voice"><summary aria-label="看 TA 的心声">' + icon('eye', 16) + '<span>心声</span></summary><p>' + esc(msg.innerVoice) + '</p></details>' : '';
     if (msg.kind === 'retracted') {
@@ -148,16 +152,17 @@ export function messageBubble(item, ctx = {}) {
     const isDraft = !isArchived && msg.deliveryState === 'draft';
     const draftMeta = isDraft ? `<div class="lv-delivery lv-draftmeta"><span>待发送</span>${btn(`rmdraft:${msg.id}`, '撤回', 'lv-link')}</div>` : '';
     if (msg.kind === 'system_note' || msg.kind === 'poke') {
-        const text = msg.kind !== 'poke' ? msg.text : mine ? `你拍了拍${msg.target || ' TA'}`
-            : `${msg.visibility === 'group' && msg.speaker ? msg.speaker : 'TA '}拍了拍你`;
+        const text = msg.kind !== 'poke' ? msg.text : mine ? msg.suffix ? `你拍了拍「${msg.target}」${msg.suffix}` : `你拍了拍${msg.target || ' TA'}`
+            : `${msg.visibility === 'group' && msg.speaker ? msg.speaker : 'TA '}拍了拍你${msg.suffix || ''}`;
         return `<div class="lv-event" data-msg="${esc(msg.id)}">${esc(text)}${voice}${draftMeta}</div>`;
     }
-    const face = continued ? '' : mine && ctx.mineFace ? ctx.mineFace : !mine && ctx.peerFace ? ctx.peerFace : portrait(mine ? 'me' : (ctx.contact ?? msg.from), '', mine ? (ctx.userAvatar ?? '') : (ctx.contactAvatar ?? ''));
+    const face = continued ? '' : framed(mine && ctx.mineFace ? ctx.mineFace : !mine && ctx.peerFace ? ctx.peerFace : portrait(mine ? 'me' : (ctx.contact ?? msg.from), '', mine ? (ctx.userAvatar ?? '') : (ctx.contactAvatar ?? '')), look.frame);
     const speaker = !mine && !continued && msg.visibility === 'group' && msg.speaker
         ? `<small class="lv-delivery">${esc(msg.speaker)}</small>` : '';
     const rich = richBody(msg, !ctx.readOnly && !mine && !isDraft, !!ctx.canCall, { draw: isDraft ? null : ctx.draw, from: mine ? 'me' : msg.from });
-    const body = rich || renderMessageBody(msg, { sticker, share, imageCard }, { ...ctx, msgId: msg.id });
-    const said = msg.linkCard?.said ? `<div class="lv-bubble">${esc(msg.linkCard.said)}</div>` : '';
+    const body = rich ? skinVoice(rich, look.bubble) : renderMessageBody(msg, { sticker, share, imageCard }, { ...ctx, msgId: msg.id });
+    const skin = look.bubble && skinClass(look.bubble) ? ' lv-skin' : '';
+    const said = msg.linkCard?.said ? `<div class="lv-bubble${skin}">${esc(msg.linkCard.said)}</div>` : '';
     const byUser = msg.byUser ? '<small class="lv-delivery">这句是你替 TA 发的</small>' : '';
     const attached = msg.feedPost ? `<div class="lv-messagequote"><b>${esc(msg.feedPost.label)}</b><span>${esc(msg.feedPost.text)}</span></div>` : '';
     const quote = item.quote ? btn('jump:' + msg.quoteId, (item.quoteFrom ? `<b>${esc(item.quoteFrom)}</b>` : '') + `<span>${esc(item.quote)}</span>`, 'lv-messagequote', '回到被引用的那条')
@@ -169,7 +174,7 @@ export function messageBubble(item, ctx = {}) {
         ? btn(`retry-vision:${msg.id}`, '识图失败 · 重新识图', 'lv-link') : '';
     const note = isArchived ? '' : ({ delivered_busy: '已送达 · 对方正在忙', delivered_asleep: '已送达 · 对方可能睡了' }[msg.deliveryState] ?? '');
     const pending = !isArchived && msg.deliveryState === 'pending' ? '<div class="lv-delivery" data-pending>发送中…</div>' : '';
-    return `<article class="lv-msg ${mine ? 'lv-mine' : 'lv-theirs'} ${continued ? 'lv-continued' : ''} ${isArchived ? 'lv-archived' : ''}" data-msg="${esc(msg.id)}"${item.retracting ? ' data-retracting' : ''}>${face}<div class="lv-msgbody">${speaker}${kindCls ? quote : ''}<div class="lv-bubble ${kindCls} ${isDraft ? 'lv-draft' : ''}" aria-label="${aria}">${attached}${kindCls ? '' : quote}${body}</div>${said}${byUser}${voice}${draftMeta}${failed}${visionFailed}${note ? `<div class="lv-delivery">${note}</div>` : ''}${pending}</div>${msg.deliveryState === 'refused' ? '<span class="lv-bond-refused" role="img" aria-label="未送达" title="未送达">!</span>' : ''}</article>`;
+    return `<article class="lv-msg ${mine ? 'lv-mine' : 'lv-theirs'} ${continued ? 'lv-continued' : ''} ${isArchived ? 'lv-archived' : ''}" data-msg="${esc(msg.id)}"${bubbleAttr(look.bubble)}${item.retracting ? ' data-retracting' : ''}>${face}<div class="lv-msgbody">${speaker}${kindCls ? quote : ''}<div class="lv-bubble ${kindCls} ${isDraft ? 'lv-draft' : ''}${kindCls || isDraft ? '' : skin}" aria-label="${aria}">${attached}${kindCls ? '' : quote}${body}${msg.kind === 'voice' ? '' : translationLine(msg)}</div>${said}${byUser}${voice}${draftMeta}${failed}${visionFailed}${note ? `<div class="lv-delivery">${note}</div>` : ''}${pending}</div>${msg.deliveryState === 'refused' ? '<span class="lv-bond-refused" role="img" aria-label="未送达" title="未送达">!</span>' : ''}</article>`;
 }
 
 export function agreementPin(a) {

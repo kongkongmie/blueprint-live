@@ -5,6 +5,7 @@ import { emptyFeed, feedSettings } from '../social/feed-store.js';
 import { drawSettings } from '../core/draw-styles.js';
 import { normalizePrivacyLock } from '../core/privacy-lock.js';
 import { modelImageSettings } from '../media/model-image.js';
+import { cleanBubbleCss } from '../ui/looks/own-css.js';
 import { chimeSettings } from '../ui/chime/tones.js';
 import { visionSettings } from '../transport/adapters/vision.js';
 import { visionLineList } from '../core/vision-lines.js';
@@ -214,6 +215,9 @@ export function normalizeSettings(raw) {
         s.api.requestTimeoutMs = Math.min(600_000, Math.max(15_000, Math.trunc(Number(s.api.requestTimeoutMs) || 300_000)));
     }
     s.chime = chimeSettings(s.chime);
+    // 读档、写档、导入整机备份都经过这里，别人写的样式进不了存档。
+    const look = s.appearance?.themePack?.appearance;
+    if (isPlain(look) && 'bubbleCss' in look) look.bubbleCss = cleanBubbleCss(look.bubbleCss);
     s.opening = { seen: s.opening?.seen === true, tried: s.opening?.tried === true };
     s.feed = feedSettings(s.feed);
     s.draw = drawSettings(raw?.draw);

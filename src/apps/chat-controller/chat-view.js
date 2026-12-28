@@ -6,7 +6,7 @@ import { groupMessages } from './message-list.js';
 
 export const STATUS_TEXT = { online: '在线', busy: '忙线', asleep: '可能睡了', meeting: '线下模式中' };
 /** 引用上写谁说的；撤回的那条自己会说清楚。 */
-const speakerOf = (msg, contact, book) => !msg || msg.kind === 'retracted' ? '' : msg.from === 'me' ? '我' : msg.speaker ? book.of(msg.speaker, msg.from) : shownName(contact);
+const speakerOf = (msg, contact, book, net) => !msg || msg.kind === 'retracted' ? '' : msg.from === 'me' ? contact?.kind === 'group' && net || '我' : msg.speaker ? book.of(msg.speaker, msg.from) : shownName(contact);
 
 /** 约定一行描述：改期的带上被划掉的旧文本。 */
 export function describeAgreement(a) {
@@ -20,6 +20,7 @@ export function buildChatView(context) {
     const { data, contactId, loadedShards, ui, messages } = context;
     const contact = data.getContact(contactId);
     const book = nameBook(data.getContacts?.());
+    const net = data.getUserProfile?.()?.netName;
     const enabled = data.isEnabled();
     const all = messages();
     const queued = all.filter(m => m.from === 'me' && m.deliveryState === 'pending');
@@ -94,7 +95,7 @@ export function buildChatView(context) {
         }
         const quoted = byId.get(msg.quoteId);
         const quote = quoteText(quoted) || elsewhere[msg.quoteId] || '';
-        return { ...item, msg: shownMessage(msg, book), quote, ...(quote && { quoteFrom: speakerOf(quoted, contact, book) }), ...(floor && msg.quoteId && !quote && { quoteGone: true }) };
+        return { ...item, msg: shownMessage(msg, book), quote, ...(quote && { quoteFrom: speakerOf(quoted, contact, book, net) }), ...(floor && msg.quoteId && !quote && { quoteGone: true }) };
     });
     return {
         enabled, contact, contactId,
@@ -105,12 +106,12 @@ export function buildChatView(context) {
         costWarning: !!transport.costWarning,
         inCurrentChat,
         homeChat: cw.phoneOnly ? null : (contact?.homeChat ?? null),
-        status: contact ? { key: contact.presence, text: data.mail?.trip?.(contact.id) && contact.presence !== 'meeting' ? '出门在外' : STATUS_TEXT[contact.presence] ?? '在线' } : null,
+        status: contact ? { key: contact.presence, text: data.mail?.trip?.(contact.id) && contact.presence !== 'meeting' ? '出门在外' : STATUS_TEXT[contact.presence] ?? '在线', mood: contact.own?.mood?.text ?? '' } : null,
         transport,
         tokenGuide,
         items,
         quote: quoteText(byId.get(context.quoteId)),
-        quoteFrom: speakerOf(byId.get(context.quoteId), contact, book),
+        quoteFrom: speakerOf(byId.get(context.quoteId), contact, book, net),
         empty: all.length === 0,
         pin: active[0] ?? null,
         activeAgreements: active,

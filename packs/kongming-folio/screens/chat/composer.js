@@ -40,16 +40,14 @@ export function mountComposer(page, v0, attachment) {
     attachment.mount();
     const quoteEl = el.querySelector('[data-region=quote]');
     const toolsEl = el.querySelector('.lv-plus-panel');
-    // 「拍一拍」只在同层出现；别处的戳一戳由忙线条触发。
-    if (v0.floor && toolsEl) {
-        toolsEl.toggleAttribute?.('data-floor', true);
-        toolsEl.innerHTML = panel + btn('pat', icon('hand', 23) + '拍一拍', 'lv-tool');
-    }
+    // 「拍一拍」是一条消息，哪里都有；对方忙着时叫人的「戳一戳」在忙线条上，是另一回事。
+    if (v0.floor) toolsEl?.toggleAttribute?.('data-floor', true);
     if (life && v0.contact?.kind === 'group' && toolsEl) toolsEl.innerHTML = panel + btn('watch', icon('group', 23) + '看他们聊', 'lv-tool');
     if (life && data.mail && v0.contact && v0.contact.kind !== 'group' && toolsEl) toolsEl.innerHTML = panel + mailTools();
     if (life && data.stay && v0.contact && v0.contact.kind !== 'group') {
         toolsEl?.insertAdjacentHTML?.('beforeend', btn('stay', icon('stay', 23) + '一起待着', 'lv-tool'));
     }
+    if (v0.contact) toolsEl?.insertAdjacentHTML?.('beforeend', btn('pat', icon('hand', 23) + '拍一拍', 'lv-tool'));
     // 提示条停在输入区之上，不压住「整轮重生成」那行。
     const compose = el.querySelector('.lv-composewrap');
     const rootStyle = el.closest?.('#bp-live-root')?.style;
@@ -154,15 +152,15 @@ export function composerHandlers(page, { toggle, toolsEl, input }, clearPost) {
         pat: async () => {
             toggle(false);
             const c = ctl.view().contact;
-            const send = async target => {
+            const send = async (target, targetId) => {
                 const from = flow.place();
-                if ((await run(ctx, ctl.act('queueSticker', { kind: 'poke', ...(target && { target }) })))?.ok !== false) await flow.sendQueued(from);
+                if ((await run(ctx, ctl.act('queueSticker', { kind: 'poke', ...(target && { target, targetId }) })))?.ok !== false) await flow.sendQueued(from);
             };
             if (c.kind !== 'group') return send('');
             const members = c.participantIds.map(member => data.getContact(member)).filter(Boolean);
             ui.sheet('<h2>拍一拍谁？</h2><div class="lv-options">' + members.map((m, i) => btn('pat-member:' + i, esc(shownName(m)), 'lv-paperbtn')).join('') + '</div>' + btn('close', '取消', 'lv-link'), {
                 ariaLabel: '选择群成员',
-                wire: (sheet, close) => wire(sheet, { 'pat-member': i => { close(); return send(members[Number(i)].name); } }),
+                wire: (sheet, close) => wire(sheet, { 'pat-member': i => { close(); return send(members[Number(i)].name, members[Number(i)].id); } }),
             });
         },
         stay: () => (toggle(false), inStay(data, id) ? ui.navigate(`chat/${id}/stay`) : openStayForm(ctx, id)),

@@ -4,6 +4,8 @@ import { CARD_TOKEN_LIMIT } from '../../memory/card-kind.js';
 import { LiveError } from '../errors.js';
 import { splitFeed } from '../../social/feed-protocol.js';
 import { parseReply, stripThinking } from '../../memory/line-protocol.js';
+import { chatStickers } from '../../stickers/sent.js';
+import { withTranslations } from '../../memory/translation.js';
 import { matchQuote } from '../../memory/message-format.js';
 import { clockText } from '../../memory/relative-time.js';
 import { buildRoundRecord } from '../../memory/round-record.js';
@@ -12,6 +14,8 @@ import { candidateEvents } from '../floor-agreements.js';
 import { lastFloorEntry, readFloor } from '../../storage/floor-replay.js';
 import { parseGroupReply } from '../floor-groups.js';
 import { settleByReply, storable, withInputImages } from '../floor-rich.js';
+import { myPat, OWN_KEYS, takeOwn } from '../own/state.js';
+import { myNet } from '../net-name.js';
 import { reject, uuid } from './floor-context.js';
 import { roundsOf } from './floor-state.js';
 
@@ -40,6 +44,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
     function replyFrom(s, bubbles, history, innerVoice) {
         const now = clock.now();
         const time = timeAt(s.rows, s.index, roundsOf(s.row) + 1).text;
+        const pat = myPat(ctx.getComposedState(s.chatId).user);
         const messages = [];
         const patches = [];
         for (let bubble of bubbles) {
@@ -55,9 +60,9 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
             } else if (!REPLY_KINDS.has(bubble.kind) || (bubble.kind === 'text' && !bubble.text?.trim())) continue;
             const { quoteKeyword, innerVoice: voice, ...payload } = bubble;
             const quoteId = quoteKeyword ? matchQuote([...history, ...messages.map(m => ({ ...m, deliveryState: 'sent' }))], quoteKeyword) : null;
-            const hit = bubble.kind === 'sticker' ? stickers?.resolve(bubble.sticker, s.contact ?? null) : null;
+            const hit = bubble.kind === 'sticker' && !bubble.words && stickers ? chatStickers(stickers, s.contact, history).resolve(bubble.sticker) : null;
             messages.push({
-                ...storable(payload), ...(quoteId ? { quoteId } : {}), ...(hit ? { stickerId: hit.stickerId } : {}),
+                ...storable(payload), ...(bubble.kind === 'poke' && pat), ...(quoteId ? { quoteId } : {}), ...(hit ? { stickerId: hit.stickerId } : {}),
                 ...(innerVoice && voice ? { innerVoice: voice } : {}),
                 id: uuid(), threadId: s.thread.id, from: bubble.from ?? 'peer', speaker, threadName: s.thread.name,
                 ...(s.group ? { visibility: 'group', threadName: s.thread.name } : {}),
@@ -162,40 +167,45 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                         },
                     }) }), maxTokens: ctx.maxTokens, signal: controller.signal });
                     controller.signal.throwIfAborted();
-                    const names = stickers?.knownNames?.(s.contact ?? null) ?? [];
+                    const history = session.read({ through: index, beforeReply }).messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s));
+                    const prior = action === 'send' ? [...history, ...input.map(m => toPhoneMessage(m, s))] : history;
+                    const names = stickers ? chatStickers(stickers, s.contact, prior).knownNames() : [];
                     const relationship = s.group ? null : floorBondReply(result.text, {
                         bond: currentBond, request, settings: getSettings(), storyAt: bond.storyAt(s, index), id, now: clock.now(),
                     });
                     const groupResult = s.group ? splitFeed(stripThinking(result.text)) : null;
-                    const parsed = s.group ? parseGroupReply(groupResult.text, prompt.group, getBaseState(s.chatId).contacts, names, prompt.meta.userLabel)
-                        : parseReply(relationship.text, { speaker: s.contact?.name, stickers: names, innerVoice: prompt.meta.innerVoiceRuleTokens > 0 });
+                    const parsed = s.group ? parseGroupReply(groupResult.text, prompt.group, getBaseState(s.chatId).contacts, names, [prompt.meta.userLabel, myNet(getBaseState(s.chatId))])
+                        : (s.contact?.bilingual ? withTranslations : same => same)(parseReply(relationship.text, { speaker: s.contact?.name, stickers: names, innerVoice: prompt.meta.innerVoiceRuleTokens > 0 }));
                     const swapped = webShares(parsed.bubbles, feeds), bubbles = swapped.bubbles;
                     sharedUrl = swapped.sharedUrl;
-                    const history = session.read({ through: index, beforeReply }).messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s));
-                    const prior = action === 'send' ? [...history, ...input.map(m => toPhoneMessage(m, s))] : history;
                     const ready = await resolveFloorFaces(ctx, prompt, bubbles, thread, prior);
                     controller.signal.throwIfAborted();
                     const { messages, patches } = replyFrom(s, ready, prior, prompt.meta.innerVoiceRuleTokens > 0);
                     const ignoredAvatar = !messages.length && bubbles.some(item => item.kind === 'avatarChoice');
-                    if (!messages.length && !relationship?.delta && !ignoredAvatar) throw reject('角色没有返回可用的文字消息');
+                    const now = ctx.getComposedState(s.chatId), before = prompt.faceContext.contacts;
+                    // 开关按现在的算；内容按回复之前的比，重抽才不会漏记
+                    const people = Object.fromEntries(Object.entries(before).map(([key, c]) => [key, { ...c, ...Object.fromEntries(OWN_KEYS.map(own => [own + 'Auto', now.contacts[key]?.[own + 'Auto']])) }]));
+                    const changes = takeOwn(parsed.own, people, thread.id, clock.now());
+                    if (!messages.length && !relationship?.delta && !ignoredAvatar && !parsed.own) throw reject('角色没有返回可用的文字消息');
                     const notes = prompt.meta.blocks.some(b => b.id === 'notebook_rules' && !b.empty)
                         ? parsed?.notes?.map(note => ({ ...note, recordId: id() })) : null;
                     const events = candidateEvents(parsed.candidates, {
                         thread, group: s.group, sourceMsgId: input.at(-1)?.id ?? '', now: clock.now(),
                         storyTime: messages[0]?.storyTime,
                     });
+                    for (const change of changes) events.push({ id: id(), own: { ...change, at: clock.now() } });
                     if (relationship?.delta) events.push({ id: id(), threadId: thread.id, bond: relationship.delta });
                     if (notes?.length) events.push({ id: id(), threadId: thread.id, memory: { notes, at: clock.now() } });
                     if (getSettings().feed.enabled && prompt.meta.blocks.some(b => b.id === 'feed_rules' && !b.empty)) {
                         const lines = groupResult?.lines ?? parsed?.feed ?? [];
                         if (lines.length) events.push(...chatFeedEvents(social, lines, {
-                            rows: s.rows, threadId: thread.id, lead: s.mainThreadId, userName: host.getUserName?.() || '用户',
+                            rows: s.rows, threadId: thread.id, lead: s.mainThreadId, userName: host.getUserName?.() || '用户', netName: myNet(now),
                             limits: getSettings().feed, actionIds: prompt.meta.feedActionIds, at: clock.now(), storyTime: messages[0]?.storyTime,
                         }));
                     }
                     const sent = buildRoundRecord({ id: roundId, at: clock.now(), meta: prompt.meta, usage: result.usage, reply: result.text,
                         notebook: ctx.getComposedState(s.chatId).threads[thread.id]?.notebook });
-                    const reply = { id: id(), messages, ...(ignoredAvatar && { ignoredAvatar }), ...(events.length && { events }), ...(sent && { sent }) };
+                    const reply = { id: id(), messages, ...((ignoredAvatar || parsed.own && !messages.length) && { ignoredAvatar: true }), ...(events.length && { events }), ...(sent && { sent }) };
                     if (visionPatches.length || patches.length) reply.patches = [...visionPatches, ...patches];
                     operation = action === 'send'
                         ? { type: 'round', entry: { id: roundId, input, replies: [reply] } }

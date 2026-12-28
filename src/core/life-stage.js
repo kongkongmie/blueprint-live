@@ -14,6 +14,7 @@ import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
 import { resolvePhoneClock } from '../realtime/clocks.js';
 import { lifeMeetError } from './life-meet.js';
 import { automaticOpening, startsMeet } from './life-meet/meet-shared.js';
+import { myNet } from './net-name.js';
 import { composeState } from './state-view.js';
 
 const CODES = { cancelled: 'STOPPED', timeout: 'TIMEOUT', unknown_outcome: 'UNKNOWN_OUTCOME', unconfigured: 'SUBAPI_UNCONFIGURED' };
@@ -101,14 +102,14 @@ export function createLifeStage(ctx, lifeMeet) {
             clockInfo: resolvePhoneClock({ worldMode: chatState.worldMode, calendarAnchor: chatState.calendarAnchor, now: session.at,
                 offsetMinutes }),
         });
-        return { messages, contact, userLabel };
+        return { messages, contact, selfNames: [userLabel, myNet(chatState)] };
     }
 
     async function produce({ input, index, signal }) {
-        let result, contact, userLabel;
+        let result, contact, selfNames;
         try {
             const made = await request({ input, index, signal }), { messages } = made;
-            ({ contact, userLabel } = made);
+            ({ contact, selfNames } = made);
             result = await subApi.request({ messages, signal, purpose: 'life-stage', priority: 'interactive', manual: false });
         } catch (error) {
             if (!error.kind && error.code === 'CONTACT_MISSING') throw error;
@@ -116,7 +117,7 @@ export function createLifeStage(ctx, lifeMeet) {
         }
         if (/^(length|max_tokens)$/i.test(readReplyMetadata(result).finishReason ?? '')) throw lifeMeetError('UPSTREAM_ERROR', '回复没写完就被截断，未保存');
         const relation = takeBond(result.text);
-        const reply = splitStageReply(relation.text, { speaker: contact.name, selfNames: [userLabel] });
+        const reply = splitStageReply(relation.text, { speaker: contact.name, selfNames });
         if (!reply.mes) throw lifeMeetError('EMPTY_REPLY', '没有收到可用的对戏内容');
         return { mes: reply.mes, extra: { blueprintLiveBondRestore: relation.act?.kind === 'restore', [STAGE_KEY]: { v: 1, raw: reply.raw, mes: reply.mes } } };
     }

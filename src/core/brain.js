@@ -1,5 +1,6 @@
 import { choicesFor, chosenFace, resolveChoice } from './avatar/choices.js';
 import { setFace, replayFaces } from './avatar/state.js';
+import { ownPrompt } from './own/state.js';
 import { turnImages } from '../media/turn-images.js';
 import { sameChat } from './life-meet/meet-shared.js';
 import { searchAllowed } from '../media/search.js';
@@ -19,6 +20,8 @@ import { LiveError } from './errors.js';
 import { createBrainKnowledge } from './brain-knowledge.js';
 import { safeImageSrc } from '../media/sanitize.js';
 import { realName } from './identity.js';
+import { translated } from '../memory/translation.js';
+import { chatStickers } from '../stickers/sent.js';
 import { readFullStory } from '../memory/context-reader.js';
 import { estimateTokens } from '../memory/card-cleaner.js';
 
@@ -100,7 +103,7 @@ export function createBrain(ctx) {
             p.reminders = (p.reminders ?? []).filter(item => item.at > now);
             if (p.later?.at <= now) { due.push(p.later); delete p.later; }
             return due.sort((a, b) => a.at - b.at).flatMap(item => {
-                const msg = { id: makeId('msg', item.at), from: BRAIN, ...plannedPayload(item.text),
+                const msg = { id: makeId('msg', item.at), from: BRAIN, ...(p.contacts[BRAIN]?.bilingual ? translated : same => same)(plannedPayload(item.text)),
                     createdAt: item.at, displayTime: realTime(item.at, getSettings(), offsetMinutes).clock,
                     deliveryState: 'sent', visibility: 'private', origin: 'live' };
                 thread.hotMessages.push(msg);
@@ -243,13 +246,15 @@ export function createBrain(ctx) {
         const peekNotice = ctx.peek.readNotice(contact);
         const diary = thread.softSummaries?.slice(-5).map(sum => sum.diaryText).filter(Boolean).join('\n');
         const recent = hot.filter(msg => !ids.has(msg.id)).slice(-(settings.rules.phoneHistoryLimit ?? 50));
-        const known = stickers.sample(contact).join('、');
+        const known = chatStickers(stickers, contact, hot).sample().join('、');
         const gap = recent.length ? `距上次聊天约 ${Math.max(0, Math.floor((now - (recent.at(-1)?.createdAt ?? now)) / 60000))} 分钟` : '';
         // 故事里的 {{user}} / {{char}} 是角色，先换好，免得被当成手机这头的本人和主脑。
         const inStory = text => fillNames(text, { charName: wall.title, userName: storyUser });
         const told = ctx.morning?.told(), posted = ctx.daily?.told(), won = profile.feats ? ctx.feats.untold() : [];
         turn.featIds = won.map(feat => feat.id);
-        turn.avatarChoices = choicesFor(ctx.getComposedState(undefined, BRAIN), BRAIN, now);
+        const composed = ctx.getComposedState(undefined, BRAIN);
+        const own = ownPrompt(settings, composed.contacts, [BRAIN], now);
+        turn.avatarChoices = choicesFor(composed, BRAIN, now);
         const built = assembleRequest(settings, BRAIN, {
             avatar_rules: turn.avatarChoices.render,
             ...self({ includeStoryName: wall?.ready }),
@@ -266,14 +271,14 @@ export function createBrain(ctx) {
             daily_told: tpl => posted && tpl('daily_told', { content: posted }),
             brain_knowledge: tpl => hits.length && tpl('brain_knowledge', { version: knowledge.status().version,
                 items: hits.map(entry => `${entry.title}\n${entry.text}`).join('\n\n') }),
-            now: tpl => tpl('brain_now', { ...zone, weather: '', gap }),
+            now: tpl => [tpl('brain_now', { ...zone, weather: '', gap }), own.note].filter(Boolean).join('\n'),
             transcript: () => labeled(settings, 'transcript', recent.map(line).join('\n'), '\n'),
             task: tpl => tpl('brain_task', { amount: promptAmount({ ...settings, rules: { promptProfile: { amount: profile.amount } } }, 'chat'),
                 knownStickers: known ? `已知表情：${known}` : '当前没有可用表情' }),
             brain_wall: tpl => wall?.ready && tpl('brain_wall', { storyUser: storyUser || '用户' }),
             inner_voice_rules: tpl => contact.perspective && tpl('chat_inner_voice_rules'),
             notebook_rules: tpl => notesOn(thread) && tpl('notebook_rules', { categories: categories.join('、') }),
-            rich_rules: tpl => tpl('chat_rich_rules', { share: !!turn.allowSearch, web: turn.allowSearch && turn.feedCandidates?.length }),
+            rich_rules: tpl => tpl('chat_rich_rules', { share: !!turn.allowSearch, web: turn.allowSearch && turn.feedCandidates?.length, can: own.can }),
             share_rules: tpl => turn.allowSearch && tpl('chat_share_rules', { searchLine: turn.feedCandidates?.length ? feedBlock(turn.feedCandidates, settings) : '' }),
             brain_later: tpl => profile.later && tpl('brain_later', zone),
             input: tpl => signal.length ? [promptLabel(settings, 'signalOpen'), signal.map(line).join('\n'), promptLabel(settings, 'signalClose')].filter(Boolean).join('\n')

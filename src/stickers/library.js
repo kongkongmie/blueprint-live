@@ -104,6 +104,14 @@ export function createStickerLibrary({ registry, getSettings, rng = Math.random 
             const it = p?.items.find(i => i.name === sp.name);
             return it ? view(p, it) : null;
         },
+        sameNameRandom: () => !!conf().sameNameRandom,
+        /** 用户发过的那张还能不能给 TA 用：删了的、关了 NSFW 的、整包停用的都不行。 */
+        resolveSent(stickerId, contact = null) {
+            const hit = this.resolveId(stickerId);
+            const item = hit && allPacks().find(p => p.id === hit.packId).items.find(i => i.name === hit.name);
+            const off = hit && (conf().disabledPackIds ?? []).includes(hit.packId) && !contact?.stickerPackIds?.includes(hit.packId);
+            return item && usable(item) && !off ? hit : null;
+        },
         knownNames(contact = null) {
             const names = new Set();
             for (const p of enabledPacks(contact)) for (const it of p.items) if (usable(it)) names.add(it.name);

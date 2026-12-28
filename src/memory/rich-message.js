@@ -2,6 +2,7 @@ import { realPlaceName } from '../core/message-location.js';
 // 收发共用字段校验，只保留白名单数据。图片只能来自本机的聊天上传目录。
 import { safeHttpUrl, chatImageSrc } from '../media/sanitize.js';
 import { buildFictionShare } from './share-protocol.js';
+import { wordSticker } from '../stickers/words.js';
 
 const clean = value => String(value ?? '').trim();
 const required = (value, label) => {
@@ -29,6 +30,7 @@ export function richPayload(p, allowLocalData = false) {
     const kind = p.kind;
     const desc = clean(p.desc);
     switch (kind) {
+        case 'sticker': return p.words ? wordSticker(p.sticker) ?? required('', '一句描述') : null; // 有图的由表情包认
         case 'image': {
             const src = chatImageSrc(p.src, allowLocalData);
             return src ? { kind, desc, src } : { kind, desc: required(desc, '画面描述') };

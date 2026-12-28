@@ -35,10 +35,10 @@ export function createStayTalk(ctx, { current, running, save, changed }) {
             const { lifeId, contactId, what, goal, minutes } = mine;
             if (bondReason(store.getPhoneState()?.threads[contactId]?.bond)) await assertCanChat(ctx, contactId);
             const reply = situation(mine, batch);
-            const { messages, contact, userLabel } = stageRequest(ctx, { lifeId, contactId, mode: 'stay', input: reply.texts.join('\n'), stay: { what, goal, minutes, reply } });
+            const { messages, contact, selfNames } = stageRequest(ctx, { lifeId, contactId, mode: 'stay', input: reply.texts.join('\n'), stay: { what, goal, minutes, reply } });
             const result = await subApi.request({ messages, signal: controller.signal, purpose: 'life-stay', priority: 'interactive', manual: false });
             if (stale()) return;
-            const lines = parseStayReply(result.text, { speaker: contact.name, selfNames: [userLabel] });
+            const lines = parseStayReply(result.text, { speaker: contact.name, selfNames });
             if (!lines.length) throw new LiveError('unknown', '没收到 TA 的回话');
             let from = stayElapsed(mine, clock.now());
             const taken = [...mine.script.beats.filter(beat => beat.kind === 'say'), ...mine.talk.filter(line => line.who === 'ta')].map(line => line.at);

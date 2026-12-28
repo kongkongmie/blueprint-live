@@ -1,5 +1,6 @@
 // 全局层 + 正文层组合视图：把全局手机数据（联系人/消息/约定/纪事）与当前聊天的正文状态（世界模式/线下模式会话）合成一张视图。
 import { replayFaces } from './avatar/state.js';
+import { replayOwn } from './own/state.js';
 import { groupContact } from './life-groups.js';
 import { createDefaultChatState, createDefaultMeetingSession, createDefaultPhoneState } from '../storage/schema.js';
 
@@ -68,7 +69,7 @@ export function composeState({ phone, chat, chatId = null, home = chatId } = {})
         lastMeetAnchor: c.lastMeetAnchor ?? null,
         user: structuredClone(p.user),
         realtime: structuredClone(p.realtime),
-        contacts: replayFaces(contacts, p.threads),
+        contacts: replayOwn(replayFaces(contacts, p.threads), p.threads),
         away: Object.fromEntries(Object.keys(p.mail?.trips ?? {}).map(id => [id, true])),
         ...(p.stayNow && { stayNow: structuredClone(p.stayNow) }),
         meetings: structuredClone(c.meetings ?? {}),

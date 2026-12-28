@@ -28,25 +28,25 @@ export function matchAlt(feed, contacts, name) {
     return base || key ? { key: key ?? null } : null;
 }
 
-function taken(feed, contacts, userName, handle, key) {
-    return ['用户', '我', userName].some(name => same(name, handle)) || !!findContact(contacts, handle)
+function taken(feed, contacts, myNames, handle, key) {
+    return ['用户', '我', ...myNames].some(name => name && same(name, handle)) || !!findContact(contacts, handle)
         || Object.entries(altsOf(feed)).some(([k, alt]) => k !== key && [alt.handle, ...alt.history].some(h => same(h, handle)))
         || feed.posts.some(p => [p, ...p.comments].some(item => item.author.kind === 'npc' && same(item.author.name, handle)));
 }
 
-export function openAlt(feed, { contacts, userName, key, handle, bio, reason }) {
+export function openAlt(feed, { contacts, userName, netName, key, handle, bio, reason }) {
     const name = clean(handle, 16);
-    if (!name || altsOf(feed)[key] || SUFFIX.test(name) || taken(feed, contacts, userName, name, key)) return null;
+    if (!name || altsOf(feed)[key] || SUFFIX.test(name) || taken(feed, contacts, [userName, netName], name, key)) return null;
     feed.alts ??= {};
     return (feed.alts[key] = { id: 'a' + newId().slice(0, 8), handle: name, bio: clean(bio, 60), reason: clean(reason, 80),
         seed: name, history: [], renamedSeq: feed.postSeq, discovered: 'no', ...(key === MY_ALT && { told: [] }) });
 }
 
 /** 昵称可以换，号还是同一个。角色至少发过三条才能再换，免得每次都换。 */
-export function renameAlt(feed, { contacts, userName, key, handle }) {
+export function renameAlt(feed, { contacts, userName, netName, key, handle }) {
     const alt = altsOf(feed)[key];
     const name = clean(handle, 16);
-    if (!alt || !name || same(name, alt.handle) || SUFFIX.test(name) || taken(feed, contacts, userName, name, key)) return null;
+    if (!alt || !name || same(name, alt.handle) || SUFFIX.test(name) || taken(feed, contacts, [userName, netName], name, key)) return null;
     if (key !== MY_ALT && feed.posts.filter(p => p.author.kind === 'alt' && p.author.key === key && seq(p.id) > alt.renamedSeq).length < RENAME_AFTER_POSTS) return null;
     alt.history = [...alt.history.filter(h => !same(h, name)), alt.handle].slice(-10);
     alt.handle = name;

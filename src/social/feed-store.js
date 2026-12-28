@@ -70,7 +70,7 @@ export function visiblePosts(state, ids) {
     return out;
 }
 
-function resolveAuthor(feed, { contacts, name, app, userName, allowNpc, altKeys }) {
+function resolveAuthor(feed, { contacts, name, app, userName, netName, allowNpc, altKeys }) {
     if (['用户', '我', 'me', userName].includes(name)) return null;
     // 小号只上微博；用户的小号、这次请求没交代归属的小号，模型都不能代写。
     const alt = matchAlt(feed, contacts, name);
@@ -78,6 +78,7 @@ function resolveAuthor(feed, { contacts, name, app, userName, allowNpc, altKeys 
     const match = Object.values(contacts).find(c => c.name === name || c.remark === name);
     const handle = app === 'weibo' ? { handle: name } : {};
     if (match) return { kind: 'contact', contactId: match.id, name: match.name, ...handle };
+    if (netName && name === netName) return null; // 排在小号和联系人后面：撞名时算他们
     if (app === 'moments' && !allowNpc && !Object.values(contacts).some(c => cardMentions(c, name))) return null;
     return { kind: 'npc', name, ...handle };
 }
@@ -112,22 +113,24 @@ export const altKeysFor = (contacts, ids, settings) => (settings?.alts === false
     .filter(id => contacts[id] && !contacts[id].isBrain);
 
 // 只接受本轮可见的目标；再校验发言人，防止模型替不可见的联系人互动。
-export function applyFeed(feed, lines, { contacts, threads, ids, userName, source, at, limits, altKeys = altKeysFor(contacts, ids, limits) }) {
+export function applyFeed(feed, lines, { contacts, threads, ids, userName, netName, source, at, limits, altKeys = altKeysFor(contacts, ids, limits) }) {
     const targets = new Map(visiblePosts({ contacts, threads, feed }, ids).map(p => [p.id, p]));
     const blocked = (author, app) => bondReason(threads?.[authorContact(author)]?.bond, { channel: app });
     const result = { posts: 0, comments: 0, likes: 0, alts: 0, notifications: [] };
+    // 本名、网名都算在叫我
+    const mentions = text => [userName, netName].some(name => name && String(text).includes('@' + name));
     for (const item of lines) {
         if (item.type === 'alt-open' || item.type === 'alt-rename') {
             const key = altKeys.find(id => [contacts[id].name, contacts[id].remark].includes(item.name)) ?? matchAlt(feed, contacts, item.name)?.key;
             if (!altKeys.includes(key) || bondReason(threads?.[key]?.bond, { channel: 'weibo' })) continue;
             const change = item.type === 'alt-open' ? openAlt : renameAlt;
-            if (change(feed, { ...item, contacts, userName, key })) result.alts++;
+            if (change(feed, { ...item, contacts, userName, netName, key })) result.alts++;
             continue;
         }
         let post = feed.posts.find(p => p.id === item.postId);
         const app = item.app ?? post?.app;
         if (!app) continue;
-        const author = resolveAuthor(feed, { contacts, name: item.name, app, userName, altKeys,
+        const author = resolveAuthor(feed, { contacts, name: item.name, app, userName, netName, altKeys,
             allowNpc: limits?.npcLevel !== 'few' && item.type === 'post' });
         if (!author || blocked(author, app) || (item.type !== 'post' && bondReason(threads?.[authorContact(author)]?.bond))) continue;
         if (item.type === 'post') {
@@ -135,9 +138,10 @@ export function applyFeed(feed, lines, { contacts, threads, ids, userName, sourc
             post = addPost(feed, item, author, source, at);
             if (!feed.posts.includes(post)) continue;
             result.posts++;
+            if (author.kind === 'contact' && mentions(post.text)) result.notifications.push({ app, postId: post.id, name: author.name, text: post.text, mention: true });
             for (const reply of item.replies ?? []) {
                 if (limits.maxComments != null && result.comments >= limits.maxComments) break;
-                const by = resolveAuthor(feed, { contacts, name: reply.name, app, userName, altKeys });
+                const by = resolveAuthor(feed, { contacts, name: reply.name, app, userName, netName, altKeys });
                 if (!by || bondReason(threads?.[authorContact(by)]?.bond)) continue;
                 addComment(feed, post, by, reply.text, undefined, at);
                 result.comments++;
@@ -155,7 +159,7 @@ export function applyFeed(feed, lines, { contacts, threads, ids, userName, sourc
                 const parent = target.comments.find(c => c.id === item.replyTo);
                 if (item.replyTo && (!parent || (app === 'moments' && author.contactId && !knows(contacts, author.contactId, parent.author)))) continue;
                 const c = addComment(feed, post, author, item.text, item.replyTo, at);
-                if (author.kind === 'contact' && (ownedByUser(post.author) || ownedByUser(parent?.author))) {
+                if (author.kind === 'contact' && (ownedByUser(post.author) || ownedByUser(parent?.author) || mentions(c.text))) {
                     result.notifications.push({ app, postId: post.id, commentId: c.id, name: author.name, text: c.text });
                 }
                 result.comments++;

@@ -7,6 +7,7 @@ import { renderTemplate, resolvePrompt } from '../memory/prompts.js';
 import { choicesFor, resolveChoice, chosenFace } from '../core/avatar/choices.js';
 import { messageLine } from '../memory/message-format.js';
 import { plannedPayload } from '../memory/line-protocol.js';
+import { translated } from '../memory/translation.js';
 import { buildTask } from '../memory/request.js';
 import { clockText } from '../memory/relative-time.js';
 import { makeId } from '../storage/basics.js';
@@ -137,7 +138,7 @@ export async function revealDueMessages(d, run) {
                     const msg = {
                         id: makeId('msg', pm.scheduledAt),
                         from: pm.contactId,
-                        ...plannedPayload(line),
+                        ...(p.contacts[pm.contactId]?.bilingual ? translated : same => same)(plannedPayload(line)),
                         createdAt: pm.scheduledAt,
                         displayTime: clockText(pm.scheduledAt, zone.offsetMinutes),
                         deliveryState: 'sent',

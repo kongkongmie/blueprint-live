@@ -43,7 +43,7 @@ export function replySections(text) {
 
 export const dropTaskHeads = text => text.replace(TASK_HEAD, '');
 
-const KEYED = /^\s*(?:[-+*•·]\s+)?(?:\*\*)?[\[［【]?\s*(?:换头像|心声|小本本|消息|朋友圈|微博|评论|回复|点赞|开小号|改名|关系变化|小结|纪事)/;
+const KEYED = /^\s*(?:[-+*•·]\s+)?(?:\*\*)?[\[［【]?\s*(?:换头像|改\s*(?:状[态態]|拍一拍)|心声|小本本|消息|朋友圈|微博|评论|回复|点赞|开小号|改名|关系变化|小结|纪事)/;
 const FEED = /^(?:朋友圈|微博|评论|回复|点赞|开小号|改名)(?=\s*[:：\]］】]|\s)/;
 const FEED_LINE = /^[^\s\]］】]+\s*[\]］】]?\s*(?:p\d+\s+)?(?:c\d+\s+)?@/;
 const undress = line => line.replace(/^\s*(?:[-+*•·]\s+|\d+[.)、]\s*)?(?:\*\*)?[\[［【]?\s*/, '');

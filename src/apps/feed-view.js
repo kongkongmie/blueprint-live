@@ -38,7 +38,7 @@ export function namedPost(post, book) {
 export function feedNotice({ op, notifications, result }, contacts) {
     if (op !== 'chat-round' && op !== 'manual') return '';
     const first = notifications?.[0];
-    if (first) return `${nameBook(contacts).of(first.name)} 评论了你：${first.text.slice(0, 40)}`;
+    if (first) return `${nameBook(contacts).of(first.name)} ${first.mention ? '提到' : '评论'}了你：${first.text.slice(0, 40)}`;
     if (result?.posts) return `有 ${result.posts} 条新动态`;
     return result?.comments || result?.likes ? '动态有新互动' : '';
 }

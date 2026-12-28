@@ -10,6 +10,9 @@ import { pendingPeek } from '../floor-peek.js';
 import { applyAgreements, promptAgreements } from '../floor-agreements.js';
 import { stripThinking } from '../../memory/line-protocol.js';
 import { floorFaces } from '../avatar/floor.js';
+import { floorOwn } from '../own/floor.js';
+import { ownPrompt } from '../own/state.js';
+import { chatStickers } from '../../stickers/sent.js';
 import { choicesFor } from '../avatar/choices.js';
 import { groupRoster } from '../floor-groups.js';
 import { roundsOf } from './floor-state.js';
@@ -20,10 +23,10 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
 
     // 表情清单是随机抽的。同一轮之前固定下来，用户确认过的 token 数才对得上。
     let sampled = { key: '', names: [] };
-    function stickerNames(s) {
+    function stickerNames(s, messages) {
         const key = JSON.stringify([s.chatId, s.index, s.row.swipe_id, roundsOf(s.row), s.thread.id]);
         if (sampled.key !== key) sampled = { key, names: stickers?.sample?.(s.contact ?? null) ?? [] };
-        return sampled.names;
+        return stickers ? chatStickers(stickers, s.contact, messages).sample(sampled.names) : sampled.names;
     }
 
     function promptFor(s, input, beforeReply, visionPatches = [], feedCandidates = [], bondOptions = {}) {
@@ -76,11 +79,13 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
         const turnIds = new Set(replay.messages.filter(m => m.roundId).map(m => m.roundId));
         const social = { feed: feed.view(path, chatId), contacts, hiddenCardIds, threads: { [thread.id]: thread } };
         const peeked = pendingPeek(replay, thread.id, settings, clock.now());
-        const faces = floorFaces(base, replay, s, aliasOf, idsAt(s, index));
+        const ids = idsAt(s, index);
+        const faces = floorOwn(floorFaces(base, replay, s, aliasOf, ids), replay, s, aliasOf, ids);
+        const own = ownPrompt(settings, faces.contacts, group?.participantIds ?? [thread.id], clock.now(), { user: base.user, name: host.getUserName?.() });
         const avatarChoices = choicesFor(faces, thread.id, clock.now(), hotMessages, group);
         const prompt = buildChatMessages({
             settings, ...bondOptions, floorPhone: true, allowSearch: feedCandidates.length > 0, feedCandidates, feedState: social, feedRound: turnIds.size + (beforeReply ? 0 : 1),
-            avatarChoices,
+            avatarChoices, can: own.can, nowNote: own.note,
             chatState: {
                 worldMode: 'story_attached',
                 agreements,
@@ -89,7 +94,7 @@ export function createFloorChatPrompt(floor, position, { toPhoneMessage }, feed)
                     ...(!s.group && floorMemory(replay, [thread.id, ...(thread.id === s.mainThreadId ? [s.dmId] : [])])) } },
             },
             cardImport, contactId: thread.id, userBatchIds: input.map(m => m.id), story: safeStory,
-            stickers: stickerNames(s),
+            stickers: stickerNames(s, hotMessages),
             quotePool: replay.messages.filter(m => knownMessage(m) && aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s)),
             now: clock.now(), userName: host.getUserName?.(), tavernPersona: host.getUserPersona?.(),
             budget: ctx.budgetTokens, offsetMinutes: ctx.offsetMinutes,

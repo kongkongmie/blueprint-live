@@ -23,9 +23,11 @@ export function assembleRequest(settings, scene, render = {}, { charName = '', u
     }
     if (!settings?.draw?.enabled) enabled.delete('photo_draw');
     // 总表用整行注释标出条件，先按本轮能力裁剪，再展开宏。
-    const table = (text, { web, share = true } = {}) => text.split('\n').filter(line => {
-        const key = /\{\{\/\/(photo_draw|retract_rules|share_rules|web)\}\}/.exec(line)?.[1];
+    const table = (text, { web, share = true, can } = {}) => text.split('\n').filter(line => {
+        const key = /\{\{\/\/(photo_draw|retract_rules|share_rules|web|mood|pat|bilingual)\}\}/.exec(line)?.[1];
         if (key === 'web') return web && share && enabled.has('share_rules');
+        if (key === 'bilingual') return !!can?.bilingual && !enabled.has('bilingual'); // 全局的「双语增强」开着就够了，不重复要求
+        if (key === 'mood' || key === 'pat') return !!can?.[key];
         return !key || (key !== 'share_rules' || share) && enabled.has(key);
     }).join('\n');
     const slots = new Map();
@@ -42,7 +44,7 @@ export function assembleRequest(settings, scene, render = {}, { charName = '', u
         const original = resolvePrompt(id).system ?? resolvePrompt(id).text;
         // 改过的词条漏了 {{setvar}} 时，尾部格式沿用默认那一句。
         if (text !== original) raw(original, vars);
-        return raw(id === 'chat_rich_rules' ? table(text, vars) : text, vars);
+        return id === 'chat_rich_rules' ? raw(table(text, vars), { ...vars, bilingualNames: vars?.can?.bilingual }) : raw(text, vars);
     };
     tpl.raw = raw;
 

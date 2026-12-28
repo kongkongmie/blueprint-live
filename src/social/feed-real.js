@@ -43,7 +43,7 @@ export function splitReal(raw) {
  * 真帖和编帖拼成一批。编号对不上的丢掉；一条没挑中就用来源名补一两条；
  * 「看情况」时模型写了不合适就一条不放。真帖算在新帖上限里，超出的编帖从微博开始删。
  */
-export function mixReal(lines, found, items, { maxPosts, mode, userName }) {
+export function mixReal(lines, found, items, { maxPosts, mode, userName, netName }) {
     if (!items.length || (mode === 'auto' && found.unfit)) return lines;
     const written = lines.filter(x => x.type === 'post' && x.app === 'weibo').length;
     const cap = maxPosts == null ? Math.min(OPEN_CAP[1], Math.max(OPEN_CAP[0], written)) : Math.floor(maxPosts / 2);
@@ -54,7 +54,7 @@ export function mixReal(lines, found, items, { maxPosts, mode, userName }) {
     const real = [];
     for (const pick of found.picks) {
         const item = left.get(pick.ref);
-        if (real.length >= cap || !item || ['用户', '我', 'me', userName].includes(pick.name)) continue;
+        if (real.length >= cap || !item || ['用户', '我', 'me', userName, netName].includes(pick.name)) continue;
         left.delete(pick.ref);
         real.push(post(item, pick.name, pick.text, found.replies.filter(r => r.ref === pick.ref)));
     }

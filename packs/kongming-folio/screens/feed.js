@@ -129,6 +129,7 @@ export function feedScreen(el, ctx, route) {
     const only = of === 'of' && data.getContact?.(person);
     let album = only ? { kind: 'contact', contactId: only.id, name: only.name } : undefined;
     let rows, trends, savedScroll = 0;
+    const myName = () => { const me = data.getUserProfile(); return me?.netName || me?.name || '我'; };
     const contactName = id => { const c = id && data.getContact?.(id); return c ? shownName(c) : ''; };
     const myAlt = () => { const alt = feed.alts.mine(); return alt && { kind: 'alt', mine: true, altId: alt.altId, name: alt.handle, seed: alt.seed, bio: alt.bio, history: alt.history }; };
     const enabled = () => data.isEnabled() && !!feed.snapshot();
@@ -144,7 +145,7 @@ export function feedScreen(el, ctx, route) {
         ({ rows, trends } = buildFeedView(feed.list(app), { app, hot: hot && !album, author: album && authorKey(album), topic, isFollowed: feed.follows.has, contacts: data.getContacts() }));
         // 改名、认出来之后，主页跟着换成最新的样子。
         if (album) album = rows[0]?.author ?? (album.mine ? { ...album, ...myAlt() } : album);
-        const who = wb ? null : album || { kind: 'me', name: data.getUserProfile()?.name || '我' };
+        const who = wb ? null : album || { kind: 'me', name: myName() };
         const avatars = new Map(), contacts = new Set(data.getContacts().map(c => c.id));
         const entries = rows.map(p => {
             const key = authorKey(p.author);
@@ -155,7 +156,7 @@ export function feedScreen(el, ctx, route) {
         const cover = wb ? '' : `<div class="lv-feed-cover"><div class="lv-print" data-print="${scene}">${shore(scene)}</div>${who.kind === 'me' ? backdrop(ctx, 'cover') : ''}<div><b>${esc(who.name)}</b></div>${face(data, who)}</div>`;
         const profile = wb && album ? profileHTML({ ...album, realName: contactName(album.contactId) }, { face: face(data, album), count: rows.length, verified: isVerified(album),
             live: enabled() && !historical(), following: feed.follows.has(album), signature: album.kind === 'contact' ? data.getContact?.(album.contactId)?.signature : '' }) : '';
-        const accounts = wb && enabled() && !historical() ? accountsHTML(data.getUserProfile()?.name || '我', feed.alts.mine(), label) : '';
+        const accounts = wb && enabled() && !historical() ? accountsHTML(myName(), feed.alts.mine(), label) : '';
         const search = hot ? `<section class="lv-feed-trends"><h3>${icon('search', 16)} 热搜</h3>${trends.map((tag, i) => btn('trend:' + i, `<i>${i + 1}</i>${esc(tag)}`, topic === tag ? 'lv-selected' : '')).join('') || '<small>有话题后会在这里上榜</small>'}</section>` : '';
         const tabs = wb && !album ? `<nav class="lv-feed-tabs" role="tablist" aria-label="${esc(label)}">${[['hot', '热门', hot], ['following', '关注', !hot]].map(([id, name, on]) => `<button type="button" class="lv-btn${on ? ' lv-selected' : ''}" role="tab" aria-selected="${on}" data-act="tab:${id}">${name}</button>`).join('')}</nav>` : '';
         const netTip = tip ? `<p class="lv-note lv-feed-nettip">想看真热点，${btn('net-settings', '去设置里打开联网', 'lv-link')}</p>` : '';
@@ -194,7 +195,7 @@ export function feedScreen(el, ctx, route) {
         ...photoActions(ctx),
         source: id => { const p = find(id); openArticle(ctx, p.real ?? p.original?.real); },
         'net-settings': () => ui.navigate('settings/feed'),
-        'home-main': () => openHome({ kind: 'me', name: data.getUserProfile()?.name || '我' }),
+        'home-main': () => openHome({ kind: 'me', name: myName() }),
         'home-alt': () => openHome(myAlt()),
         'my-alt': write(() => editMyAlt(ctx, () => { if (active) draw(); })),
         'alt-tell': write(() => tellMyAlt(ctx)),

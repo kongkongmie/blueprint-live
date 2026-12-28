@@ -1,6 +1,7 @@
 // 「我是谁」：每段人生有自己的名字、人设和头像，酒馆里换马甲不影响它；没定过就跟随酒馆当前人设。
 // 同层手机属于正文，永远用酒馆当前人设。取用户名字一律走这里，别再直接读宿主。
 import { setFace } from './avatar/state.js';
+import { cleanNet, netOf } from './net-name.js';
 import { safeImageSrc } from '../media/sanitize.js';
 import { makeId } from '../storage/schema.js';
 import { LiveError } from './errors.js';
@@ -17,8 +18,9 @@ export function tavernIdentity(host) {
 }
 
 /** 写进一份手机存档；动态里自己的署名跟着改，免得旧帖像别人发的。 */
-export function writeIdentity(phone, { name, persona, avatar }) {
+export function writeIdentity(phone, { name, persona, avatar, netName }) {
     phone.user ??= {};
+    if (netName !== undefined) phone.user.netName = cleanNet(netName);
     if (persona !== undefined) phone.user.persona = trimmed(persona);
     if (avatar !== undefined && phone.user.avatar !== avatar) setFace(phone.user, safeImageSrc(trimmed(avatar)), 0, false);
     const next = realName(name).slice(0, 40);
@@ -54,12 +56,13 @@ export function createIdentityApi(ctx) {
             const user = ctx.getComposedState().user ?? {};
             const { own, name, defaultAvatar } = me();
             const customAvatar = safeImageSrc(user.avatar ?? '');
-            return { own, name, persona: user.persona ?? '', avatar: customAvatar || defaultAvatar, customAvatar, defaultAvatar, editable: inLife() };
+            return { own, name, netName: netOf(user), persona: user.persona ?? '', avatar: customAvatar || defaultAvatar, customAvatar, defaultAvatar, editable: inLife() };
         },
         async setIdentity(patch = {}) {
             kernel.guard();
             if (patch.name !== undefined && !inLife()) throw new LiveError('rejected', '剧情里的手机跟随酒馆人设，请在酒馆里改名');
             if (patch.name !== undefined && !realName(patch.name)) throw new LiveError('rejected', '请写下名字');
+            if (trimmed(patch.netName) && !cleanNet(patch.netName)) throw new LiveError('rejected', '网名里要有字');
             if (trimmed(patch.avatar) && !safeImageSrc(trimmed(patch.avatar))) throw new LiveError('rejected', '头像格式不支持');
             const lifeId = store.getLifeId(), face = ctx.getComposedState().user?.avatar ?? '';
             if (patch.avatar !== undefined && lifeId == null && ctx.floor.status().gated) {

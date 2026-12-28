@@ -8,7 +8,7 @@ function textOf(m) {
     switch (m.kind) {
     case 'text': case 'voice': return clean(m.text);
     case 'image': return clean(m.desc) || clean(m.image?.alt) || '无画面描述';
-    case 'sticker': return clean(m.resolvedSticker?.name || m.sticker?.name || m.sticker);
+    case 'sticker': return m.words ? '[表情] ' + clean(m.sticker) : clean(m.resolvedSticker?.name || m.sticker?.name || m.sticker);
     case 'transfer': case 'redpacket': return clean(m.note);
     case 'location': return [m.place,m.desc].map(clean).filter(Boolean).join('｜') || '位置';
     case 'link': return clean(m.title) || '链接';
@@ -26,7 +26,8 @@ function photoOf(api,src,desc) {
 export function shareSource(api,type,id,storyName,realName) {
     const contacts = api.getContacts();
     const profile = api.getUserProfile?.();
-    const self = [storyName,profile?.name,api.tavernIdentity?.().name,realName];
+    const net = profile?.netName;
+    const self = [storyName,net,profile?.name,api.tavernIdentity?.().name,realName];
     const others = contacts.flatMap(c => [c.name,c.remark,...(c.aliases ?? [])]);
     const person = (mine,key,name,c = contacts.find(c => key && c.id === key)) => {
         (mine ? self : others).push(name);
@@ -36,6 +37,7 @@ export function shareSource(api,type,id,storyName,realName) {
     if (type === 'chat') {
         const c = api.getContact(id);
         if (!c) throw Error('找不到这段聊天');
+        const mineName = c.kind === 'group' && net || storyName; // 群里显示网名，私聊照旧
         if (c.isBrain) others.push(c.name,c.remark,...(c.aliases ?? []));
         const speakers = new Map();
         const messages = api.getMessages(id), byId = new Map(messages.map(m=>[m.id,m]));
@@ -43,7 +45,7 @@ export function shareSource(api,type,id,storyName,realName) {
             const text = textOf(m), mine = m.from === 'me';
             if (!text && (m.retracted || m.displayHidden || ['pending','draft','failed'].includes(m.deliveryState) || !['transfer','redpacket'].includes(m.kind))) return [];
             if (mine && m.speaker) self.push(m.speaker);
-            const who = person(mine,m.from,mine ? storyName : clean(m.speaker) || (c.kind !== 'group' ? c.name : ''),
+            const who = person(mine,m.from,mine ? mineName : clean(m.speaker) || (c.kind !== 'group' ? c.name : ''),
                 !mine && c.isBrain ? c : undefined);
             if (!mine && c.kind === 'group') {
                 const key = m.from || who.name;
@@ -51,11 +53,12 @@ export function shareSource(api,type,id,storyName,realName) {
                 const n = speakers.get(key);
                 who.label = n === 1 ? OTHER : OTHER + ' ' + n;
             }
+            const words = m.kind === 'sticker' && m.words; // 没有图的表情，在卡片里写成一句话
             const stickerId = m.stickerId || m.resolvedSticker?.stickerId;
             const sticker = isBuiltinPackId(splitStickerId(stickerId)?.packId) ? stickerId : null;
             const quoted = byId.get(m.quoteId), quotedText = quoted && textOf(quoted);
-            const quote = quotedText ? {mine:quoted.from==='me',name:quoted.from==='me' ? storyName : clean(quoted.speaker) || c.name,text:quotedText} : m.quote;
-            return [{ id:m.id, key:m.from || who.name, who, text, sticker, kind:m.kind==='system_note' ? 'note' : m.kind,
+            const quote = quotedText ? {mine:quoted.from==='me',name:quoted.from==='me' ? mineName : clean(quoted.speaker) || c.name,text:quotedText} : m.quote;
+            return [{ id:m.id, key:m.from || who.name, who, text, sticker, kind:words ? 'text' : m.kind==='system_note' ? 'note' : m.kind,
                 quote, seconds:m.seconds, amount:m.amount, state:m.state ?? m.status, photo:m.kind === 'image' ? photoOf(api,m.image?.src || m.src,m.desc)
                 : m.kind === 'sticker' ? safeImageSrc(m.resolvedSticker?.src || m.sticker?.src) : '' }];
         });

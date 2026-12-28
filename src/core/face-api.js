@@ -1,5 +1,6 @@
 // 自动头像：给宿主递存档里的随机盐，让发出去的种子认不出聊天和名字。
 import { avatarApi } from './avatar/api.js';
+import { ownApi } from './own/api.js';
 import { newId } from './uuid.js';
 
 export function createFaceApi(ctx) {
@@ -17,6 +18,7 @@ export function createFaceApi(ctx) {
     }
     return {
         avatarBox: avatarApi(ctx),
+        own: ownApi(ctx),
         npcFace: (name, sex, style) => host.npcFace?.(name, sex, style, salt()),
         async changeNpc(...args) {
             kernel.guard();

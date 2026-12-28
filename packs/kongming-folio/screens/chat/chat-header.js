@@ -40,8 +40,11 @@ export function topActions(page, v, c) {
     return { topAct, lifeGroup };
 }
 
+/** 名字下面那行：忙着、出门、见面这些先写，TA 自己的状态接在后面，挤不下时省略的是后面；在线时只写状态。 */
+const statusLine = ({ key, text, mood }) => !mood ? text : key === 'online' && text === '在线' ? mood : text + ' · ' + mood;
+
 export function chatHeading({ ctx, data, select }, v, { c, name, lifeGroup, contactAvatar, topAct }) {
-    return (select.header() ?? heading({ back: 'list', title: name, subtitle: c.isBrain ? '现实时间' : c.kind === 'group' ? `${c.participantIds.length} 位${lifeGroup ? '好友和你' : '联系人'}` : v.status.text, right: topAct, face: !c.isBrain && c.kind !== 'group' ? personFace(c, contactAvatar, 'lv-byline-avatar') : btn(c.isBrain ? 'brain-profile' : 'chat-more', faceOf(data,c), 'lv-byline-avatar', c.isBrain ? '主脑资料' : '群资料'), mode: ctx.theme.mode }));
+    return (select.header() ?? heading({ back: 'list', title: name, subtitle: c.isBrain ? v.status.mood || '现实时间' : c.kind === 'group' ? `${c.participantIds.length} 位${lifeGroup ? '好友和你' : '联系人'}` : statusLine(v.status), right: topAct, face: !c.isBrain && c.kind !== 'group' ? personFace(c, contactAvatar, 'lv-byline-avatar') : btn(c.isBrain ? 'brain-profile' : 'chat-more', faceOf(data,c), 'lv-byline-avatar', c.isBrain ? '主脑资料' : '群资料'), mode: ctx.theme.mode }));
 }
 
 export function resumeBanner({ meeting, data, id }) {

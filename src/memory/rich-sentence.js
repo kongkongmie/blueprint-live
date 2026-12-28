@@ -43,7 +43,7 @@ export function richSentence(msg, userName) {
             return `分享了${clip(s.appLabel || '内容')}「${clip(s.preview?.title)}」${detail(s.page?.body || s.preview?.summary)}`;
         }
         case 'call': return msg.missed ? '打来电话，没有接通' : `通了电话，时长 ${clip(msg.duration)}`;
-        case 'poke': return `拍了拍${mine ? other || clip(msg.target) || '对方' : other || '用户'}`;
+        case 'poke': return `拍了拍${mine ? other || clip(msg.target) || '对方' : other || '用户'}${clip(msg.suffix)}`;
         default: return '';
     }
 }

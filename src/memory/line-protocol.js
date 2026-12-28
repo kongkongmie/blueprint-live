@@ -1,9 +1,10 @@
 import { FEED_KEYWORDS, PRIVATE_KEYWORDS, normalizeEnvelope, stripThinking, tokenize } from './output-protocol.js';
-import { unfoldBlocks } from './reply-blocks.js';
+import { isBlankNote, unfoldBlocks } from './reply-blocks.js';
 import { takeLetter } from './mail-format.js';
 import { noteFrom } from './notebook.js';
 import { feedFromToken } from '../social/feed-protocol.js';
 import { avatarChoice, richPayload } from './rich-message.js';
+import { wordSticker } from '../stickers/words.js';
 import { buildFictionShare } from './share-protocol.js';
 
 const LOAD = /^(?:\s*\[LOAD:\])+/i;
@@ -71,13 +72,13 @@ function parseRich({ keyword, args, body }) {
 
 export function parseReply(raw, { stickers = [], innerVoice = false, speaker } = {}) {
     const known = stickers instanceof Set ? stickers : new Set(stickers);
-    const bubbles = [], candidates = [], notes = [], feed = [], voices = [], visible = [];
+    const own = [], bubbles = [], candidates = [], notes = [], feed = [], voices = [], visible = [];
     let hasRetraction = false;
     let share;
     const pushSticker = value => {
         const name = value.trim().replace(/\.(gif|png|jpe?g|webp)$/i, '');
         if (known.has(name)) bubbles.push({ kind: 'sticker', sticker: name });
-        else if (name) bubbles.push({ kind: 'text', text: '[' + name + ']' });
+        else if (!isBlankNote(name)) bubbles.push(...[wordSticker(name)].filter(Boolean)); // 清单里没有的，写成一张文字表情
     };
     // 同层时主预设的「果实」表情写成 <emoji>名.gif</emoji>，夹在话里也认。
     const pushText = text => String(text ?? '').split(/(<emoji>[^<]+<\/emoji>)/i).forEach(piece => {
@@ -97,6 +98,10 @@ export function parseReply(raw, { stickers = [], innerVoice = false, speaker } =
             continue;
         }
         closeShare();
+        if (token.own) {
+            if (!args) own.push({ key: token.own, body }); // 写着别人名字的不算
+            continue;
+        }
         if (PRIVATE_KEYWORDS.has(keyword)) {
             if (keyword === '心声' && innerVoice) voices.push(token);
             const note = noteFrom(token);
@@ -165,5 +170,5 @@ export function parseReply(raw, { stickers = [], innerVoice = false, speaker } =
         if (bubble && !bubble.innerVoice) bubble.innerVoice = body;
     }
     const text = visible.join('\n');
-    return { bubbles, candidates, text, ...(notes.length && { notes }), ...(feed.length && { feed }), ...(letter && { letter }), ...(!text && !bubbles.length && isThinkingOnly(raw) ? { kind: 'empty', message: THINKING_ONLY_MESSAGE } : {}) };
+    return { bubbles, candidates, text, ...(own.length && { own }), ...(notes.length && { notes }), ...(feed.length && { feed }), ...(letter && { letter }), ...(!text && !bubbles.length && isThinkingOnly(raw) ? { kind: 'empty', message: THINKING_ONLY_MESSAGE } : {}) };
 }

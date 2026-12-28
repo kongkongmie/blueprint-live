@@ -72,7 +72,7 @@ function reidentify(life) {
     }
     function replace(value, field) {
         if (typeof value === 'string') {
-            return /^(text|name|title|description|content|mes|personaCard|innerVoice|chatVoice|avatar|chatId|fileName|homeChatId)$/i.test(field)
+            return /^(text|name|title|description|content|mes|personaCard|innerVoice|translation|chatVoice|avatar|chatId|fileName|homeChatId)$/i.test(field)
                 ? value : ids.get(value) ?? value;
         }
         if (Array.isArray(value)) return value.map(item => replace(item, field));

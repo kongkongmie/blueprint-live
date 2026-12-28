@@ -6,6 +6,9 @@ import { seedsFor } from '../../src/ui/theme.js';
 import { applyAppearance, fonts, releaseMaterials } from './materials.js';
 import { icon } from './icons.js';
 import { STICKERS, agreementCandidateCard, agreementPin, empty, esc, imageCard, meetPreviewHeader, messageBubble, portrait, share, sticker, timeSeparator, typingIndicator } from './parts.js';
+import { BUBBLES } from './looks/bubbles.js';
+import { applyOwnStyle } from './looks/own-style.js';
+import { FRAMES } from './looks/frames.js';
 import { DEFAULT_LAYOUT, layoutCodec } from './home-pages.js';
 import { screens } from './screens.js';
 import { btn } from './parts.js';
@@ -120,16 +123,16 @@ function renderShell(el) {
 
 export const kongmingFolio = {
     id: 'kongming-folio', name: '空明手札', version: '1.0.0', apiVersion: 1, author: 'KKM', description: '蓝晒封面、银杏、纸页风格的小手机。',
-    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'my-info.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'stage.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'link-card.css', 'feed-follow.css', 'chat-header.css', 'file-pick.css', 'opening.css', 'bond.css', 'plaza.css', 'outlink.css', 'screens/avatar/box.css'],
+    styles: ['pack.css', 'peek.css', 'privacy-lock.css', 'folio.css', 'my-info.css', 'lock.css', 'home.css', 'home-items.css', 'daily.css', 'meet.css', 'stage.css', 'workshop.css', 'chat-tools.css', 'call.css', 'round.css', 'feats.css', 'mail.css', 'stay.css', 'diary.css', 'draw.css', 'morning.css', 'notes.css', 'thread.css', 'word-card.css', 'translation.css', 'link-card.css', 'feed-follow.css', 'chat-header.css', 'file-pick.css', 'opening.css', 'bond.css', 'plaza.css', 'outlink.css', 'screens/avatar/box.css', 'looks/frames.css', 'looks/bubbles.css', 'screens/looks/looks.css'],
     capabilities: {
         palettes: ['fern', 'plum'].map(id => ({ id, name: id === 'fern' ? '月台青' : '梅子灰', kind: 'builtin', day: seedsFor(id, 'day'), night: seedsFor(id, 'night') })),
-        bubbles: [{ id: 'soft', name: '柔墨' }, { id: 'line', name: '细线' }, { id: 'solid', name: '实色' }],
+        bubbles: BUBBLES, frames: FRAMES.map(({ id, name }) => ({ id, name })),
         fonts,
         iconStyles: [{ id: 'tile', name: '底板图标' }, { id: 'line', name: '线条图标' }],
         homeEditMode: 'grid',
     },
     defaults: { theme: 'blueprint', blueprint: 'empty', bubble: 'soft', font: 'A', icons: 'tile', layout: DEFAULT_LAYOUT },
-    deriveTokens, renderShell, applyAppearance, onOpen(ctx) { playOpening(ctx, { opened: true }); return ensureFirstContact(ctx); },
+    deriveTokens, renderShell, applyAppearance(root, prefs, enabled, api) { applyAppearance(root, prefs, enabled, api); applyOwnStyle(root, prefs.bubbleCss); }, onOpen(ctx) { playOpening(ctx, { opened: true }); return ensureFirstContact(ctx); },
     openPrompts: (el, ctx, options) => openWorkshop(el, ctx, '', options),
     unmountShell(el) { detachOpening(); releaseMaterials(el); el.replaceChildren(); },
     renderStatus(el, ctx) {

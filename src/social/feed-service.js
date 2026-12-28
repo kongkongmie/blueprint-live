@@ -1,6 +1,7 @@
 import { authorContact, visibleBondPost } from '../core/bond/feed.js';
 import { bondReason, knownMessage } from '../core/bond/state.js';
 import { LiveError } from '../core/errors.js';
+import { myNet, netNote, netOf, netPost } from '../core/net-name.js';
 import { isContactHomeChat, sameStoryChat } from '../core/state-view.js';
 import { storyChatKey } from '../core/story-chat-key.js';
 import { prepareChatImage } from '../core/avatar-upload.js';
@@ -68,13 +69,13 @@ export function createFeedService(ctx) {
     }
 
     async function receive(plan, lines, source, kind = 'gen') {
-        const { chatId, ids, limits, actionIds, userName, altKeys } = plan;
+        const { chatId, ids, limits, actionIds, userName, netName, altKeys } = plan;
         const scope = store.scoped(plan.lifeId ?? null);
         const { contacts, threads } = scope.getPhoneState() ?? {};
         if (!contacts) return;
         const changeFeed = plan.lifeId == null ? change : (_op, fn) => scope.mutateChat(s => fn(s.feed));
         const landed = await changeFeed(source, feed => {
-            const result = applyFeed(feed, lines, { contacts, threads, ids, userName, limits, source, at: clock.now(), altKeys });
+            const result = applyFeed(feed, lines, { contacts, threads, ids, userName, netName, limits, source, at: clock.now(), altKeys });
             feed.actions = feed.actions.filter(a => !actionIds.includes(a.id));
             return result;
         }, chatId, { kind });
@@ -116,7 +117,7 @@ export function createFeedService(ctx) {
         saveMine: ({ handle, bio = '' }) => change('alt', feed => {
             const next = clean(handle);
             if (!next) reject('给小号起个昵称');
-            const args = { contacts: store.getPhoneState().contacts, userName: user().name, key: MY_ALT, handle: next, bio };
+            const args = { contacts: store.getPhoneState().contacts, userName: user().name, netName: netOf(store.getPhoneState().user), key: MY_ALT, handle: next, bio };
             const alt = altsOf(feed)[MY_ALT];
             if (!alt) return openAlt(feed, args) ?? reject('这个昵称已经有人用了');
             if (next !== alt.handle && !renameAlt(feed, args)) reject('这个昵称已经有人用了');
@@ -153,7 +154,8 @@ export function createFeedService(ctx) {
             const state = contactId ? getComposedState() : null;
             const feed = read();
             const posts = state ? visiblePosts(state, feedAudience(state, contactId)) : publicPosts(feed);
-            return structuredClone(posts.filter(p => !app || p.app === app).reverse().map(p => publicPost(feed, p)));
+            const net = netOf(store.getPhoneState()?.user);
+            return structuredClone(posts.filter(p => !app || p.app === app).reverse().map(p => netPost(publicPost(feed, p), net)));
         },
         unread(app) {
             const counts = read()?.unread;
@@ -246,13 +248,13 @@ export function createFeedService(ctx) {
                 const altKeys = settings.feed.alts === false ? [] : Object.keys(view.contacts).filter(id => view.contacts[id].kind !== 'group');
                 const { text, actionIds } = feedContext(view, ids, settings, altKeys);
                 const profile = resolveContactProfile(contact);
-                const userName = user().name;
+                const userName = user().name, netName = myNet(view);
                 const story = lifeId !== 'brain' && (!contact || isContactHomeChat(contact, home)) ? storyNow() : null;
                 // 同层动态所有人都可能看到：私聊原文与可能混有手机内容的大总结都不送。
                 const recent = layer ? [] : (view.threads[contact?.id]?.hotMessages ?? []).filter(knownMessage);
                 const publicText = text => (layer ? String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】/g, '') : text);
                 const archive = [
-                    '用户：' + userName, contact && '当前联系人：' + contact.name,
+                    '用户：' + userName, netNote(settings, view.user, userName), contact && '当前联系人：' + contact.name,
                     brainFeaturePersona(ctx, contact, lifeId) || profile.persona, profile.world, profile.history, profile.relations,
                     story?.plot, layer ? story?.scene : story?.megaTail,
                     ...(story?.chatHistory ?? []).map(row => row.speaker + '：' + publicText(row.text)),
@@ -270,9 +272,9 @@ export function createFeedService(ctx) {
                 const reply = stripThinking(restoreAppNames(res.text, view.feed)), found = splitReal(reply);
                 const parsed = splitFeed(news.length ? found.rest : reply);
                 if (!parsed.lines.length && !(news.length && found.picks.length)) reject('没有收到有效动态');
-                const lines = mixReal(parsed.lines, found, news, { maxPosts: settings.feed.maxPosts, mode: settings.feed.realNews, userName });
+                const lines = mixReal(parsed.lines, found, news, { maxPosts: settings.feed.maxPosts, mode: settings.feed.realNews, userName, netName });
                 if ((lifeId == null && home && !sameStoryChat(home, host.getHomeChatRef?.())) || (layer && layer.signature() !== signature)) reject('正文已切换或剧情已经变化，本次刷新已放弃');
-                return receive({ chatId, lifeId, ids, userName, limits: settings.feed, actionIds, altKeys }, lines, 'manual', 'gen');
+                return receive({ chatId, lifeId, ids, userName, netName, limits: settings.feed, actionIds, altKeys }, lines, 'manual', 'gen');
             };
             const job = run().finally(() => refreshing.delete(key));
             refreshing.set(key, job);
@@ -297,7 +299,7 @@ export function createFeedService(ctx) {
                 const round = await writer.mutateChat(s => ++s.feed.rounds, chatId);
                 turn.social = { chatId, lifeId: turn.lifeId, storyKey: from, round };
             }
-            Object.assign(turn.social, { ids: feedAudience(view, turn.threadId), limits: settings.feed, userName: user().name });
+            Object.assign(turn.social, { ids: feedAudience(view, turn.threadId), limits: settings.feed, userName: user().name, netName: myNet(view) });
             return turn.social.round;
         },
         async accept(turn) {

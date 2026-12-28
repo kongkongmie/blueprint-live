@@ -30,12 +30,14 @@ import { createRegistry } from './registry.js';
 import { createIdentity, createIdentityApi } from './identity.js';
 import { createNotebookApi } from './api-notebook.js';
 import { createFontApi } from './api-font.js';
+import { createDressApi } from './dress/api.js';
 import { createSavesApi } from './api-saves.js';
 import { createContactsApi } from './api-contacts.js';
 import { createDraftsApi } from './api-drafts.js';
 import { createStickersApi } from './api-stickers.js';
 import { createShareApi } from './api-share.js';
 import { createStickerLibrary } from '../stickers/library.js';
+import { chatStickers } from '../stickers/sent.js';
 import { createSearchService } from '../media/search.js';
 import { createMessagesApi } from './api-messages.js';
 import { createPaymentsApi } from './api-payments.js';
@@ -408,7 +410,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         getStoryNow: () => { const s = storyNow(); return { time: s.time, plot: s.plot, anchor: s.anchor, scene: s.scene, recent: s.recent, chatHistory: s.chatHistory, megaTail: s.megaTail }; },
         listStickers: opts => opts?.contactId == null
             ? registry.listStickers()
-            : stickers.sample(getComposedState().contacts[opts.contactId] ?? null),
+            : chatStickers(stickers, getComposedState().contacts[opts.contactId], getComposedState().threads[opts.contactId]?.hotMessages).sample(),
         listConnectionProfiles: () => host.getConnectionProfiles?.() ?? [],
         floor: {
             ...floor.api, focus: lifeApi.context.enterFloor, previewStoryPhone: bridge.previewStoryPhone,
@@ -418,6 +420,7 @@ export function createLive({ host, version = '', clock = createRealClock(), logg
         ...createSavesApi(ctx),
         ...createNotebookApi(ctx),
         ...createFontApi(ctx),
+        ...createDressApi(ctx),
         ...createIdentityApi(ctx),
         ...createMessagesApi(ctx),
         ...createPaymentsApi(ctx),

@@ -14,4 +14,6 @@ export { makeId } from '../storage/basics.js';
 export { clockOf, readStoryTime } from '../realtime/story-time.js';
 export { weatherSourceLabel } from '../realtime/story-weather.js';
 export { BACKUP_WARNING } from '../core/image-cleanup/backup-size.js';
+export { NO_FRAME, OWN, PLAIN_LOOKS, bubbleOn, cleanDress, lookFor, pickBubble, pickFrame } from '../ui/looks/choice.js';
+export { cleanBubbleCss, cleanOwn, readShare, writeShare } from '../ui/looks/own-css.js';
 export { nameBook, nameMatches, realNameLine, shownInitial, shownMessage, shownName } from '../core/names.js';

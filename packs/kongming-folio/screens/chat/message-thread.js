@@ -1,7 +1,7 @@
 import { faceNote } from '../avatar/box.js';
 import { bondView } from '../bond/state.js';
 import { bondNote } from '../bond/chat.js';
-import { shownName } from '../../../../src/apps/kit.js';
+import { lookFor, shownName } from '../../../../src/apps/kit.js';
 import { agreementCandidateCard, agreementPin, btn, empty, esc, go, heading, icon, messageBubble, timeSeparator, typingIndicator } from '../../parts.js';
 import { brainWelcome } from '../brain.js';
 import { stayCard } from '../stay.js';
@@ -31,6 +31,14 @@ export function createThreadRenderer(page) {
         const canSettle = v.enabled && (!v.floor || (!v.floor.generating && !v.floor.readOnly && !v.floor.historical)) && !locked();
         const slots = placeExperiences(v.items, page.experiences);
         const capsuleAt = at => slots.has(at) ? experienceCapsule(page.experiences[slots.get(at)], slots.get(at)) : '';
+        // 换了气泡或头像框，每条的 HTML 都会变，patch-thread 自然全换；没换就一条不动。
+        const mineLook = lookFor(ctx.theme?.prefs, 'me'), looks = new Map();
+        const lookOf = it => {
+            if (it.mine) return mineLook;
+            const from = people ? it.msg.from : c.id;
+            if (!looks.has(from)) looks.set(from, lookFor(ctx.theme?.prefs, 'ta', people ? data.getContact(from) : c));
+            return looks.get(from);
+        };
         const messageHTML = it => {
             if (bond && it.msg?.bondNote) return bondNote(it.msg, bond, canSettle);
             if (it.type === 'sep') return timeSeparator(it.label);
@@ -40,10 +48,10 @@ export function createThreadRenderer(page) {
             if (it.msg?.kind === 'stay') return stayCard(it.msg);
             if (people && !it.mine) {
                 const { label, face } = people(it.msg);
-                return messageBubble({ ...it, msg: { ...it.msg, speaker: label } }, { peerFace: face, contact: c, canSettle, draw: data.draw });
+                return messageBubble({ ...it, msg: { ...it.msg, speaker: label } }, { peerFace: face, contact: c, canSettle, draw: data.draw, look: lookOf(it) });
             }
             const peerFace = !c.isBrain && !it.mine && !it.continued ? personFace(c, contactAvatar) : '';
-            return messageBubble(it, { peerFace, contact: c, contactAvatar, userAvatar, perspective: c.perspective === true, canSettle, canCall: !!life && c.kind !== 'group', draw: data.draw });
+            return messageBubble(it, { peerFace, contact: c, contactAvatar, userAvatar, perspective: c.perspective === true, canSettle, canCall: !!life && c.kind !== 'group', draw: data.draw, look: lookOf(it) });
         };
         const pickRow = select.rows();
         const marks = !select.active() && data.rounds && data.getSettings().rules?.showRounds !== false ? data.rounds.marks(id) : {};

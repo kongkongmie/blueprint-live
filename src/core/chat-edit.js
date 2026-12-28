@@ -86,7 +86,7 @@ export function createChatEdit(ctx) {
             await stop(id);
             await scope.mutatePhone(phone => {
                 const old = phone.threads[id];
-                install(phone, id, { ...old, archivedFaces: [], hotMessages: [], archiveShards: [], draftMessages: [], lastReadMsgId: null,
+                install(phone, id, { ...old, archivedFaces: [], archivedOwn: [], hotMessages: [], archiveShards: [], draftMessages: [], lastReadMsgId: null,
                     softSummaryCursor: { ...old.softSummaryCursor, lastMsgId: null, newMessagesSince: 0 } });
             });
             changed(id);

@@ -5,8 +5,10 @@ import { brainUserSpoke } from './brain.js';
 // 回车 / 选表情 → queueDraft：只进待发送区，不发请求、不递进冲突水印、不进 hotMessages，
 // 所以日程 / 改写 / 软小结 / 长离线 / 提示词都读不到没发出的话；角色此时发来的消息也不会夹进草稿中间。
 // 点「发送」→ commitDrafts：草稿（连同输入框里没回车的残留文字）原子迁入 hotMessages，按发送时刻重刷时间，递进水印，整批交给模型。
+import { patSuffix } from './own/state.js';
 import { canQuote } from '../memory/message-format.js';
 import { userRichPayload } from '../memory/rich-message.js';
+import { typedSticker } from '../stickers/typed.js';
 import { prepareChatImage } from './avatar-upload.js';
 import { messageCard } from './message-card.js';
 import { clockText } from '../memory/relative-time.js';
@@ -18,6 +20,7 @@ export function createDraftsApi(ctx) {
     const { host, store, kernel, clock, bus, stickers, scheduler, getSettings, getComposedState, storyNow, offsetMinutes } = ctx;
 
     function cleanPayload(payload = {}, contact = null) {
+        payload = typedSticker(payload, stickers, contact);
         const rich = userRichPayload(payload, host.capabilities?.localMedia);
         if (rich) return rich;
         const { text, sticker, stickerId } = payload;
@@ -51,7 +54,8 @@ export function createDraftsApi(ctx) {
             payload = { ...payload, src };
         }
         const fields = cleanPayload(payload, contact);
-        Object.assign(fields, messageCard(ctx, getComposedState(host.getChatId?.(), lifeId), threadId, payload));
+        const seen = getComposedState(host.getChatId?.(), lifeId);
+        Object.assign(fields, patSuffix(seen, payload, seen.contacts[threadId]), messageCard(ctx, seen, threadId, payload));
         const now = clock.now();
         const draft = { id: makeId('draft', now), ...fields, createdAt: now };
         if (target) {
@@ -119,8 +123,9 @@ export function createDraftsApi(ctx) {
             const scope = store.scoped(lifeId);
             const queued = getComposedState().threads[threadId]?.draftMessages ?? [];
             if (!queued.length && !extra) throw new LiveError('rejected', '没有要发送的消息');
+            const said = extra ? cleanPayload({ text: extra }, contact) : null; // 手打的「表情：」在这里认
             const curChatId = host.getChatId?.(), storyKey = store.getChatKey(null);
-            const preparing = !bondReason(scope.getPhoneState()?.threads[threadId]?.bond) && !contact.isBrain && contact.kind !== 'group' && ctx.api.prepareFirstCardMessage(threadId, { message: extra ? { kind: 'text', text: extra, quoteId, feedPostId, peekRef } : null });
+            const preparing = !bondReason(scope.getPhoneState()?.threads[threadId]?.bond) && !contact.isBrain && contact.kind !== 'group' && ctx.api.prepareFirstCardMessage(threadId, { message: said && { ...said, quoteId, feedPostId, peekRef } });
             if (preparing) {
                 await preparing;
                 kernel.guard();
@@ -147,7 +152,7 @@ export function createDraftsApi(ctx) {
                 const batch = [...(t.draftMessages ?? [])];
                 if (extra) {
                     const quote = typeof quoteId === 'string' && canQuote(t.hotMessages.find(m => m.id === quoteId));
-                    batch.push({ kind: 'text', text: extra, ...(quote ? { quoteId } : {}), ...messageCard(ctx, view, threadId, { feedPostId, peekRef }) });
+                    batch.push({ ...said, ...(quote ? { quoteId } : {}), ...messageCard(ctx, view, threadId, { feedPostId, peekRef }) });
                 }
                 if (!batch.length) return [];
                 const out = batch.map(toMsg);

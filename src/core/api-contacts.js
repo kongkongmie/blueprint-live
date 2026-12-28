@@ -58,6 +58,13 @@ export function createContactsApi(ctx) {
     function matchesHome(c, chatId, home) {
         return isContactHomeChat(c, home) && String(home.chatId) === String(chatId);
     }
+    async function setFlag(id, key, enabled, note) { // 群聊没有自己的，note 说该去哪儿
+        await store.mutatePhone(state => {
+            if (state.threads[id]?.kind === 'group') throw new LiveError('rejected', note);
+            requireContact(state, id)[key] = enabled === true;
+        });
+        bus.emit('contact:changed', { contactId: id });
+    }
     function hasContactInCurrentChat(name, chatId = host.getChatId?.()) {
         const home = currentHome(host);
         return Object.values(getComposedState(chatId).contacts).some(c => c.name === name && matchesHome(c, chatId, home));
@@ -241,14 +248,8 @@ export function createContactsApi(ctx) {
             const ownCard = c.homeChat?.charName === c.name || (!c.homeChat?.charName && c.source === 'main_card');
             return safeImageSrc(host.getCharAvatar?.(c.name, ownCard ? c.homeChat?.avatar : '') ?? '');
         },
-        async setPerspective(id, enabled) {
-            await store.mutatePhone(state => {
-                const contact = requireContact(state, id);
-                if (state.threads[id]?.kind === 'group') throw new LiveError('rejected', '透视只用于私聊');
-                contact.perspective = enabled === true;
-            });
-            bus.emit('contact:changed', { contactId: id });
-        },
+        setPerspective: (id, enabled) => setFlag(id, 'perspective', enabled, '透视只用于私聊'),
+        setBilingual: (id, enabled) => setFlag(id, 'bilingual', enabled, '请到成员的聊天信息里开'),
         async setPinned(id, pinned, expectedFloor = ctx.floor?.status()) {
             const life = store.getLifeId();
             const group = life == null && getComposedState().contacts[id]?.source === 'floor_group';

@@ -7,6 +7,7 @@ import { buildStageMessages } from '../memory/stage-prompt.js';
 import { clockText } from '../memory/relative-time.js';
 import { resolvePhoneClock } from '../realtime/clocks.js';
 import { createThread, makeId } from '../storage/schema.js';
+import { myNet } from './net-name.js';
 import { LiveError } from './errors.js';
 import { composeState } from './state-view.js';
 
@@ -48,7 +49,7 @@ export function stageRequest(ctx, { lifeId, contactId, ...extra }) {
             offsetMinutes }),
         ...extra,
     });
-    return { messages, contact, userLabel };
+    return { messages, contact, selfNames: [userLabel, myNet(chatState)] };
 }
 
 export function createCall(ctx) {
@@ -77,10 +78,10 @@ export function createCall(ctx) {
         changed();
         try {
             if (bondReason(store.getPhoneState()?.threads[call.contactId]?.bond)) await assertCanChat(ctx, call.contactId, { discover: true, call: true });
-            const { messages, contact, userLabel } = stageRequest(ctx, { lifeId: call.lifeId, contactId: call.contactId, mode: 'call', input: kind, rounds: call.lines });
+            const { messages, contact, selfNames } = stageRequest(ctx, { lifeId: call.lifeId, contactId: call.contactId, mode: 'call', input: kind, rounds: call.lines });
             const result = await subApi.request({ messages, signal: controller.signal, purpose: 'life-call', priority: 'interactive', manual: false });
             if (!live(id) || turn !== controller) return;
-            const reply = parseCallReply(result.text, { speaker: contact.name, selfNames: [userLabel] });
+            const reply = parseCallReply(result.text, { speaker: contact.name, selfNames });
             if (kind === 'dial' && reply.declined) { call.declined = true; return await finish('ta'); }
             if (!reply.lines.length && !reply.hungUp) throw new LiveError('unknown', '没有收到通话内容，再试一次');
             const now = clock.now();

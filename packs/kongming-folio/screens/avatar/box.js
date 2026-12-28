@@ -1,5 +1,7 @@
 import { safeImageSrc } from '../../../../src/apps/kit.js';
 import { btn, esc, icon, portrait } from '../../parts.js';
+import { ownSwitches, toggleOwn } from '../own/box.js';
+import { sheetLeaf } from '../sheet-leaf.js';
 import { showError, sw, wire } from '../shared.js';
 
 const image = src => /^(?:\/(?!\/)|data:)/.test(safeImageSrc(src)) ? `<img src="${esc(safeImageSrc(src))}" alt="">` : portrait('默认');
@@ -15,34 +17,17 @@ export function previewFace(ctx, msg) {
     ctx.ui.sheet(`<div class="lv-face-large">${image(msg.avatar)}</div>${action('close', '收起')}`, { ariaLabel: '换上的头像' });
 }
 
-// 从编辑页打开时保存原有表单节点，返回时保留输入、焦点和滚动位置。
 export function avatarBox(ctx, id, parent, update) {
-    const { data, ui } = ctx;
+    const { data } = ctx;
     const api = data.avatarBox;
     const initial = api.inspect(id);
     const mine = id === 'me';
     const name = mine ? '我' : initial.people.find(x => x.id === id)?.name || 'TA';
-    const sheet = parent || ui.sheet('', { ariaLabel: '头像盒' });
-    if (!sheet) return;
-    const scroll = sheet.scrollTop;
-    const trigger = sheet.ownerDocument.activeElement;
-    const previous = [...sheet.childNodes];
-    const root = sheet.ownerDocument.createElement('div');
-    root.className = 'lv-facebox';
-    sheet.replaceChildren(root);
-    for (const evt of ['click', 'input', 'change', 'submit']) root.addEventListener(evt, e => e.stopPropagation());
+    const leaf = sheetLeaf(ctx, parent, '头像盒');
+    if (!leaf) return;
+    const { sheet, root } = leaf;
     let busy = false;
-    const leave = () => {
-        if (parent) {
-            sheet.replaceChildren(...previous);
-            update?.(api.inspect(id).current);
-            sheet.scrollTop = scroll;
-            trigger?.focus({ preventScroll: true });
-        } else {
-            ui.closeSheet();
-            update?.();
-        }
-    };
+    const leave = () => { leaf.leave(); update?.(...(parent ? [api.inspect(id).current] : [])); };
     const show = (title, body, handlers, back = list) => {
         root.innerHTML = `<header><h2>${esc(title)}</h2>${btn('return-box', back === leave ? '完成' : '返回', 'lv-link')}</header>${body}`;
         sheet.scrollTop = 0;
@@ -74,12 +59,13 @@ export function avatarBox(ctx, id, parent, update) {
         };
         show('头像盒', `<div class="lv-face-now">${thumb ? image(thumb) : portrait(mine ? 'me' : data.getContact(id))}
             <div><b>${esc(name)}</b><small>正在用 · ${esc(active?.name || (current ? '自选头像' : '默认头像'))}</small></div></div>
-            ${mine ? '' : sw('auto', '让 TA 自己换头像', '', auto, readOnly)}
+            ${mine ? '' : `<div>${sw('auto', '让 TA 自己换头像', '', auto, readOnly)}${ownSwitches(ctx, id)}</div>`}
             ${rows.length ? `<div class="lv-face-bar"><b>盒中收藏</b>${put}</div><div class="lv-face-grid">${rows.map(tile).join('')}</div>` :
         `<div class="lv-face-empty">${icon('image', 38)}<p>放张喜欢的图，看看谁会先用上。</p>${put}</div>`}
             ${past.length ? `<div class="lv-face-bar"><b>用过的头像</b></div><div class="lv-face-grid lv-face-past">${past.map((src, i) =>
         btn('past:' + i, image(src), '', src ? '换回这张' : '恢复默认')).join('')}</div>` : ''}`, {
             auto: () => change('toggle', { auto: !auto }),
+            'own-auto': (key, button) => toggleOwn(ctx, id, key, button),
             tile: i => detail(rows[i]),
             past: i => detail({ avatar: past[i], name: past[i] ? '用过的头像' : '默认头像' }),
         }, leave);

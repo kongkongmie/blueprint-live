@@ -3,11 +3,13 @@ import { requireSameSave } from './api-saves.js';
 import { brainUserSpoke } from './brain.js';
 // api 子模块：手机聊天消息（发送 / 戳一戳 / 重试 / 取消 / 已读）、约定账本动作、线下模式入口与启动恢复。
 import { userRichPayload } from '../memory/rich-message.js';
+import { typedSticker } from '../stickers/typed.js';
 import { messageCard } from './message-card.js';
 import { clockText } from '../memory/relative-time.js';
 import { createThread, makeId } from '../storage/schema.js';
 import { LiveError } from './errors.js';
 import { requireContact } from './api-contacts.js';
+import { patSuffix } from './own/state.js';
 import { isContactHomeChat } from './state-view.js';
 
 export function createMessagesApi(ctx) {
@@ -56,11 +58,12 @@ export function createMessagesApi(ctx) {
             }
             const lifeId = store.getLifeId();
             const scope = store.scoped(lifeId);
+            payload = typedSticker(payload, stickers, getComposedState().contacts[threadId] ?? null);
             const rich = userRichPayload(payload, host.capabilities?.localMedia);
             const { text, sticker } = payload;
             const body = String(text ?? '').trim();
-            const stickerHit = sticker !== undefined ? stickers.resolve(String(sticker), getComposedState().contacts[threadId] ?? null) : null;
-            if (sticker !== undefined && !stickerHit) throw new LiveError('rejected', `不认识的表情：${sticker}`);
+            const stickerHit = !rich && sticker !== undefined ? stickers.resolve(String(sticker), getComposedState().contacts[threadId] ?? null) : null;
+            if (!rich && sticker !== undefined && !stickerHit) throw new LiveError('rejected', `不认识的表情：${sticker}`);
             if (!rich && !body && sticker === undefined) throw new LiveError('unknown', '消息不能为空');
             const now = clock.now();
             const settings = getSettings();
@@ -84,6 +87,7 @@ export function createMessagesApi(ctx) {
                 id: makeId('msg', now), from: 'me',
                 ...messageCard(ctx, curView, threadId, payload),
                 ...(rich ?? (stickerHit ? { kind: 'sticker', sticker: stickerHit.name, stickerId: stickerHit.stickerId } : { kind: 'text', text: body })),
+                ...patSuffix(curView, payload, targetContact),
                 ...(rich?.kind === 'image' && rich.src ? { imagePending: true } : {}),
                 createdAt: now, displayTime: clockText(now, offsetMinutes), deliveryState, visibility: 'private', markedForStory: false, origin: 'live',
                 ...(stamp ? { storyTime: stamp } : {}),

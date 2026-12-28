@@ -1,6 +1,7 @@
 // 查手机：进门一次请求，每开一个新 App 一次请求；回头再看没有新事就不请求。没有后台请求。
 // 人生和纯手机好友的记录存在联系人上，正文里的手机存在楼层里（src/core/floor-peek.js），两边同一份结构。
 import { LiveError } from '../core/errors.js';
+import { myNet } from '../core/net-name.js';
 import { clockText } from '../memory/relative-time.js';
 import { describeMessagePlain, quoteText } from '../memory/message-format.js';
 import { createThread, makeId } from '../storage/schema.js';
@@ -127,7 +128,8 @@ export function createPeekService(ctx, random = Math.random) {
         const record = recordOf(t), settings = getSettings(), secret = hasSecret(settings, t.contact);
         const parsed = await ask(t, input => buildPageRequest(settings, { ...input, record, appKey, secret, brain: !!t.contact.isBrain }),
             (raw, options) => parsePage(raw, appOf(record, appKey).form, { ...options, books: secret && appKey === 'notes' }));
-        const own = name => [userName(), recordOf(t)?.remark.text, record.remark.text, record.remark.was?.text, '用户', '我', '你', '<user>', '{{user}}'].some(alias => sameName(alias, name));
+        const net = myNet(getComposedState());
+        const own = name => [userName(), net, recordOf(t)?.remark.text, record.remark.text, record.remark.was?.text, '用户', '我', '你', '<user>', '{{user}}'].some(alias => sameName(alias, name));
         await update(t, latest => {
             if (!latest || latest.visits !== record.visits) reject('手机里的内容已经变了，请重新打开');
             return applyPage(latest, appKey, parsed, { now: clock.now(), others: name => !own(name) });

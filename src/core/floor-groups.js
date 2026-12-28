@@ -1,4 +1,6 @@
 import { parseReply, stripThinking } from '../memory/line-protocol.js';
+import { withTranslations } from '../memory/translation.js';
+import { ownLine } from '../memory/own-line.js';
 import { wholeTitle } from '../memory/reply-blocks.js';
 
 const MEMBER_LINE = /^M([1-9]\d*)\s*[:：]\s*(.*)$/i;
@@ -21,7 +23,7 @@ function memberNames(group, contacts) {
     });
 }
 
-function memberBlocks(text, group, contacts, userName) {
+function memberBlocks(text, group, contacts, myNames) {
     const aliases = new Map();
     for (const [i, name] of memberNames(group, contacts).entries()) {
         aliases.set(name, i + 1);
@@ -31,12 +33,21 @@ function memberBlocks(text, group, contacts, userName) {
     const members = new Set(group.participantIds);
     // 不在群里的好友也别让模型替他说话
     const outside = new Set(Object.values(contacts).filter(c => !members.has(c.id) && c.kind !== 'group').flatMap(c => [c.name, c.remark]).filter(name => name && !aliases.has(name)));
-    const mine = new Set([userName, '用户', '我'].filter(Boolean));
+    const mine = new Set([myNames, '用户', '我'].flat().filter(Boolean));
     const blocks = [];
     let current;
+    // 「改状态 小周：…」「小周改状态：…」写着名字的算那位成员的，对不上就丢掉；没写名字的算正在说话的人。
+    const owned = text => {
+        const name = [...aliases.keys(), ...mine, ...outside].find(name => text.startsWith(name) && ownLine(text.slice(name.length)));
+        const own = ownLine(name ? text.slice(name.length) : text);
+        if (!own) return false;
+        const member = name || own.who ? aliases.get(own.who || name) : current?.member;
+        if (member) blocks.push({ member, lines: [own.word + '：' + own.body] });
+        return true;
+    };
     for (const raw of stripThinking(text).split(/\r?\n/)) {
         const line = raw.trim();
-        if (!line) continue;
+        if (!line || owned(line)) continue;
         const match = MEMBER_LINE.exec(line);
         const plain = /^([^:：]+?)\s*[:：]\s*(.*)$/.exec(line);
         const known = name => aliases.has(name) || mine.has(name) || outside.has(name);
@@ -46,7 +57,7 @@ function memberBlocks(text, group, contacts, userName) {
         if (member) {
             if (current?.member !== member) blocks.push(current = { member, lines: [] });
             const body = (match ?? head)[2];
-            if (body) current.lines.push(body);
+            if (body && !owned(body)) current.lines.push(body);
         } else if (current) current.lines.push(line);
     }
     return blocks;
@@ -64,20 +75,21 @@ export function groupRoster(group, contacts, personaOf) {
 }
 
 /** 群回信 → { bubbles, candidates }：每条带上是谁发的，约定只取内容。 */
-export function parseGroupReply(text, group, contacts, stickers, userName) {
+export function parseGroupReply(text, group, contacts, stickers, myNames) {
     let retracted = false;
-    const candidates = [];
-    const bubbles = memberBlocks(text, group, contacts, userName).flatMap(block => {
+    const candidates = [], own = [];
+    const bubbles = memberBlocks(text, group, contacts, myNames).flatMap(block => {
         const from = group.participantIds[Number(block.member) - 1];
         if (!from) return [];
-        const parsed = parseReply(block.lines.join('\n'), { stickers });
+        const raw = parseReply(block.lines.join('\n'), { stickers }), parsed = contacts[from]?.bilingual ? withTranslations(raw) : raw;
         candidates.push(...parsed.candidates);
+        own.push(...(parsed.own ?? []).map(line => ({ ...line, from })));
         return parsed.bubbles.map(bubble => {
             const again = bubble.kind === 'retract' && retracted; // 一轮最多撤回一次
             retracted ||= bubble.kind === 'retract';
             return { ...bubble, ...(again && { kind: 'text' }), from, speaker: contacts[from]?.name ?? from };
         });
     });
-    return { bubbles, candidates };
+    return { bubbles, candidates, ...(own.length && { own }) };
 }
 export const parseGroupBubbles = (...args) => parseGroupReply(...args).bubbles;

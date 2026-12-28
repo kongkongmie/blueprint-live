@@ -17,7 +17,7 @@ export function groupMessages(messages) {
             items.push({ type: 'sep', label: m.storyTime || m.displayTime || '' });
         }
         const sameLane = !!prev && (prev.deliveryState === 'draft') === (m.deliveryState === 'draft') && !!prev.archived === !!m.archived;
-        items.push({ type: 'msg', msg: m, mine: m.from === 'me', continued: sameLane && !['system_note', 'retracted'].includes(prev.kind) && prev.from === m.from && !(items.at(-1)?.type === 'sep') });
+        items.push({ type: 'msg', msg: m, mine: m.from === 'me', continued: sameLane && !['system_note', 'retracted', 'poke'].includes(prev.kind) && prev.from === m.from && !(items.at(-1)?.type === 'sep') });
         prev = m;
         lastStory = m.storyTime ?? lastStory;
     }

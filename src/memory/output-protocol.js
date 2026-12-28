@@ -1,10 +1,11 @@
+import { OWN_WORDS, ownLine, splitOwn } from './own-line.js';
 import { dropTaskHeads } from './reply-blocks.js';
 export { isBlankNote } from './reply-blocks.js';
 
 const chat = '换头像 消息 表情 语音 图片 位置 链接 转账 红包 通话 未接来电 拍一拍 收款 退还 领取 引用 撤回 转发 约定 心声 分享 小本本+ 小本本-';
 export const FEED_KEYWORDS = new Set(['朋友圈', '微博', '评论', '回复', '点赞', '开小号', '改名']);
 const domains = {
-    chat: [...chat.split(' '), ...FEED_KEYWORDS],
+    chat: [...chat.split(' '), ...Object.keys(OWN_WORDS), ...FEED_KEYWORDS],
     feed: [...FEED_KEYWORDS],
     schedule: ['换头像', '日程', '消息', '补发', '近况', '问候'],
     rewrite: ['换头像', '改写', '作废', '保留'],
@@ -99,17 +100,19 @@ function sourceLine(raw, speaker) {
 /** 每条输出一枚 token。引文与标题由各任务解释。 */
 export function tokenize(raw, domain = 'chat', { speaker } = {}) {
     const keywords = new Set([...(domains[domain] ?? []), ...PRIVATE_KEYWORDS]);
-    const lines = String(raw ?? '').split(/\r?\n/).map(line => sourceLine(line, speaker));
+    const lines = String(raw ?? '').split(/\r?\n/).flatMap(splitOwn).map(line => sourceLine(line, speaker));
     const tokens = [];
     for (const source of lines) {
         if (!source || /^\x60{3}/.test(source)) continue;
+        const own = LOCAL.includes(domain) ? null : ownLine(source, speaker);
+        if (own) { tokens.push({ keyword: own.word, args: own.who, body: own.body, own: own.key }); continue; }
         const clean = unbracket(decorated(source), LOCAL.includes(domain) ? keywords : all);
         if (clean === null) continue;
         const line = clean === decorated(source) ? source : clean;
         const token = action(line, keywords);
         const pending = tokens.at(-1);
         if (!token && pending && !pending.body && !line.startsWith('>') && pending.keyword &&
-            pending.keyword !== '换头像' && pending.keyword !== '##' && !bare.test([pending.keyword, pending.args].filter(Boolean).join(' '))) {
+            pending.keyword !== '换头像' && !pending.own && pending.keyword !== '##' && !bare.test([pending.keyword, pending.args].filter(Boolean).join(' '))) {
             pending.body = line;
             continue;
         }

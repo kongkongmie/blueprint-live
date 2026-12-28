@@ -234,7 +234,7 @@ export function buildChatMessages(opts) {
             : '';
         const status = [
             contact.doing && labeled(settings, 'doing', contact.doing),
-            opts.mailNote,
+            opts.nowNote,
             !isGroup && chatState.stayNow?.contactId === contactId && promptLabel(settings, 'staying', { what: STAY_KINDS[chatState.stayNow.what] }),
             chatState.user?.status && labeled(settings, 'userStatus', chatState.user.status),
             nowLine,
@@ -305,7 +305,7 @@ export function buildChatMessages(opts) {
                     roster: opts.groupTask?.roster ?? opts.personaCard ?? '', amount: promptAmount(settings, 'group') })
                 : tpl('chat_reply_rules', { knownStickers: known ? `已知表情：${known}` : '当前没有可用表情', amount: promptAmount(settings, 'chat') }) + (opts.bondChat ? '\n' + opts.bondChat : ''),
             group_actions: tpl => tpl('floor_group_rich', { stickers: known || '暂无' }),
-            rich_rules: tpl => tpl('chat_rich_rules', { web: !isGroup && allowSearch && feedCandidates.length }),
+            rich_rules: tpl => tpl('chat_rich_rules', { web: !isGroup && allowSearch && feedCandidates.length, can: opts.can }),
             share_rules: tpl => tpl('chat_share_rules', { searchLine: allowSearch && feedCandidates.length ? feedBlock(feedCandidates, settings) : '' }),
             inner_voice_rules: tpl => contact.perspective === true && tpl('chat_inner_voice_rules'),
             notebook_rules: tpl => notesOn(thread) && tpl('notebook_rules', { categories: categories.join('、') }),

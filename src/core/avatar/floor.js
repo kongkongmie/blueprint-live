@@ -32,21 +32,26 @@ export function floorFaces(base, replay, loc, aliasOf, ids) {
     return base;
 }
 
-export function manualFace(floor, position) {
-    return async (id, avatar) => {
+/** 手动改的写成楼层里单独一条，换头像和改状态共用。make(at) 给出这条记录的内容。 */
+export function manualEvent(floor, position) {
+    return async (name, make, blocked) => {
         const { kernel, session, clock, locked, busy, changed } = floor;
         kernel.guard();
         const loc = position.scope();
         const status = position.status();
-        if (!loc?.snapshot || !status.gated || status.readOnly || status.historical || busy()) throw reject('请在最新楼空闲时换头像');
+        if (!loc?.snapshot || !status.gated || status.readOnly || status.historical || busy()) throw reject(blocked);
         await locked(async () => {
             const result = await session.commit(loc.snapshot, { type: 'event', entry: {
-                id: 'set:avatar:' + uuid(), events: [{ id: uuid(), manualFace: { id, avatar, at: clock.now() } }],
+                id: 'set:' + name + ':' + uuid(), events: [{ id: uuid(), ...make(clock.now()) }],
             } });
             if (!result.ok) throw reject('楼层变化或保存失败，请重试');
             changed();
         });
     };
+}
+export function manualFace(floor, position) {
+    const write = manualEvent(floor, position);
+    return (id, avatar) => write('avatar', at => ({ manualFace: { id, avatar, at } }), '请在最新楼空闲时换头像');
 }
 
 export async function resolveFloorFaces(ctx, prompt, bubbles, thread, messages) {

@@ -6,6 +6,7 @@ import { getBudgetStatus } from '../realtime/budget.js';
 import { ensureCalendarAnchor, resolvePhoneClock, resolveZoneParts, upcomingAnniversaries } from '../realtime/clocks.js';
 import { makeId } from '../storage/schema.js';
 import { LiveError } from './errors.js';
+import { netOf } from './net-name.js';
 import { readStoryForContact, lifeWorld, resolveContactWorld, setLifePeople } from './contact-world.js';
 import { weatherRecord } from '../realtime/story-weather.js';
 import { sameStoryChat, storyChatKey } from './story-chat-key.js';
@@ -70,9 +71,10 @@ export function createWorldApi(ctx) {
         },
         getUserProfile() {
             const { name, defaultAvatar } = ctx.me();
-            const customAvatar = safeImageSrc(getComposedState().user?.avatar ?? '');
+            const { user } = getComposedState(), customAvatar = safeImageSrc(user?.avatar ?? '');
             return {
                 name: name || '我',
+                netName: netOf(user),
                 avatar: customAvatar || defaultAvatar,
                 customAvatar,
                 defaultAvatar,

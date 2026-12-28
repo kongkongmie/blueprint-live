@@ -27,12 +27,12 @@ export function describeTranscript(msg) {
             if (msg.desc || msg.src) return '图片：' + (msg.desc || '') + (msg.from === 'me' && msg.vision?.caption ? `（画面转述：${msg.vision.caption}）` : '');
             break;
         case 'voice': return `语音 ${msg.seconds}秒：${msg.text}`;
-        case 'sticker': return `表情：${msg.sticker ?? ''}`;
+        case 'sticker': return `${msg.words && msg.from === 'me' ? '发了一张' : ''}表情：${msg.sticker ?? ''}`;
         case 'call': return msg.missed ? msg.from === 'me' ? `打了电话，${msg.declined ? '没人接' : '没等接通就挂了'}` : '未接来电'
             : `通话 ${msg.duration}` + (msg.summary || msg.lines?.length ? `（${msg.endedBy === 'ta' ? '对方先挂；' : ''}聊了：${msg.summary || msg.lines.filter(l => l.who !== 'env').slice(-3).map(l => l.text).join(' / ')}）` : '');
         case 'mail': return mailSentence(msg);
         case 'stay': return msg.text;
-        case 'poke': return msg.target ? `拍一拍（${msg.target}）` : '拍一拍';
+        case 'poke': return msg.suffix ? `拍一拍（拍了拍${msg.from === 'me' ? `「${msg.target}」` : '<user>'}${msg.suffix}）` : msg.target ? `拍一拍（${msg.target}）` : '拍一拍';
         case 'location': return '位置：' + [msg.place, msg.desc].filter(Boolean).join('｜');
         case 'link': {
             const url = safeHttpUrl(msg.url);
@@ -63,7 +63,7 @@ export function describeMessagePlain(msg) {
     if (msg.linkCard && msg.kind !== 'retracted') return `[链接] ${msg.linkCard.title || msg.linkCard.site}${msg.linkCard.said ? ' ' + msg.linkCard.said : ''}`;
     switch (msg.kind) {
         case 'avatar': return '换了头像';
-        case 'sticker': return `[表情:${msg.sticker ?? ''}]`;
+        case 'sticker': return msg.words ? '[表情] ' + msg.sticker : `[表情:${msg.sticker ?? ''}]`;
         case 'share': {
             const s = msg.share ?? {};
             const what = s.origin === 'web' ? `${s.appLabel || '网页'}链接` : (s.appLabel || '内容');
@@ -78,7 +78,7 @@ export function describeMessagePlain(msg) {
         case 'call': return msg.missed ? msg.from === 'me' ? '[电话未接通]' : '[未接来电]' : `[通话 ${msg.duration}]`;
         case 'mail': return mailPlain(msg);
         case 'stay': return `[一起待着 ${msg.duration}]`;
-        case 'poke': return msg.target ? `[拍一拍 ${msg.target}]` : '[拍一拍]';
+        case 'poke': return msg.suffix ? `[拍了拍${msg.from === 'me' ? `「${msg.target}」` : '你'}${msg.suffix}]` : msg.target ? `[拍一拍 ${msg.target}]` : '[拍一拍]';
         case 'image': if (msg.desc) return '[图片] ' + msg.desc;
             if (msg.src) return '[图片]';
             return `[图片：${msg.image?.alt || msg.image?.prompt || msg.text || ''}]`;

@@ -93,10 +93,10 @@ export function createStay(ctx) {
         try {
             const { lifeId, contactId, what, goal, minutes } = mine;
             if (bondReason(store.getPhoneState()?.threads[contactId]?.bond)) await assertCanChat(ctx, contactId);
-            const { messages, contact, userLabel } = stageRequest(ctx, { lifeId, contactId, mode: 'stay', input: goal, stay: { what, goal, minutes } });
+            const { messages, contact, selfNames } = stageRequest(ctx, { lifeId, contactId, mode: 'stay', input: goal, stay: { what, goal, minutes } });
             const result = await subApi.request({ messages, signal: controller.signal, purpose: 'life-stay', priority: 'interactive', manual: false });
             if (stay !== mine || turn !== controller) return;
-            const script = parseStay(result.text, { minutes, speaker: contact.name, selfNames: [userLabel] });
+            const script = parseStay(result.text, { minutes, speaker: contact.name, selfNames });
             if (script.beats.filter(beat => beat.kind === 'say').length < 3) throw new LiveError('unknown', '没有收到内容，再试一次');
             Object.assign(mine, { phase: 'running', busy: false, script, startedAt: clock.now(), pausedAt: 0, pausedMs: 0, poked: 0, stirred: 0, heard: [], ...talking.fresh() });
             passed = 0;

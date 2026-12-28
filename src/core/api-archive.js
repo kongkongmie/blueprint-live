@@ -79,6 +79,7 @@ export function createArchiveModule(ctx) {
                     for (const m of batch.values()) if (m.kind === 'avatar') {
                         (t.archivedFaces ??= []).push({ kind: m.kind, avatar: m.avatar, createdAt: m.createdAt, from: m.from });
                     }
+                    for (const { own, ownAt, createdAt } of batch.values()) if (own) (t.archivedOwn ??= []).push({ own, createdAt: ownAt ?? createdAt });
                     t.hotMessages = hot.filter(m => !m || !batchIds.has(m.id));
                     shardMeta = {
                         seq: plan.seq,

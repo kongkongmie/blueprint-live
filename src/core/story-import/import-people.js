@@ -1,3 +1,4 @@
+import { myNet } from '../net-name.js';
 import { isHolderName } from '../card-contacts.js';
 import { sameStoryChat, storyChatKey } from '../story-chat-key.js';
 import { FLOOR_KEY } from '../../storage/floor-replay.js';
@@ -17,7 +18,7 @@ export function createImportPeople(context) {
     };
     /** 手机里已有、但还没和本对话绑定的同名纯手机好友（只提示，不自动吞）。 */
     const phoneTwinOf = (contacts, name, chatId) => Object.values(contacts).find(c => c.personaSource === 'phone' && !isStoryLinkedPhone(c, host.getHomeChatRef?.()) && (c.name === name || (c.remark && c.remark === name)));
-    const userNamesOf = view => [host.getUserName?.(), view.user?.displayName].filter(n => n && n !== '我');
+    const userNamesOf = view => [host.getUserName?.(), view.user?.displayName, myNet(view)].filter(n => n && n !== '我');
 
     /** 用户亲手认的，记到这段剧情里，以后同一个显示名不再问。 */
     const remember = (chatId, name, item, expectedFloor) => store.mutateChat(s => {

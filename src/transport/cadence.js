@@ -92,7 +92,7 @@ export function createCadence({ kernel, subApi, getSettings, deps, events, retry
                 if (switched(turn)) return;
                 const res = await subApi.request({ ...req, signal: turn.controller.signal, purpose: 'live-chat', priority: 'interactive', manual: !req.forceSubApi });
                 const parsed = deps.parseReply(restoreAppNames(res.text, turn.promptMeta?.feedNames), turn);
-                if (!parsed.bubbles.length && !parsed.candidates.length && !parsed.bondAct) throw new LiveError('empty', parsed.message ?? '模型没有给出可显示的内容', { route: res.route });
+                if (!parsed.bubbles.length && !parsed.candidates.length && !parsed.bondAct && !parsed.own) throw new LiveError('empty', parsed.message ?? '模型没有给出可显示的内容', { route: res.route });
                 reply = turn.reply = { ...parsed, route: res.route, text: parsed.cleanText ?? res.text, usage: res.usage };
             } catch (e) {
                 if (switched(turn)) return;

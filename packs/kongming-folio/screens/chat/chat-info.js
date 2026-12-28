@@ -38,7 +38,8 @@ export function chatInfo(page) {
     const main = (group && back !== path ? row('go:' + path, on ? '发消息' : '查看聊天') : '')
         + row('go:' + path + '/search','查找聊天内容');
     const switches = (on && !brain && data.setPinned ? toggle('pin','置顶聊天',c.pinned) : '')
-        + (on && !group && data.setPerspective ? toggle('perspective','透视',c.perspective) : '');
+        + (on && !group && data.setPerspective ? toggle('perspective','透视',c.perspective) : '')
+        + (on && !group && data.setBilingual ? toggle('bilingual','双语气泡',c.bilingual) : '');
     const extra = brain ? (data.morning ? row('go:morning/brain','今天的一页') : '')
         + (on ? [['moments/brain',esc(feedLabel(data, 'moments'))],['weibo/brain',esc(feedLabel(data, 'weibo'))],['mail','信箱'],['diary/brain','交换日记'],['schedule/brain','日程'],['chat/brain/pages','线下模式']]
             .map(([url,label]) => row('go:' + url,label)).join('') : '')
@@ -61,6 +62,9 @@ export function chatInfo(page) {
         'sel-start': page.startSelection,
         pin: async () => {
             try { await data.setPinned(id,!c.pinned); refresh(); } catch (error) { showError(ctx,error); }
+        },
+        bilingual: async () => {
+            try { await data.setBilingual(id,!c.bilingual); refresh(); } catch (error) { showError(ctx,error); }
         },
         perspective: async () => { await handlers.perspective(); refresh(); },
         'dismiss-token-tip': () => { handlers['dismiss-token-tip'](); refresh(); },

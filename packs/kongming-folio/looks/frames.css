@@ -1,0 +1,41 @@
+/* 头像框：贴在头像外沿，绝对定位，不占位置、不接点击。 */
+#bp-live-root {--lv-wax:#98493c;--lv-wax-deep:#6f3027;--lv-wax-lit:#d79b86;}
+#bp-live-root[data-mode=night] {--lv-wax:#a9584a;--lv-wax-deep:#6d332b;--lv-wax-lit:#e2ab97;}
+#bp-live-root .lv-frame {position:absolute;inset:-17%;display:block;pointer-events:none;font-style:normal;color:var(--lv-accent-ink);}
+#bp-live-root .lv-frame svg {display:block;width:100%;height:100%;overflow:visible;stroke-linecap:round;stroke-linejoin:round;}
+#bp-live-root .lv-portrait:has(> .lv-frame) {overflow:visible;}
+#bp-live-root .lv-portrait:has(> .lv-frame) > img {border-radius:inherit;}
+#bp-live-root .lv-portrait:has(> .lv-frame:is([data-frame=stamp],[data-frame=corners])) {border-radius:2px;}
+/* 编号印章要在框上面 */
+#bp-live-root .lv-portrait:has(> .lv-frame)::after {z-index:1;}
+
+#bp-live-root [data-frame=ginkgo] .s {stroke:var(--lv-gold-ink);stroke-width:2;}
+#bp-live-root [data-frame=ginkgo] .f {fill:color-mix(in srgb,var(--lv-gold) 74%,var(--lv-surface));stroke:var(--lv-gold-ink);stroke-width:1;}
+#bp-live-root [data-frame=ginkgo] .v {stroke:var(--lv-gold-ink);stroke-width:.7;}
+
+#bp-live-root [data-frame=dial] path {stroke:var(--lv-accent-ink);stroke-width:2;}
+#bp-live-root [data-frame=dial] .t {stroke-width:1.5;}
+
+#bp-live-root [data-frame=stamp] .p {fill:var(--lv-surface);stroke:color-mix(in srgb,var(--lv-ink) 42%,var(--lv-surface));stroke-width:1.2;}
+#bp-live-root[data-mode=night] [data-frame=stamp] .p {fill:color-mix(in srgb,var(--lv-ink) 84%,var(--lv-gold));stroke:none;}
+
+#bp-live-root [data-frame=wax] .w {fill:var(--lv-wax);}
+#bp-live-root [data-frame=wax] .d {stroke:var(--lv-wax-deep);stroke-width:2.4;}
+#bp-live-root [data-frame=wax] .h {stroke:var(--lv-wax-lit);stroke-width:2;}
+
+#bp-live-root [data-frame=cord] .c {stroke:color-mix(in srgb,var(--lv-gold) 60%,var(--lv-surface));stroke-width:6;}
+#bp-live-root [data-frame=cord] .k {stroke:var(--lv-gold-ink);stroke-width:1.5;}
+#bp-live-root [data-frame=cord] .b {stroke:var(--lv-gold-ink);stroke-width:3;}
+#bp-live-root [data-frame=cord] .o {fill:var(--lv-gold-ink);}
+
+#bp-live-root [data-frame=tide] .m {fill:color-mix(in srgb,var(--lv-accent) 34%,var(--lv-clear));}
+#bp-live-root [data-frame=tide] .e {stroke:color-mix(in srgb,var(--lv-accent-ink) 72%,var(--lv-clear));stroke-width:1.5;}
+#bp-live-root [data-frame=tide] .t {stroke:color-mix(in srgb,var(--lv-accent-ink) 40%,var(--lv-clear));stroke-width:1;}
+#bp-live-root [data-frame=tide] .r {fill:color-mix(in srgb,var(--lv-accent) 40%,var(--lv-clear));stroke:color-mix(in srgb,var(--lv-accent-ink) 60%,var(--lv-clear));stroke-width:1;}
+
+#bp-live-root [data-frame=corners] .p {fill:var(--lv-folio-plate);}
+#bp-live-root [data-frame=corners] .t {stroke:var(--lv-folio-leaf);stroke-width:1.1;}
+#bp-live-root[data-mode=night] [data-frame=corners] .p {fill:color-mix(in srgb,var(--lv-accent) 52%,var(--lv-surface));}
+#bp-live-root[data-mode=night] [data-frame=tide] .m {fill:color-mix(in srgb,var(--lv-accent) 48%,var(--lv-clear));}
+/* 我这边把有方向的翻个面，枝叶朝外，不去碰气泡 */
+#bp-live-root .lv-mine [data-frame=ginkgo] {transform:scaleX(-1);}

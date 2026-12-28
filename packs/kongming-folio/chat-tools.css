@@ -1,6 +1,8 @@
 /* 透视键、破墙开关、聊天分支、清空确认、蓝图编号 */
 #bp-live-root .lv-top .lv-eye[aria-pressed=true] {background:color-mix(in srgb,var(--lv-accent) 34%,var(--lv-clear));color:var(--lv-accent-ink);border-radius:50%;}
 #bp-live-root .lv-morelist {display:grid;gap:8px;margin:12px 0 10px;}
+#bp-live-root .lv-bp .lv-bp-own {display:flex;align-items:center;justify-content:space-between;width:100%;min-height:52px;padding:0;}
+#bp-live-root .lv-bp .lv-bp-own + .lv-bp-own {border-top:1px solid var(--lv-border-soft);}
 #bp-live-root .lv-bp .lv-bp-card + .lv-bp-danger {margin-top:12px;}
 
 #bp-live-root .lv-wall {display:flex;align-items:center;gap:8px;padding:0 8px 4px;background:var(--lv-surface);}

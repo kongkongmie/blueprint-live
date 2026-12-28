@@ -30,7 +30,7 @@ export function chatSearch({ el, ctx, id, ui, data }, choose) {
         if (!history.rows) return;
         hits = searchChat(history.rows, query, date.hidden ? kind : '', date.hidden ? '' : date.value);
         box.innerHTML = (history.missing ? '<p class="lv-note">部分旧记录暂时打不开</p>' : '') + (hits.map(({msg,text,index,day},i) => {
-            const mine = msg.from === 'me', c = mine ? { name:'我' } : data.getContact(msg.from) || data.getContact(id);
+            const mine = msg.from === 'me', c = mine ? { name:data.getContact(id)?.kind === 'group' && data.getUserProfile?.()?.netName || '我' } : data.getContact(msg.from) || data.getContact(id);
             const avatar = mine ? data.getUserProfile?.()?.avatar : data.getContactAvatar?.(c.id);
             const line = esc(text.slice(Math.max(0,index-18),index)) + '<mark>' + esc(text.slice(index,index+query.length)) + '</mark>' + esc(text.slice(index+query.length,index+query.length+100));
             return btn('hit:' + i, portrait(c,'',avatar) + `<span class="lv-rowtext"><b>${esc(shownName(c))}</b><small>${line}</small></span><time>${esc(msg.displayTime || day)}</time>`, 'lv-entry');
