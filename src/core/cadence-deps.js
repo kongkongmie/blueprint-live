@@ -28,6 +28,7 @@ import { searchAllowed, siteInfo } from '../media/search.js';
 import { buildWebShare } from '../memory/share-protocol.js';
 import { turnImages } from '../media/turn-images.js';
 import { BRAIN } from './brain.js';
+import { FARMER } from './farmer.js';
 import { parseGroupReply } from './floor-groups.js';
 import { groupBrief, isLifeGroup } from './life-groups.js';
 import { splitFeed } from '../social/feed-protocol.js';
@@ -43,6 +44,8 @@ export function createCadenceModule(ctx) {
         return { sticker: name, ...(hit ? { stickerId: hit.stickerId } : {}) };
     };
 
+    // 主脑有自己的请求；同住的果农走普通私聊。
+    const isBrainTurn = turn => turn.lifeId === BRAIN && turn.threadId === BRAIN;
     const homeOf = id => store.getPhoneState().contacts[id]?.homeChat?.chatId;
     const scopeOf = turn => store.scoped(turn.lifeId ?? null);
     const inSave = turn => !turn.detached && (turn.lifeId != null
@@ -98,7 +101,7 @@ export function createCadenceModule(ctx) {
                         if (opening?.text === turn.storyOpening) opening.phoneUsed = true;
                     }
                     if (stateName === 'sent' && turn.canMail && turn.reply?.letter) ctx.mail.post(p, turn.threadId, turn.reply.letter);
-                    if (stateName === 'sent' && turn.peekNotice) ctx.peek.consumeNotice(p.contacts[turn.threadId], turn.peekNotice);
+                    if (stateName === 'sent' && turn.peekNotice) { ctx.peek.consumeNotice(p.contacts[turn.threadId], turn.peekNotice); ctx.eavesdrop?.asked(p, turn.peekNotice); }
                     const changed = thread.hotMessages.filter(m => turn.userMsgIds.includes(m.id) && m.kind !== 'retracted');
                     for (const msg of changed) msg.deliveryState = stateName;
                     // 整条回信只有改状态：挂在引出它的那条上，删了那条就变回去
@@ -115,7 +118,7 @@ export function createCadenceModule(ctx) {
                     ownChanged(turn.reply?.own ?? []);
                     if (turn.peekNotice?.caught) bus.emit('feats:did', { act: 'caught' });
                     if (turn.canMail && turn.reply?.letter) ctx.mail.posted();
-                    if (turn.lifeId === BRAIN) return ctx.brain.accept(turn);
+                    if (isBrainTurn(turn)) return ctx.brain.accept(turn);
                     try { await ctx.social.accept(turn); }
                     catch (error) { ctx.logger.warn?.('[蓝图Live] 动态保存失败', error); }
                 }
@@ -124,10 +127,10 @@ export function createCadenceModule(ctx) {
                 const reason = bondReason(scopeOf(turn).getPhoneState()?.threads[turn.threadId]?.bond);
                 if (reason) throw new Error(bondText(reason));
                 await ctx.links.ready(scopeOf(turn), turn.threadId, turn.userMsgIds ?? [], turn.controller?.signal);
-                if (turn.lifeId === BRAIN) return ctx.brain.request(turn);
+                if (isBrainTurn(turn)) return ctx.brain.request(turn);
                 const curChatId = turn.lifeId ?? host.getChatId?.();
                 const settings = getSettings();
-                const view = getComposedState(curChatId, turn.lifeId ?? null);
+                const view = getComposedState(curChatId, turn.lifeId ?? null, turn.threadId);
                 const contact = view.contacts[turn.threadId];
                 if (!contact) throw new Error(`找不到联系人 ${turn.threadId}`);
                 const group = isLifeGroup(contact) ? view.groups[turn.threadId] : null;
@@ -172,23 +175,23 @@ export function createCadenceModule(ctx) {
                         saveId: turn.saveId, notes: t.notebook, query, signal: turn.controller.signal }));
                     recallIds = hits.map(n => n.id);
                 }
-                turn.canMail = !group && turn.lifeId != null && ctx.mail.canPost(scopeOf(turn).getPhoneState(), turn.threadId);
+                turn.canMail = !group && turn.threadId !== FARMER && turn.lifeId != null && ctx.mail.canPost(scopeOf(turn).getPhoneState(), turn.threadId);
                 const buildPrompt = () => {
                     turn.bondChat = bondChatPrompt(settings, contact, scopeOf(turn).getPhoneState()?.threads[turn.threadId]?.bond);
                     const me = ctx.me(turn.lifeId ?? null);
                     if (!inSave(turn)) throw new Error('存档已切换');
-                    const fresh = { ...getComposedState(curChatId, turn.lifeId ?? null), worldMode };
+                    const fresh = { ...getComposedState(curChatId, turn.lifeId ?? null, turn.threadId), worldMode };
                     const eff = (!inHome && rows.length === 0)
                         ? fresh : effectiveState(fresh, rows, { currentChatId: homeId });
                     const brief = group && groupBrief(eff.groups[turn.threadId], eff, settings, me.name || '用户');
                     if (brief) eff.contacts[turn.threadId] = brief.contact;
-                    const notice = group ? { text: '' } : ctx.peek.readNotice(eff.contacts[turn.threadId]);
+                    const notice = group ? { text: '' } : ctx.eavesdrop?.withAsk(ctx.peek.readNotice(eff.contacts[turn.threadId]), scopeOf(turn).getPhoneState(), turn.threadId) ?? ctx.peek.readNotice(eff.contacts[turn.threadId]);
                     if (recallIds && query !== recentQuery(eff.threads[turn.threadId], turn.userMsgIds)) {
                         recallIds = undefined;
                         turn.recallTrace = { layer: 'local', attempts: ['local'], hits: [] };
                     }
                     turn.avatarChoices = choicesFor(fresh, turn.threadId, clock.now());
-                    const own = ownPrompt(settings, fresh.contacts, group?.participantIds ?? [turn.threadId], clock.now(), { user: fresh.user, name: me.name }, eff.threads[turn.threadId]?.hotMessages);
+                    const own = ownPrompt(settings, fresh.contacts, group?.participantIds ?? [turn.threadId], clock.now(), group?.withUser === false ? null : { user: fresh.user, name: me.name }, eff.threads[turn.threadId]?.hotMessages);
                     const prompt = buildChatMessages({
                         can: own.can, avatarChoices: turn.avatarChoices,
                         feedRound, storyOpening: turn.storyOpening, tavernPersona: me.tavernPersona,
@@ -236,7 +239,7 @@ export function createCadenceModule(ctx) {
                 };
                 const prepareMessages = turnImages({
                     ctx, threadId: turn.threadId, build: buildPrompt, include: markIncluded, alive: () => inSave(turn),
-                    captioned: ids => getComposedState(curChatId, turn.lifeId ?? null).threads[turn.threadId]?.hotMessages
+                    captioned: ids => getComposedState(curChatId, turn.lifeId ?? null, turn.threadId).threads[turn.threadId]?.hotMessages
                         .filter(msg => ids.has(msg.id) && msg.vision?.caption).length ?? 0,
                     onTokens({ tokens, wireBytes }) {
                         Object.assign(turn.promptMeta, { imageTokens: tokens, imageWireBytes: wireBytes });
@@ -248,11 +251,11 @@ export function createCadenceModule(ctx) {
             },
             parseReply: (text, turn) => {
                 const known = (state, contact) => chatStickers(stickers, contact, state.threads[turn.threadId]?.hotMessages).knownNames();
-                if (turn.lifeId === BRAIN) {
+                if (isBrainTurn(turn)) {
                     const brain = getComposedState(turn.chatId, BRAIN), contact = brain.contacts[BRAIN];
                     return withOwn(turn, noEcho(turn, bilingual(contact, ctx.brain.parse(text, { speaker: contact?.name, stickers: known(brain, contact), innerVoice: turn.promptMeta?.innerVoiceRuleTokens > 0 }, turn)), brain.threads[BRAIN]), { contacts: { [BRAIN]: contact } });
                 }
-                const view = getComposedState(turn.chatId, turn.lifeId ?? null);
+                const view = getComposedState(turn.chatId, turn.lifeId ?? null, turn.threadId);
                 const contact = view.contacts[turn.threadId] ?? null;
                 if (isLifeGroup(contact)) return withOwn(turn, noEcho(turn, parseGroupReply(splitFeed(stripThinking(text)).text, view.groups[turn.threadId], view.contacts, known(view, contact), [turn.promptMeta?.userLabel, myNet(view)]), view.threads[turn.threadId]), view);
                 const bond = turn.bondChat ? takeBond(text, { kinds: ['delete', 'block'] }) : { text, act: null };
@@ -277,7 +280,7 @@ export function createCadenceModule(ctx) {
                 const pick = bubble.kind === 'avatarChoice' && turn.avatarChoices?.pick(who, bubble.choice);
                 if (bubble.kind === 'avatarChoice') {
                     if (!pick || !inSave(turn) || turn.changedFaces?.has(who)) return;
-                    const view = getComposedState(host.getChatId?.(), turn.lifeId ?? null);
+                    const view = getComposedState(host.getChatId?.(), turn.lifeId ?? null, turn.threadId);
                     bubble = await resolveChoice(ctx, view, who, pick, view.threads[turn.threadId].hotMessages);
                     if (!bubble) return;
                 }
@@ -293,7 +296,7 @@ export function createCadenceModule(ctx) {
                 const now = clock.now();
                 const curChatId = turn.lifeId ?? host.getChatId?.();
                 if (!inSave(turn)) return;
-                const curWorld = curChatId != null ? getComposedState(curChatId, turn.lifeId ?? null).worldMode : 'story_attached';
+                const curWorld = curChatId != null ? getComposedState(curChatId, turn.lifeId ?? null, turn.threadId).worldMode : 'story_attached';
                 const fallbackStory = curWorld === 'story_attached' ? storyNow().time : '';
                 const retractAt = bubble.kind === 'retract' ? now + ctx.retractions.delay() : null;
                 let added = null;
@@ -301,7 +304,7 @@ export function createCadenceModule(ctx) {
                     const thread = state.threads[turn.threadId];
                     if (!thread || bondReason(thread.bond) || thread.hotMessages.some(m => m.turnId === turn.turnId && m.bubbleIndex === index && m.from !== 'me')) return;
                     const stamp = turn.storyTime !== undefined ? turn.storyTime : (isContactHomeChat(state.contacts[turn.threadId], curChatId) ? fallbackStory : '');
-                    if (pick && (!kernel.isEnabled() || !chosenFace(getComposedState(curChatId, turn.lifeId ?? null), who, pick, now, thread.hotMessages, bubble.avatar))) return;
+                    if (pick && (!kernel.isEnabled() || !chosenFace(getComposedState(curChatId, turn.lifeId ?? null, turn.threadId), who, pick, now, thread.hotMessages, bubble.avatar))) return;
                     let payload = bubble;
                     if (bubble.kind === 'receipt') payload = settlePayment(thread.hotMessages.filter(knownMessage), bubble.action);
                     if (retractAt != null) payload = { kind: 'retracted', retracted: { by: turn.threadId, at: retractAt, text: bubble.text, seenByUser: false } };

@@ -27,7 +27,10 @@ export function createStore({ host, onEvent = () => {}, logger = console, guardS
             t.scope = scope;
             t.rawRef = raw;
             const value = normalize(raw);
-            if (key === 'settings') selectSaves(value.phone, currentHome(host));
+            if (key === 'settings') {
+                const home = currentHome(host);
+                selectSaves(value.phone, home, home && host.getChatMetadata?.(home.chatId)?.main_chat);
+            }
             t.committed = deepFreeze(value);
             t.rev++;
             return t.committed;

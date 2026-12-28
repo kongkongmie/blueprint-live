@@ -12,13 +12,14 @@ import { buildStageMessages } from './stage-prompt.js';
 import { letterSignal, tripSignal } from './mail-format.js';
 import { diarySignal } from './diary-format.js';
 import { buildDrawRequest } from './draw-prompt.js';
-import { buildCleanPrompt } from './card-cleaner.js';
+import { buildCleanRequest, STORY_SECTIONS } from './clean/prompt.js';
 import { buildSummaryRequest } from './soft-summary.js';
 import { buildBatchRequest } from '../realtime/schedule-plan.js';
 import { buildFeedRequest } from '../social/feed-service.js';
 import { AFTER_IDS, previewAfter, previewPeek } from '../peek/peek-preview.js';
 import { groupRoster } from '../core/floor-groups.js';
 import { resolvePhoneClock } from '../realtime/clocks.js';
+import { dossierFor } from './dossier-source.js';
 import { fillNames } from './macros.js';
 import { personLevel } from './person-level.js';
 import { promptAmount, renderTemplate, resolvePrompt, listPromptTemplates } from './prompts.js';
@@ -32,7 +33,7 @@ const variableLabels = {
     presenceText: '角色当前是忙线还是睡着', doing: '角色正在做的事', searchLine: '本轮真实动态的候选内容',
     items: '本轮提供的条目明细', maxPosts: '一轮最多新增的帖子数', maxComments: '一轮评论与回复的合计上限',
     posters: '单独设过的人和各自发得多不多', npcShare: '非联系人作者所占的比例', length: '希望生成的正文长度', content: '这一条的资料正文',
-    categories: '小本本用来归档的分类', personaBlock: '待参考或精简的人设原文', extractBlock: '勾选的设定与正文原料',
+    categories: '小本本用来归档的分类', extractBlock: '选好的素材，每段前面带编号', currentBlock: '这个开局现有的资料',
     sections: '本次选中的分区或被翻看的分区名称',
     dateText: '本轮任务使用的日期', messagesText: '上次小结以来的聊天与动态', current: '存档里已有的关系',
     personaCard: '当前角色的人设与世界观', worldLabel: '联系人采用的世界时间模式', weekday: '当前星期几',
@@ -43,12 +44,13 @@ const variableLabels = {
     recentChat: '用来核对预写的近期消息', pendingList: '用短编号罗列的待发消息', lives: '用户允许主脑了解的人生近况',
     date: '今天的日期', period: '当前是早晨、白天还是夜间', clock: '当前钟点', festival: '今天的节日',
     gap: '距离上次对话的时间', weather: '当前的天气信息', personality: '用户为主脑自定的性格',
+    farmerName: '果农的名字', brainName: '主脑的名字',
     realName: '用户本人的名字，在主脑资料里填', storyUser: '用户在酒馆故事里扮演的角色名', userId: '用户的蓝图编号',
     storyName: '酒馆里开着的故事', floors: '这段故事的楼数', storyPersona: '用户在故事里的人设', storyCard: '故事的角色卡设定', storyText: '前情总结与全部正文',
-    what: '用户这段时间要做的事', minutes: '一起待多少分钟', mood: '这段时间的气氛（平常或睡前）', entries: '没勾进素材的世界书条目开头',
+    what: '用户这段时间要做的事', minutes: '一起待多少分钟', mood: '这段时间的气氛（平常或睡前）',
     cards: '这一趟要写几张明信片', hours: '这一趟总共多少小时', userName: '用户在正文里的名字', known: '已经登记过的手机名片', bilingualNames: '开了双语气泡的人',
     app: '应用原来的名字', appName: '应用现在的名字', crowd: '用户写的「这里都是什么人」',
-    handle: '小号的网名', real: '小号正主的名字',
+    name: '说的是哪一位', handle: '小号的网名', real: '小号正主的名字',
     voice: '用户为主脑自定的口吻', version: '本轮参考的知识库版本',
 };
 
@@ -88,8 +90,8 @@ export function lintPrompt(id, fields = {}) {
         }
         const cap = '新帖最多 {{maxPosts}} 条，评论和回复合计最多 {{maxComments}} 条。';
         if (original.includes(cap) && !text.includes(cap)) report('warn', '动态上限句发生变化，选择不限时可能无法省略上限');
-        // 任务自己的大标题随便改；查手机、整理设定里的「## 标题」手机要认。
-        const own = /^(?:peek_form|clean_|card_clean_)/.test(id) ? '' : original.split('\n')[0];
+        // 任务自己的大标题随便改；查手机、清洗分区里的「## 标题」手机要认。
+        const own = /^(?:peek_form|clean_|card_clean_places)/.test(id) ? '' : original.split('\n')[0];
         for (const heading of (original.match(/^## .+$/gm) ?? []).filter(line => line !== own)) {
             if (!text.split('\n').includes(heading)) report('error', `缺少分区标题「${heading}」`);
         }
@@ -98,7 +100,10 @@ export function lintPrompt(id, fields = {}) {
 }
 
 const now = Date.UTC(2026, 11, 23, 11);
-function fixture(view, contactId) {
+const DOSSIER_IDS = ['cast', 'with_user', 'known_scope', 'if_setting'];
+const sampleDossier = { world: '临江：南方的河港小城，雨多，老街铺面多半传了几代。', relations: 'graph LR\n  A[沈既白] -->|熟客| B[用户]\n  A -->|邻居| C[林屿]',
+    cast: '沈既白：旧书店老板。\n林屿：隔壁花店的老板。', toUser: '记得用户爱找旧地图。', past: '上个月两人一起修好了书架。', ifSetting: '书店去年冬天已经搬到车站旁。', prior: '', ready: true };
+function fixture(view, contactId, focus) {
     const contact = view?.contacts?.[contactId] ?? createContact({
         id: 'preview', name: '沈既白', personaCard: '经营旧书店，习惯把银杏叶夹在书里。',
     });
@@ -112,7 +117,7 @@ function fixture(view, contactId) {
     thread.notebook ||= [];
     const state = {
         ...view, worldMode: view?.worldMode ?? 'co_world', user: { displayName: userLabel, persona: '爱找旧地图。', ...view?.user },
-        contacts: { ...view?.contacts, [id]: { ...contact, perspective: true, presence: 'busy', doing: '给旧书包封面' } },
+        contacts: { ...view?.contacts, [id]: { ...contact, ...(view && !DOSSIER_IDS.includes(focus) || dossierFor(view, contact).ready ? {} : { dossier: sampleDossier }), perspective: true, presence: 'busy', doing: '给旧书包封面' } },
         threads: { ...view?.threads, [id]: thread }, agreements: view?.agreements ?? [], chronicles: view?.chronicles ?? [],
     };
     return { contact, id, userLabel, input, state, sample: !view?.contacts?.[contactId] };
@@ -120,6 +125,8 @@ function fixture(view, contactId) {
 
 /** 这条词条在哪个场景里能看到。 */
 function sceneOf(id) {
+    if (id === 'member_private' || ['peek_group_alarm','group_quiet_task','group_quiet_input'].includes(id)) return 'group';
+    if (id === 'peek_group_ask') return 'dm';
     if (id.startsWith('brain_')) return 'brain';
     if (id.startsWith('plaza_')) return 'plaza';
     if (id.startsWith('morning_')) return id === 'morning_told' ? 'brain' : 'morning';
@@ -177,7 +184,7 @@ export function previewPrompt(id, { settings = createDefaultSettings(), view, co
 /** 用示例资料（或选中的联系人）试拼一个场景。focus = 正在看的词条，会补上让它出现的条件。 */
 export function previewScene(scene, { settings = createDefaultSettings(), view, contactId, focus = '' } = {}) {
     if (!Object.hasOwn(SCENES, scene)) throw new Error('未知场景');
-    const f = fixture(view, contactId);
+    const f = fixture(view, contactId, focus);
     if (focus) settings = switchOn(settings, scene, focus);
     const { messages, blocks } = sceneRequest(scene, f, settings, focus);
     return { messages, blocks: blocks ?? [], tokens: messageTokens(messages), sample: f.sample, contact: f.contact };
@@ -190,6 +197,11 @@ function sceneRequest(scene, f, settings, id) {
     const archive = [contact.name, contact.personaCard, userLabel + '：' + input].filter(Boolean).join('\n');
     const names = { charName: contact.name, userName: userLabel };
     if (id === 'brain_phone_life') return { messages: [{ role: 'system', content: resolvePrompt(id, settings).text }] };
+    if (id.startsWith('farmer_')) { // 果农的几条夹在人设、关系和动态里，单独看
+        const names = { farmerName: '果农', brainName: '主脑' };
+        const text = renderTemplate(resolvePrompt(id, settings).text, { ...names, persona: renderTemplate(resolvePrompt('farmer_persona', settings).text, names) });
+        return { messages: [{ role: 'system', content: fillNames(text, { charName: '果农', userName: userLabel }) }] };
+    }
     if (id === 'vision_caption') return { messages: buildVisionMessages(settings, '').map(({ role, content }) => ({
         role, content: content.map(part => part.type === 'text' ? part.text : '［示例图片］').join('\n'),
     })) };
@@ -256,8 +268,9 @@ function sceneRequest(scene, f, settings, id) {
         }[scene] });
     case 'plaza': return commentRequest(settings,contact,{ card:{ author:'林屿',text:'回来的路上捡了一片银杏。' } },[]);
     case 'peek': return previewPeek(id, settings, { user: userLabel, charName: contact.name, archive });
-    case 'clean': return buildCleanPrompt({ settings, charName: contact.name, personaMode: 'cleaned', personaText: contact.personaCard || archive,
-        extractSources: [{ title: '旧书店见闻', content: input }], userMemory: true, userPersona: '爱找旧地图。', roster: '林屿：旧书店隔壁花店的老板。' });
+    case 'clean': return buildCleanRequest({ settings, charName: contact.name, ...(id === 'card_clean_update'
+        ? { sources: [{ title: '每楼摘要', content: input }], current: '## 联系人\n' + contact.name + '\n\n## 世界观\n旧书店：开在车站旁边。' }
+        : { sources: [{ title: '角色描述', content: contact.personaCard || archive }, { title: '旧书店见闻', content: '林屿是旧书店隔壁花店的老板。\n' + input }], sections: STORY_SECTIONS }) });
     case 'summary':
         if (id === 'meet_digest') return buildTask(settings, 'summary', { source: tpl => tpl.raw(resolvePrompt(id, settings).user, { messagesText: archive }), task: tpl => tpl(id) }, names);
         return buildSummaryRequest(settings, { ...names, dateText: clockInfo.dateStr, messagesText: archive,
@@ -285,12 +298,15 @@ function sceneRequest(scene, f, settings, id) {
         Object.assign(thread, { kind: 'group', participantIds: [f.id, guest.id] });
         const feedState = { ...state, contacts: { ...state.contacts, [guest.id]: guest } }; // 成员单独设过的「多少」照样看得到
         const roster = groupRoster({ name: '车站见', participantIds: [f.id, guest.id] }, { ...state.contacts, [guest.id]: guest }, c => c.personaCard);
-        state.contacts[f.id] = { id: f.id, name: '车站见', kind: 'group' };
-        const { messages, meta } = buildChatMessages({ ...common, feedState, ...(id === 'group_watch' && { userBatchIds: [] }), groupTask: { name: '车站见', roster } });
+        const { dossier = dossierFor(state, contact) } = state.contacts[f.id];
+        state.contacts[f.id] = { id: f.id, name: '车站见', kind: 'group', personaCard: roster, dossier, ...(['identity_head_group_quiet','peek_group_alarm','group_quiet_task','group_quiet_input'].includes(id) && { withUser: false }) };
+        state.contacts[guest.id] = guest;
+        state.threads[guest.id] = { ...createThread(guest.id), softSummaries: [{ diaryText: '小满托我留一束雏菊，说周五来拿。' }] };
+        const { messages, meta } = buildChatMessages({ ...common, feedState, ...(id === 'peek_group_alarm' && {peekNotice:renderTemplate(resolvePrompt(id, settings).text,{name:'林屿'})}), ...(id === 'group_watch' && { userBatchIds: [] }), groupTask: { name: '车站见', roster } });
         return { messages, blocks: meta.blocks };
     }
     if (id === 'notebook_recall' && !thread.notebook.length) thread.notebook.push({ id: 'preview-note', category: '喜好', text: '爱找车站附近的旧书店。' });
-    const { messages, meta } = buildChatMessages({ ...common, canMail: id === 'mail_chat_rules', peekNotice: AFTER_IDS.includes(id) ? previewAfter(settings) : '',
+    const { messages, meta } = buildChatMessages({ ...common, canMail: id === 'mail_chat_rules', peekNotice: id === 'peek_group_ask' ? renderTemplate(resolvePrompt(id, settings).text,{groupName:'车站见'}) : AFTER_IDS.includes(id) ? previewAfter(settings) : '',
         feedCandidates: [{ ref: 'F1', sourceLabel: '城南日报', title: '车站旁的旧书集市' }], allowSearch: true,
         recallIds: id === 'notebook_recall' ? thread.notebook.filter(note => !note.deleted).slice(0, 3).map(note => note.id) : undefined });
     return { messages, blocks: meta.blocks };

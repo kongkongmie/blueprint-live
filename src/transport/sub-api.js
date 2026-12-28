@@ -47,6 +47,7 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
 
     // 近期请求诊断：只留元数据（线路/耗时/结果/条数/字数），不存密钥与正文。
     const recent = [];
+    let inspectionEpoch = 0;
     const record = entry => { recent.push(entry); if (recent.length > RECENT_MAX) recent.shift(); };
 
     const images = createImageRoute({ kernel, getSettings, resolveRoute, readVerdict, writeVerdict, request: opts => api.request(opts) });
@@ -57,7 +58,7 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
     const api = {
         resolveRoute,
         getDiagnostics: () => recent.map(e => ({ ...e })),
-        clearDiagnostics: () => { recent.length = 0; },
+        clearDiagnostics: () => { recent.length = 0; inspectionEpoch++; },
         imageDelivery: images.hint,
         testChatVision: images.test,
         status({ manual = true } = {}) {
@@ -87,6 +88,7 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
             const { maxTokens } = opts;
 
             const t0 = Date.now();
+            const inspect = getSettings().developerMode === true, epoch = inspectionEpoch;
             const entry = { at: t0, purpose, route, msgCount: 0, chars: 0, maxTokens: maxTokens ?? null, lastRole: '', timeoutMs, ok: false, kind: '', ms: 0, message: '', finishReason: undefined, reasoningChars: undefined, textChars: undefined };
             function measure(messages) {
                 entry.msgCount = messages?.length ?? 0;
@@ -208,13 +210,13 @@ export function createSubApi({ kernel, getSettings, adapters, readVerdict, write
                 Object.assign(entry, { ms: Date.now() - t0, kind: out.kind, message: reason });
                 throw out;
             } finally {
-                record(entry);
+                if (epoch === inspectionEpoch) record(entry);
                 if (sent) {
                     const { input, output } = answered?.usage ?? {}, exact = input > 0;
                     const texts = sent.map(m => ({ content: Array.isArray(m.content) ? m.content.map(part => part.text ?? '').join('') : m.content ?? '' }));
                     const spent = { purpose, exact, input: exact ? input : messageTokens(texts), output: output > 0 ? output : messageTokens([{ content: answered?.text ?? '' }]) };
                     onUsage(spent);
-                    onSent({ ...spent, at: t0, ms: entry.ms, route, line: { name: line.name, model: entry.model ?? '' }, ok: entry.ok, kind: entry.kind, message: entry.message, messages: sent, reply: answered?.text });
+                    if (inspect && epoch === inspectionEpoch && getSettings().developerMode === true) onSent({ ...spent, at: t0, ms: entry.ms, route, line: { name: line.name, model: entry.model ?? '' }, ok: entry.ok, kind: entry.kind, message: entry.message, finishReason: entry.finishReason, messages: sent, reply: answered?.text });
                 }
                 signal?.removeEventListener?.('abort', onCaller);
                 untrack();

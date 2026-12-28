@@ -24,6 +24,7 @@ import { translated } from '../memory/translation.js';
 import { chatStickers } from '../stickers/sent.js';
 import { readFullStory } from '../memory/context-reader.js';
 import { estimateTokens } from '../memory/card-cleaner.js';
+import { FARMER, createFarmer, farmerMissing, seatFarmer } from './farmer.js';
 
 export const BRAIN = 'brain';
 export function brainUserSpoke(phone) {
@@ -61,7 +62,7 @@ export function createBrain(ctx) {
     const { store, kernel, clock, bus, getSettings, offsetMinutes, stickers, maxTokens } = ctx;
     const scope = store.scoped(BRAIN);
     const knowledge = createBrainKnowledge(ctx, () => ctx.onlineAssets?.() !== false);
-    let timer, previous, back = 'list';
+    let timer, previous, back = 'list', landing = BRAIN;
     const get = () => {
         const phone = scope.getPhoneState();
         return { ...defaults, ...phone?.profile, id: BRAIN, name: phone?.contacts[BRAIN]?.name ?? '主脑',
@@ -76,9 +77,12 @@ export function createBrain(ctx) {
         phone.chat ??= { ...createDefaultChatState(), worldMode: 'parallel' };
         phone.contacts[BRAIN] ??= createContact({ id: BRAIN, name: '主脑', isBrain: true, pinned: true, source: BRAIN, personaSource: 'phone', worldMode: 'parallel' });
         phone.threads[BRAIN] ??= createThread(BRAIN);
+        seatFarmer(phone);
         return phone;
     }
     const changed = () => bus.emit('brain:changed', get());
+    const farmer = createFarmer(ctx, { scope, ensure, changed });
+    const unready = phone => !phone?.offline || farmerMissing(phone);
     function arm() {
         kernel.timers.clearTimeout(timer);
         timer = null;
@@ -143,10 +147,15 @@ export function createBrain(ctx) {
             arm(); changed();
             return get();
         },
-        async open({ from = 'list', online = () => true } = {}) {
+        farmer: farmer.api,
+        /** 打开主脑手机后先落在谁的聊天。 */
+        landing: () => landing,
+        /** who：主脑，或同住的果农。 */
+        async open({ from = 'list', online = () => true, who = BRAIN } = {}) {
             kernel.guard();
-            if (!scope.getPhoneState()?.offline) await store.mutateSettings(ensure);
+            if (unready(scope.getPhoneState())) await store.mutateSettings(ensure);
             await ctx.account.ensure();
+            landing = who === FARMER && farmer.api.get().here ? FARMER : BRAIN;
             if (store.getLifeId() !== BRAIN) {
                 previous = store.getLifeId();
                 back = from;
@@ -157,7 +166,7 @@ export function createBrain(ctx) {
             ctx.onlineAssets = online;
             void knowledge.update(false).catch(error => ctx.logger.warn?.('[蓝图Live] 主脑资料保存失败', error));
             await deliver();
-            return BRAIN;
+            return landing;
         },
         close() {
             if (store.getLifeId() === BRAIN) {
@@ -259,7 +268,7 @@ export function createBrain(ctx) {
             avatar_rules: turn.avatarChoices.render,
             ...self({ includeStoryName: wall?.ready }),
             peek_notice: () => peekNotice.text,
-            identity: tpl => tpl('brain_identity'),
+            identity: tpl => [tpl('brain_identity'), farmer.note(tpl)].filter(Boolean).join('\n'),
             soft_summaries: () => labeled(settings, 'softSummaries', diary, '\n'),
             notebook_recall: tpl => notes.length && tpl('notebook_recall', { content: noteLines(notes) }),
             brain_archives: tpl => lives.length && tpl('brain_archives', { lives: lives.join('\n') }),
@@ -366,19 +375,16 @@ export function createBrain(ctx) {
         });
         arm();
     }
-    return { api, request, accept, agreement, arm, self, archives,
-        ensure: async () => { if (!scope.getPhoneState()?.offline) await store.mutateSettings(ensure); await ctx.account.ensure(); },
+    return { api, request, accept, agreement, arm, self, archives, farmer,
+        ensure: async () => { if (unready(scope.getPhoneState())) await store.mutateSettings(ensure); await ctx.account.ensure(); },
         parse(raw, options, turn) {
             const { now, zone } = turn.brainClock;
             return brainReply(raw, options, now, zone);
         },
         module: { id: BRAIN,
             async activate() {
-                if (scope.getPhoneState()?.threads[BRAIN]?.hotMessages.some(msg => msg.from === 'me' && msg.deliveryState === 'pending')) {
-                    await scope.mutatePhone(phone => {
-                        for (const msg of phone.threads[BRAIN].hotMessages) if (msg.from === 'me' && msg.deliveryState === 'pending') msg.deliveryState = 'failed';
-                    });
-                }
+                const stuck = phone => [BRAIN, FARMER].flatMap(id => phone?.threads[id]?.hotMessages ?? []).filter(msg => msg.from === 'me' && msg.deliveryState === 'pending');
+                if (stuck(scope.getPhoneState()).length) await scope.mutatePhone(phone => { for (const msg of stuck(phone)) msg.deliveryState = 'failed'; });
                 await deliver();
             },
             deactivate() { kernel.timers.clearTimeout(timer); timer = null; knowledge.stop(); },

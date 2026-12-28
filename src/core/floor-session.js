@@ -100,12 +100,13 @@ export function createFloorSession({ host, isEnabled, scripted = false }) {
             next = updateFloor(rows, floorIndex, version, operation);
         }
         if (!next) return { ok: false, reason: 'rejected-operation' };
+
         const replaceReply = operation?.type === 'selectReply'
             || (operation?.type === 'addReply' && !!lastFloorEntry(ticket.floor)?.selectedReplyId);
         const restored = restore ? restoreFloorSummary(row.mes, next.originalSummary) : null;
         if (restore && restored == null) return { ok: false, reason: 'unsafe-restore' };
         const reviewed = restore ? { ok: true, changed: restored !== row.mes, mes: restored }
-            : keepSummary ? { ok: true, changed: false, mes: row.mes }
+            : scripted || keepSummary ? { ok: true, changed: false, mes: row.mes }
             : patchFloorPhone(row.mes, explicitPhone ? phone : proposedPhone(rows, floorIndex, next, replaceReply, scripted, host.getUserName?.()));
         if (!reviewed.ok) return { ok: false, reason: reviewed.reason };
         if (operation == null && !reviewed.changed) return { ok: true, snapshot: now };
@@ -149,6 +150,22 @@ export function createFloorSession({ host, isEnabled, scripted = false }) {
         }
 
         try {
+            // 跨楼小总结和本轮回信同一次保存，旧候选副本也登记撤销。
+            const updates = new Map();
+            for (const {index,value,swipe,version,mes} of operation?.plot ?? []) {
+                const target = rows[index], original = readFloor(target);
+                const candidate = swipeData(target);
+                if (!original || !candidate.ok || index > floorIndex || target.swipe_id !== swipe || original.version !== version || target.mes !== mes) throw Error('来源已变化');
+                const saved = updates.get(index) ?? (index === floorIndex ? next : { ...original,version:original.version+1 });
+                saved.plot = [...(saved.plot ?? []),value];
+                updates.set(index,saved);
+            }
+            for (const [index,saved] of updates) {
+                if (index === floorIndex) continue;
+                const target = rows[index], candidate = swipeData(target);
+                setExtra(target,saved,() => target.swipe_id === candidate.index);
+                if (candidate.info) setExtra(candidate.info,structuredClone(saved));
+            }
             if (reviewed.changed) set(row, 'mes', reviewed.mes, sameSwipe);
             setExtra(row, next, sameSwipe);
             if (swipe.info) {

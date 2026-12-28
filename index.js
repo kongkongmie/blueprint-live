@@ -11,7 +11,7 @@ import { openMeetContact, sameMeetContact } from './src/ui/meet-navigation.js';
 import { createShell } from './src/ui/shell.js';
 import { mountInline, registerPacks } from './packs/index.js';
 
-const VERSION = '0.3.64';
+const VERSION = '0.3.65';
 const MIN_TAVERN = '1.15.0'; // 1.13.5 真跑过：楼层里发出去收不到回信
 
 // 楼层入口独立建档，不依赖主屏的清洗引导。锁屏时由 shell.navigate 保存解锁后的目标。
@@ -217,7 +217,11 @@ export function mountPanel(root, doc, live, shell) {
         }
         shell.openDesktop();
     });
-    box.querySelector('#bp_live_prompts').addEventListener('click', () => shell.openPrompts());
+    const promptButton = box.querySelector('#bp_live_prompts');
+    const syncDeveloper = () => { const on = live.api.getSettings().developerMode === true; promptButton.hidden = !on; promptButton.style.display = on ? '' : 'none'; };
+    syncDeveloper();
+    const offDeveloper = live.api.on('storage:saved', syncDeveloper);
+    promptButton.addEventListener('click', () => shell.openPrompts());
     const privacy = live.api.privacyLock;
     const recovery = box.querySelector('#bp_live_recovery');
     const reset = box.querySelector('#bp_live_reset');
@@ -248,5 +252,5 @@ export function mountPanel(root, doc, live, shell) {
             confirm.disabled = false;
         }
     });
-    root.__bpLivePanelOff = () => { off(); offState(); box.remove(); };
+    root.__bpLivePanelOff = () => { off(); offState(); offDeveloper(); box.remove(); };
 }

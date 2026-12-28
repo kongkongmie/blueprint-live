@@ -10,7 +10,7 @@ const MODE_LABEL = {
 
 export function showPromptPreviewSheet(ctx, preview, { paint, onUpdated, contactId, phoneOnly, showPromptPreview } = {}) {
     const { ui } = ctx;
-    if (!preview) return;
+    if (!preview || ctx.data.getSettings().developerMode !== true) return;
     const tokenTag = preview.budget != null ? `约 ${preview.tokens} / ${preview.budget} tokens` : `约 ${preview.tokens} tokens（不设上限）`;
     const metaLine = [
         preview.example ? '示例' : '', tokenTag,
@@ -38,8 +38,8 @@ export function showPromptPreviewSheet(ctx, preview, { paint, onUpdated, contact
         : '';
     const storyWindow = ctx.data.floor?.previewStoryPhone?.();
     const storyBox = ctx.data.capabilities?.storyInjection !== false && storyWindow && !phoneOnly
-        ? `<details class="lv-promptbox"><summary>正文 D4 · ${storyWindow.count} 条 · 约 ${storyWindow.tokens} / ${storyWindow.budget} token</summary>`
-            + (storyWindow.omitted ? `<p class="lv-note">${storyWindow.omitted} 条因正文预算按整轮省略，可在手机或楼层纪事回看。</p>` : '')
+        ? `<details class="lv-promptbox"><summary>正文剧情记忆 · ${storyWindow.count} 条 · 约 ${storyWindow.tokens} / ${storyWindow.budget} token</summary>`
+            + (storyWindow.omitted ? `<p class="lv-note">${storyWindow.omitted} 条在近期窗口之外，可在手机里回看。</p>` : '')
             + (storyWindow.text ? `<pre class="lv-promptpre">${esc(storyWindow.text)}</pre>` : '') + '</details>'
         : '';
     // 一条消息一格，按真正发出去的顺序和角色排。

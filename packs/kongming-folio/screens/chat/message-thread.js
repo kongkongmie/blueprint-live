@@ -54,11 +54,24 @@ export function createThreadRenderer(page) {
             return messageBubble(it, { peerFace, contact: c, contactAvatar, userAvatar, perspective: c.perspective === true, canSettle, canCall: !!life && c.kind !== 'group', draw: data.draw, look: lookOf(it) });
         };
         const pickRow = select.rows();
-        const marks = !select.active() && data.rounds && data.getSettings().rules?.showRounds !== false ? data.rounds.marks(id) : {};
+        const marks = !select.active() && data.rounds && data.getSettings().developerMode === true && data.getSettings().rules?.showRounds !== false ? data.rounds.marks(id) : {};
         // 还在一条条冒出来的这一轮先不写，等说完再落在最后一条下面
         const lastTurn = v.typing && v.items.findLast(it => it.msg && !it.mine)?.msg.turnId;
         const roundOf = it => (it.msg && marks[it.msg.id] && !(lastTurn && it.msg.turnId === lastTurn) ? roundLine(it.msg.id, marks[it.msg.id]) : '');
-        const items = v.items.map((it, at) => capsuleAt(at) + pickRow(it, messageHTML(it)) + roundOf(it)).join('') + capsuleAt(v.items.length);
+        const plot = v.floor && !select.active() && data.getSettings().developerMode === true ? data.plotMemory?.() : null;
+        const trace = it => {
+            const t = plot?.marks?.[it.msg?.id];
+            if (!t) return '';
+            const z = t.zones;
+            return '<div class="lv-note lv-chatnote" data-plot-trace style="line-height:1.6;overflow-wrap:anywhere;font-size:12px;font-variant-numeric:tabular-nums">'
+                + '本轮 +' + t.added + ' T · ' + esc(t.outcome) + (t.pressure ? ' · 预算紧张' : '')
+                + '<br>跨楼未小结 ' + t.tail + ' / ' + t.small + ' T · 还差 ' + t.left + ' T'
+                + '<br>待归档 ' + t.covered + ' T · 大总结 ' + t.n + ' / ' + t.large + ' T'
+                + '<br>正文约 ' + t.used + ' T · 大总结 ' + z.summary + ' · 纪事 ' + z.phone
+                + '<br>未覆盖原文 ' + z.tail + ' · 近期原文 ' + z.recent
+                + (t.compress ? '<br>大总结已触发' : '') + '</div>';
+        };
+        const items = v.items.map((it, at) => capsuleAt(at) + pickRow(it, messageHTML(it)) + roundOf(it) + trace(it)).join('') + capsuleAt(v.items.length);
         const arch = v.archive ?? { hasMore: false, loadedShards: 0, remainingCount: 0, loading: false, error: '' };
         const archive = archiveBar(arch);
         const notice = !v.enabled ? '' : (v.error ? `<div class="lv-errorline" role="status">${esc(v.error.message)}${v.error.hint ? `<small class="lv-errorhint">${esc(v.error.hint)}</small>` : ''}${v.error.kind === 'timeout' ? ` ${go('settings/lines/chat', '检查模型', 'lv-link')}` : ''}${v.error.kind === 'unconfigured' ? ` ${go('settings/lines/chat', '检查模型', 'lv-link')}` : ''}</div>` : '');

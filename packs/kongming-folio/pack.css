@@ -2251,3 +2251,23 @@
 #bp-live-root .lv-feed-suspects button {min-height:44px;margin:0;}
 #bp-live-root .lv-feed-suspects button:disabled {opacity:.4;text-decoration:line-through;}
 #bp-live-root .lv-feed-guess h2 + p {line-height:1.7;text-wrap:pretty;}
+
+/* 资料卷宗 */
+#bp-live-root .lv-dossier{min-width:0;overflow-wrap:anywhere;}
+#bp-live-root .lv-dossier-hero{padding:16px!important;border-left:3px solid var(--lv-gold)!important;}
+#bp-live-root .lv-dossier-hero h3{margin:4px 0;font:600 calc(24px*var(--lv-fs))/1.4 var(--lv-font-title);color:var(--lv-accent-ink);}
+#bp-live-root .lv-dossier-hero>small{font-size:calc(11px*var(--lv-fs));letter-spacing:.13em;color:var(--lv-ink-muted);}
+#bp-live-root .lv-dossier-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:12px;border-top:1px solid var(--lv-border-soft);}
+#bp-live-root .lv-dossier-stats span{display:grid;gap:4px;font-size:calc(11px*var(--lv-fs));color:var(--lv-ink-muted);}
+#bp-live-root .lv-dossier-stats b{font:500 calc(22px*var(--lv-fs))/1 var(--lv-font-num);color:var(--lv-accent-ink);}
+#bp-live-root .lv-dossier-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;}
+#bp-live-root .lv-dossier-tabs{display:grid;grid-template-columns:1fr 1fr;margin:18px 0 8px;gap:8px;}
+#bp-live-root .lv-dossier-section{min-width:0;}
+#bp-live-root .lv-dossier-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
+#bp-live-root .lv-dossier-row b{min-width:0;color:var(--lv-accent-ink);}
+#bp-live-root .lv-dossier-item{margin:8px 0;}
+#bp-live-root .lv-dossier-item .lv-deck-copy{display:block;max-height:18em;overflow:auto;-webkit-line-clamp:unset;}
+#bp-live-root .lv-dossier-before,#bp-live-root .lv-dossier-after{padding:10px;border-left:2px solid var(--lv-border);margin-top:8px;background:var(--lv-sheet);}
+#bp-live-root .lv-dossier-after{border-left-color:var(--lv-gold);background:var(--lv-accent-soft);}
+#bp-live-root .lv-dossier-diff p{white-space:pre-wrap;margin:5px 0;line-height:1.55;font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-dossier-diff small{color:var(--lv-ink-muted);font-size:calc(11px*var(--lv-fs));}

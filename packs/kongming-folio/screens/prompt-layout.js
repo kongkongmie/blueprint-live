@@ -141,6 +141,7 @@ function customSheet(ctx, block, save) {
 }
 
 export function promptLayout(el, ctx) {
+    if (ctx.data.getSettings().developerMode !== true) { ctx.ui.navigate('settings/developer'); return; }
     const { ui, data } = ctx;
     let kind = 'dm', view = 'blocks', expanded, contactId, preview, layout, blocks, drag, saving = false;
     const drafts = new Map();

@@ -2,7 +2,7 @@
 // 只读当前正文（host.getChat），写手机消息只经 store.mutatePhone、写待确认只经 store.mutateChat（都是串行写队列）。
 // 总开关关：模块不激活、不监听、不扫描、不写盘；写类 api 直接拒绝（读待确认列表不受限）。
 // 监听只用 MESSAGE_RECEIVED / SWIPED / DELETED / EDITED / CHAT_CHANGED / GENERATION_ENDED，不碰 GENERATION_STARTED（那个只归预设桥）。
-import { createContactIdFor } from './api-contacts.js';
+import { createContactIdFor } from './contact-candidates.js';
 import { createImportBindings } from './story-import/import-bindings.js';
 import { createImportConfirmation } from './story-import/import-confirmation.js';
 import { createImportPeople } from './story-import/import-people.js';

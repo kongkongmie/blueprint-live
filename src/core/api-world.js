@@ -26,6 +26,7 @@ export function createWorldApi(ctx) {
     }
 
     return {
+        getDossierContext: () => { const s = getComposedState(); return { appData: s.appData, cardFiles: s.cardFiles, storyHome: s.storyHome }; },
         getWorldState: () => { const s = getComposedState(); return { worldMode: s.worldMode, routineEnabled: s.routineEnabled, calendarAnchor: s.calendarAnchor, user: s.user, clock: ctx.lifeMeet?.frozen(store.getLifeId()) ?? clock.now() }; },
         /** 这段人生里大家的时间与作息；剧情手机里返回 null。asked：开局那句「要不要主动找你」答过没有。 */
         getLifeWorld() {

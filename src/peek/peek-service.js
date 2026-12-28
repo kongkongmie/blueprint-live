@@ -73,6 +73,18 @@ export function createPeekService(ctx, random = Math.random) {
         const { spots: _spots, leads: _leads, traces: _traces, place, ...view } = structuredClone(record);
         const secret = hasSecret(getSettings(), contact), notes = view.pages.notes;
         if (notes) notes.rows = shownRows(notes.rows, secret);
+        // 无用户群的记录是同一份手机消息，不能让第二次模型生成另一版。
+        const threadsPage = view.pages.messages;
+        if (threadsPage) {
+            const phone = getComposedState();
+            const groups = Object.values(phone.contacts).filter(g => g.kind === 'group' && g.withUser === false && g.participantIds?.includes(contactId));
+            const actual = groups.map(group => ({ id: 'real-group:' + group.id, name: group.name,
+                lines: (phone.threads[group.id]?.hotMessages ?? []).filter(m => !m.displayHidden && m.kind !== 'retracted' && (!m.plotMembers || m.plotMembers.includes(contactId))).slice(-40)
+                    .map(m => ({ from: m.speaker || phone.contacts[m.from]?.name || '群成员', text: describeMessagePlain(m) })),
+                unread: 0, visit: view.visits,
+            })).filter(row => row.lines.length);
+            threadsPage.rows = [...actual, ...threadsPage.rows.filter(row => !groups.some(g => [g.name,...(g.formerNames ?? [])].some(name => sameName(name,row.name))))];
+        }
         const talk = talkOf(t);
         const visible = talk.filter(m => !m.displayHidden && !m.draft).slice(-40);
         const byId = new Map(visible.map(m => [m.id, m]));
@@ -169,6 +181,7 @@ export function createPeekService(ctx, random = Math.random) {
             /** 点开一个别人的会话；有未读的会留下痕迹。 */
             async read(contactId, threadId) {
                 const t = target(contactId);
+                if (String(threadId).startsWith('real-group:')) return snapshot(contactId);
                 if (!t.layer?.readOnly()) await change(contactId, 'view', record => readThread(record, threadId, clock.now()));
                 return snapshot(contactId);
             },

@@ -2,7 +2,7 @@ import { sameStoryChat, storyChatKey } from '../story-chat-key.js';
 import { describeStoryNames, mergedPeople, readNameCards, storyPersonId } from '../../memory/story-names.js';
 import { renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { createContact, createThread } from '../../storage/schema.js';
-import { currentHome } from '../../storage/contact-saves.js';
+import { currentHome, findAway, isAway, joinSave } from '../../storage/contact-saves.js';
 import { requireWritableFloor } from '../api-contacts.js';
 import { LiveError } from '../errors.js';
 import { newId } from '../uuid.js';
@@ -50,7 +50,8 @@ export function createImportConfirmation(context, people, bindings, sync) {
             }
             const existing = floorMode ? contacts[contactId] : Object.values(contacts).find(c => c.name === name && visibleIn(chatId)(c))
                 ?? (p.phoneMatchId ? contacts[p.phoneMatchId] : null) ?? phoneTwinOf(contacts, name, chatId);
-            const cid = existing?.id ?? (floorMode ? 'story-person:' + newId() : contactIdFor(name, chatId));
+            const away = existing ? null : findAway(store.getPhoneState(), homeChat, name, [], { auto: false });
+            const cid = existing?.id ?? away?.id ?? (floorMode ? 'story-person:' + newId() : contactIdFor(name, chatId));
             const now = clock.now();
             await store.mutatePhone(s => {
                 if (!sameStoryChat(homeChat, currentHome(host))) throw new LiveError("rejected", "当前正文已切换");
@@ -59,7 +60,8 @@ export function createImportConfirmation(context, people, bindings, sync) {
                 if (old?.personaSource === 'phone') {
                     // 并入手机里已有的纯手机好友：只记「本对话里认过 TA」，人设与归属不动
                     old.storyChats = [...new Set([...(old.storyChats ?? []), storyChatKey(homeChat)])];
-                } else if (!old) {
+                } else if (old && isAway(old, homeChat)) joinSave(s, cid, homeChat);
+                else if (!old) {
                     s.contacts[cid] = createContact({ id: cid, name, initial: (/[A-Za-z]/.exec(name)?.[0] ?? '#').toUpperCase(), source: 'story_anchor', addedAt: now, storyRecognized: true, homeChat });
                 }
                 s.threads[cid] ??= createThread(cid);

@@ -6,6 +6,7 @@ import { notebookEntry, openNotebook } from '../notebook.js';
 import { npcPicker } from '../npc-picker.js';
 import { savesSection } from '../saves.js';
 import { avatarFieldHTML, showError, sw, wire } from '../shared.js';
+import { openDossier } from '../dossier.js';
 import { openCardCleanSheet, openLoreInsertSheet, openProfileDeckSheet, profileDeckSummary } from '../profile-deck.js';
 import { openLooks } from '../draw.js';
 import { openContactStickerPacksSheet } from './contact-stickers.js';
@@ -74,7 +75,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack, deleti
         const canSearchText = data.canContactSearch?.(contactId) ? '现在会转' : '现在不转';
         const webShareField = data.capabilities?.localTools ? '' : `<label class="lv-field">转真实网页（${esc(canSearchText)}）<select name="allowWebShare"><option value="default" ${form.allowWebShare === 'default' ? 'selected' : ''}>跟随设置</option><option value="on" ${form.allowWebShare === 'on' ? 'selected' : ''}>会转（设置里也要打开）</option><option value="off" ${form.allowWebShare === 'off' ? 'selected' : ''}>不转（只发 AI 编的分享）</option></select></label>`;
 
-        const actions = `<div class="lv-options lv-contact-actions">${btn('preview-prompt', '本轮提示词预览', 'lv-paperbtn')}${btn('contact-stickers', 'TA 的表情包', 'lv-paperbtn')}${phoneOnly ? btn('export-phone', '导出 JSON', 'lv-paperbtn') : ''}</div>`;
+        const actions = `<div class="lv-options lv-contact-actions">${data.getSettings().developerMode === true ? btn('preview-prompt', '本轮提示词预览', 'lv-paperbtn') : ''}${btn('contact-stickers', 'TA 的表情包', 'lv-paperbtn')}${phoneOnly ? btn('export-phone', '导出 JSON', 'lv-paperbtn') : ''}</div>`;
         const deck = () => openProfileDeckSheet(ctx, contactId, { onBack: paint, onUpdated });
         const updated = () => { onUpdated?.(); deck(); };
         const cardSrc = data.getContactAvatar?.(contactId, { defaultOnly: true }) || '';
@@ -134,6 +135,7 @@ export function openContactEditSheet(ctx, contactId, { onUpdated, onBack, deleti
                     'toggle-routine': () => { syncFrom(s); form.routineEnabled = !form.routineEnabled; paint(); },
                     'preview-prompt': () => showPromptPreview(),
                     'open-deck': () => { syncFrom(s); deck(); },
+                    'open-dossier': () => { syncFrom(s); openDossier(ctx, { contactId, onBack: paint }); },
                     'profile-clean': () => { syncFrom(s); openCardCleanSheet(ctx, contactId, { onCancel: paint, onDone: updated }); },
                     'profile-lore': () => { syncFrom(s); openLoreInsertSheet(ctx, contactId, { onBack: paint, onInserted: updated }); },
                     'contact-stickers': () => openContactStickerPacksSheet(ctx, contactId, { onBack: () => paint(), onUpdated }),

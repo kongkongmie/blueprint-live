@@ -218,7 +218,7 @@ export function lives(el, ctx) {
 
     paint();
     wire(el, {
-        brain: () => openBrain(ctx, 'lives'),
+        brain: who => openBrain(ctx, 'lives', who || 'brain'),
         switch: async id => {
             if (id === currentLife(data)?.lifeId) return ui.navigate('home');
             return run('正在翻开…', () => data.context.enterLife(id));

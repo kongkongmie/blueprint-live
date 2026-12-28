@@ -171,7 +171,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
     }
 
     // 设置里不跟着备份走的：另外单独装的那几块、只对这台机器有意义的、和密钥密码。
-    const STAY = ['enabled', 'phone', 'lives', 'activeLifeId', 'brain', 'brainKnowledge', 'localCards', 'spareIdentities', 'feats', 'usage', 'account', 'privacyLock', 'visionCache', 'visionLines', 'visionLineId', 'imageVerdicts', 'schemaVersion', 'drawImageFiles'];
+    const STAY = ['enabled', 'developerMode', 'phone', 'lives', 'activeLifeId', 'brain', 'brainKnowledge', 'localCards', 'spareIdentities', 'feats', 'usage', 'account', 'privacyLock', 'visionCache', 'visionLines', 'visionLineId', 'imageVerdicts', 'schemaVersion', 'drawImageFiles'];
     function settingsOf(all) {
         const kept = copy(Object.fromEntries(Object.entries(all).filter(([key]) => !STAY.includes(key))));
         if (kept.api?.vision) delete kept.api.vision.key;
@@ -344,7 +344,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
             });
             await store.mutateSettings(settings => {
                 if (mode === 'replace') {
-                    applySettings(settings, payload.settings);
+                    applySettings(settings, payload.settings); settings.developerMode = false;
                     settings.lives = {};
                     settings.activeLifeId = (imported[payload.activeIndex] ?? imported[0])?.[0] ?? null;
                     if (!payload.brain) delete settings.brain;
@@ -370,7 +370,7 @@ export function createLives({ store, host, clock, bus, focusFloor, storyStart })
                 store.selectLife(store.getSettings().activeLifeId);
                 changed();
             }
-            bus.emit('lives:changed', {});
+            if (mode === 'replace') bus.emit('device:restored', {}); bus.emit('lives:changed', {});
             if (mode === 'replace') bus.emit('feats:changed', { restored: true });
             if (mode === 'replace' && payload.brain) bus.emit('brain:changed', { restored: true });
             return { lifeIds: imported.map(([id]) => id), brain: !!payload.brain };

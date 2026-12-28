@@ -1,7 +1,7 @@
 import { showError } from '../shared.js';
 
 export function bondView(data, c) {
-    if (c && !c.isBrain && c.kind !== 'group' && c.id !== 'brain') return data.bond?.view(c.id);
+    if (c && !c.isBrain && !c.isFarmer && c.kind !== 'group' && c.id !== 'brain') return data.bond?.view(c.id);
 }
 
 export function watchBond({ data, ui }, refresh, id) {

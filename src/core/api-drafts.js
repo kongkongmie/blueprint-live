@@ -36,6 +36,7 @@ export function createDraftsApi(ctx) {
 
     function requireTarget(threadId) {
         const c = getComposedState().contacts[threadId];
+        if (c?.withUser === false) throw new LiveError("rejected", "请在偷窥入口查看");
         if (!c) throw new LiveError('unknown', `没有这个联系人：${threadId}`);
         return c;
     }

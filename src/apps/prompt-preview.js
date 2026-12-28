@@ -55,11 +55,12 @@ export function buildPromptPreview(data, contactId, kind, pending = null) {
     contacts[contactId] = contact;
 
     const chatState = {
+        ...(data.getDossierContext?.() ?? {}),
         feed: data.feed?.snapshot(),
         worldMode: cw.worldMode,
         user: world.user,
         contacts,
-        threads: { ...Object.fromEntries(Object.entries(phone.threads ?? {}).filter(([, t]) => t.kind === 'group' && t.participantIds?.includes(contactId))), [contactId]: threadClone },
+        threads: { ...Object.fromEntries(Object.entries(phone.threads ?? {}).filter(([, t]) => (t.kind === 'group' && t.participantIds?.includes(contactId)) || (contact.kind === 'group' && contact.participantIds?.includes(t.id)))), [contactId]: threadClone },
         agreements: data.getAgreements?.() ?? data.getAgreements?.(contactId) ?? [],
         chronicles: data.getChronicles?.() ?? [],
     };

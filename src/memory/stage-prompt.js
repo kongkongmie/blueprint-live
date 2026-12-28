@@ -4,6 +4,7 @@ import { callLines } from './call-format.js';
 import { matchLocalCardBook } from './card-book.js';
 import { selectVisibleContext } from '../core/visibility.js';
 import { resolveContactProfile } from './card-cleaner.js';
+import { dossierFor, ownStory } from './dossier-source.js';
 import { groupRecent } from './group-recent.js';
 import { recentPhoneMessages, offlinePhoneLine, messageLine } from './message-format.js';
 import { knownText, noteLines, personaOf, rankNotes, RECALL_LIMIT } from './notebook.js';
@@ -31,7 +32,7 @@ import { bondRelationship } from './bond-context.js';
  * 打电话时 rounds 是逐句的 { who, text }，input 是 dial / answer / say / listen。
  * 心声卡片可带 story（正文进展）和 whenText（剧情时间）。
  * 一起待着时 stay = { what, goal, minutes }，没有 rounds，input 是用户要弄完的事。中途打字时再加 stay.reply = { minute, plan, doing, said, texts }。写信、出门、日记时 mail = { past:[行], vars }。心声不带以前写过的：那些只给用户看。
- * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，人设保留。
+ * budget 只在调用方显式给正数时裁剪，先减旧段落，再减小结和补充设定，然后是总览、世界观与关系、经历；人设和 IF 设定保留。
  */
 export function buildStageMessages({ settings, chatState, contactId, rounds = [], digest = '', input, bondTask, generatedInput = false, clockInfo, now, offsetMinutes,
     userLabel, tavernPersona, featurePersona, storyOpening, place, intent, sky, mode = "stage", length = 800, budget: given = null, mail = {}, stay = null, story = null, whenText = '' }) {
@@ -47,7 +48,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
     const phoneLimit = bondTask ? 12 : mailing ? 24 : line ? 16 : 8;
 
     const when = bondTask ? '' : WHEN[mode] || promptLabel(settings, 'storyStart');
-    const deck = resolveContactProfile(contact);
+    const deck = resolveContactProfile(contact), dossier = contact.dossier ?? dossierFor(chatState, contact);
     const recentPhone = recentPhoneMessages(thread, phoneLimit, { excludeDiary: mode === 'diary' });
     const earlierMeets = (thread?.hotMessages ?? []).filter(m => m.capsule?.text).slice(-12);
     const extras = [...deck.loreEntries, ...deck.customCards, ...matchLocalCardBook(settings, contact.cardAvatar,
@@ -56,7 +57,7 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         { now, options: settings.notebook });
     const agreements = visible.agreements.filter(a => a.state === 'active').slice(-6);
     const summaries = visible.softSummaries.filter(s => (s.at ?? s.createdAt ?? 0) >= (thread?.lifeMeetLastAt ?? 0));
-    const limits = { verbatim: call ? CALL_LINES : rounds.length, earlier: 20, summaries: 3, extras: extras.length, world: true, phone: phoneLimit, meets: 12, notes: notes.length };
+    const limits = { verbatim: call ? CALL_LINES : rounds.length, earlier: 20, summaries: 3, extras: extras.length, cast: true, world: true, own: true, phone: phoneLimit, meets: 12, notes: notes.length };
     const ctx = { mode: chatState.worldMode, now, storyNowText: '', offsetMinutes };
     const list = (title, items) => items.length ? [title, ...items.map(item => '- ' + item)].filter(Boolean).join('\n') : '';
     const last = (items, n) => n > 0 ? items.slice(-n) : [];
@@ -64,14 +65,17 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
     const render = {
         identity: tpl => tpl(describeBlock({ id: 'identity' }, mode).template),
         persona: () => labeled(settings, 'persona', featurePersona || deck.persona.trim()),
-        world: () => limits.world && deck.world && labeled(settings, 'world', deck.world),
-        history: () => limits.world && deck.history && labeled(settings, 'history', deck.history),
-        relations: () => limits.world && deck.relations && labeled(settings, 'relations', deck.relations, '\n'),
+        world: () => limits.world && labeled(settings, 'world', dossier.world),
+        history: () => limits.world && labeled(settings, 'history', dossier.prior),
+        relations: () => limits.world && labeled(settings, 'relations', dossier.relations, '\n'),
+        cast: tpl => limits.cast && dossier.cast && tpl('cast', { content: dossier.cast }),
+        with_user: tpl => limits.own && ownStory(dossier) && tpl('with_user', { content: ownStory(dossier) }),
+        if_setting: wrap('if_setting', dossier.ifSetting),
         extras: () => extras.slice(0, limits.extras).map(c => labeled(settings, 'extra', c.content, '', { title: c.title || '未命名' })).join('\n'),
         voice: bondTask ? () => labeled(settings, 'voice', contact.chatVoice) : wrap(VOICE[mode] ?? 'life_stage_voice', String(contact.chatVoice ?? '').trim()),
         agreements: () => agreements.length && [promptLabel(settings, 'agreements'), ...agreements.map(a => agreementLine(a, ctx))].filter(Boolean).join('\n'),
         soft_summaries: () => list(promptLabel(settings, 'stageSummaries'), last(summaries, limits.summaries).map(s => s.diaryText).filter(Boolean)),
-        group_recent: () => groupRecent({ visible, contactId, settings, now, userLabel }).text,
+        group_recent: () => groupRecent({ visible, contacts: chatState.contacts, contactId, settings, now, userLabel }).text,
         user_persona: wrap('user_persona', chatState.user?.personaEnabled === false ? '' : personaOf(chatState.user, contact, tavernPersona)),
         relation_now: tpl => [relationship && tpl('bond_context', { relationship }), thread?.relationNow?.text && tpl('relation_now', { content: thread.relationNow.text }),
             contact.relationships?.toUser && labeled(settings, 'toUser', contact.relationships.toUser)].filter(Boolean).join('\n'),
@@ -150,7 +154,9 @@ export function buildStageMessages({ settings, chatState, contactId, rounds = []
         else if (limits.notes > 0) limits.notes--;
         else if (limits.summaries > 0) limits.summaries--;
         else if (limits.extras > 0) limits.extras--;
+        else if (limits.cast) limits.cast = false;
         else if (limits.world) limits.world = false;
+        else if (limits.own) limits.own = false;
         else break;
         result = assemble();
     }

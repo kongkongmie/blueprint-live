@@ -9,7 +9,8 @@ const title = t => t.name.replace('（最常改）', '');
 const TOOLS = [['sets', '方案'], ['labels', '小标题表'], ['layout', '词条顺序'], ['files', '导入导出']];
 
 /** options.onClose：关掉后做什么（默认重画当前页）；options.inside：盖在哪个没存完的页面上。 */
-export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, initial, { onClose = () => ui.refresh(), inside = '' } = {}) {
+export function openWorkshop(el, { data: { prompts: api, capabilities, getSettings }, ui }, initial, { onClose = () => ui.refresh(), inside = '' } = {}) {
+    if (getSettings?.().developerMode !== true) { ui.toast('请先在高级设置开启开发者模式'); return; }
     const local = capabilities?.localTools;
     const root = el.closest('#bp-live-root');
     const doc = root.ownerDocument, win = doc.defaultView;
@@ -352,7 +353,7 @@ export function openWorkshop(el, { data: { prompts: api, capabilities }, ui }, i
         }
     };
     box.oncancel = e => { e.preventDefault(); if (!busy) back(); };
-    ui.onRefresh?.(() => {});
+    ui.onRefresh?.(() => { if (getSettings().developerMode !== true) { dispose(); onClose(); } });
     ui.onLeave?.(dispose);
     win.addEventListener('beforeunload', beforeUnload);
     refresh();

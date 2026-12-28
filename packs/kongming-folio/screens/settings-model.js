@@ -91,9 +91,9 @@ export function modelSettings(env) {
                     + sw('toggle-force-conn', '绕开蓝图主脑，直接用酒馆连接配置', '蓝图那边老超时的时候打开，对比一下是哪边的问题', !!v.api.forceConnection)
                     + sw('toggle-anti-review', '跟随蓝图主脑的防审查设置', '只在用主脑里配好的模型时有效', !!v.api.followAntiReview)
                     + (showSync ? `<div class="lv-note">${btn('sync-blueprint', '全部恢复成跟随蓝图', 'lv-paperbtn')}</div>` : ''))
-                + sub('找人帮忙看') + `<p class="lv-note">复制一份诊断信息发给作者。里面只有版本、开关、数量和报错类别，没有聊天、人设、名字和密钥。</p>${btn('copy-diag', '复制诊断信息', 'lv-paperbtn')}`
+                + (v.developerMode ? sub('找人帮忙看') + `<p class="lv-note">复制一份诊断信息发给作者。里面只有版本、开关、数量和报错类别，没有聊天、人设、名字和密钥。</p>${btn('copy-diag', '复制诊断信息', 'lv-paperbtn')}` : '')
                 + (data.updates ? sub('版本') + `<p class="lv-note">现在是 ${esc(data.updates.state().version)}${data.updates.state().newer ? `，有新版 ${esc(data.updates.state().newer)}` : ''}</p>${data.updates.state().newer ? btn('update-run', '更新', 'lv-primary') : btn('update-check', '检查更新', 'lv-paperbtn')}` : '')
-                + sub('最近几次请求') + diagHTML(v.diagnostics) },
+                + (v.developerMode ? sub('最近几次请求') + diagHTML(v.diagnostics) : '') },
         },
         handlers: {
             'toggle-main': saveApi({ allowMainApiFallback: !v.api.allowMainApiFallback }),

@@ -39,7 +39,7 @@ export function writableChat(data) {
 }
 
 export function canCallContact(data, c) {
-    if (!data.isEnabled() || !data.call || c.kind === 'group' || data.context?.get().type !== 'life') return false;
+    if (!data.isEnabled() || !data.call || c.kind === 'group' || c.isFarmer || data.context?.get().type !== 'life') return false;
     const transport = data.getTransportStatus?.();
     if (transport?.configured === false || transport?.backgroundAllowed === false || data.lifeMeet?.active?.()) return false;
     if (!c.isBrain && data.bond?.view(c.id)?.canChat === false) return false;

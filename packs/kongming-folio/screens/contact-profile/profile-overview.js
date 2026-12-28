@@ -12,6 +12,7 @@ import { personDetails } from '../person-home.js';
 import { openNickSheet } from '../nickname.js';
 import { dressRow, openDress, wearOn } from '../looks/index.js';
 import { openOwn } from '../own/box.js';
+import { farmerProfile } from '../farmer.js';
 
 export function openOfflineMeetSheet(ctx, contact) {
     const { ui } = ctx;
@@ -44,6 +45,7 @@ export function contactOptions(ctx, c) {
 
 export function contactProfile(el, ctx, id) {
     const { data, ui } = ctx, c = data.getContact(id);
+    if (c?.isFarmer) { ui.navigate('chat/' + id); return farmerProfile(ctx); }
     if (!c || c.isBrain || c.kind === 'group') return ui.navigate('chat/' + id);
     const life = data.context?.get().type === 'life', on = writableChat(data);
     const again = () => { ui.closeSheet(); ui.refresh(); };

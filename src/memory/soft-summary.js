@@ -129,7 +129,7 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
         throw error;
     }
     if (!kernel.isEnabled()) return { summarized: false, reason: 'disabled' };
-    if (switched()) return { summarized: false, reason: 'switched' };
+    if (switched() || !current()) return { summarized: false, reason: 'switched' };
     if (/^(length|max_tokens)$/i.test(readReplyMetadata(res).finishReason ?? '')) {
         blocked.threads.add(key);
         return { summarized: false, reason: 'truncated' };
@@ -143,7 +143,7 @@ async function summarizeLocked({ threadId, store, getState, subApi, kernel, cloc
     let chr = null;
     await store.mutatePhone(p => {
         const t = p.threads[threadId];
-        if (!t || !kernel.isEnabled() || switched()) return;
+        if (!t || !kernel.isEnabled() || switched() || !current()) return;
         if (relation && parsed.change && t.relationNow?.text === t0.relationNow?.text) {
             setRelation(t, parsed.change.text, now, parsed.change.reason);
         }

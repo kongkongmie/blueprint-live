@@ -13,6 +13,7 @@ import { diy } from './screens/diy.js';
 import { drawScreen } from './screens/draw.js';
 import { home } from './screens/home.js';
 import { list } from './screens/list.js';
+import { eavesdrop } from './screens/eavesdrop.js';
 import { morning } from './screens/morning.js';
 import { mail, watchMail } from './screens/mail.js';
 import { lives, start } from './screens/lives.js';
@@ -34,6 +35,7 @@ const pages = {
     lock, privacyLock,
     home,
     list,
+    eavesdrop,
     contacts,
     'my-info': myInfo,
     chat,

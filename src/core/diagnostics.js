@@ -18,8 +18,8 @@ function describe(error) {
     if (CODE_ERRORS.has(error.name)) words.push(safeCodeMessage(error.message));
     // 只看调用栈的行；原话先剔掉，免得它自己长得像一行栈。
     const frames = String(error.stack ?? '').replace(String(error.message ?? ''), '').split('\n').filter(line => /^\s*at |@/.test(line)).join('\n');
-    const spot = /((?:src|packs|prompts)\/[\w/.-]+\.js):(\d+)/.exec(frames);
-    if (spot) words.push(`${spot[1]}:${spot[2]}`);
+    const spots = [...new Set([...frames.matchAll(/((?:src|packs|prompts)\/[\w/.-]+\.js):(\d+)/g)].map(spot => `${spot[1]}:${spot[2]}`))].slice(0, 8);
+    if (spots.length) words.push(spots.join(' ← '));
     return words.filter(Boolean).join(' ');
 }
 
@@ -33,6 +33,16 @@ export function rememberErrors(logger, now) {
         if (rows.length > KEEP) rows.shift();
     };
     return { rows, logger: { log: (...args) => logger.log?.(...args), warn: keep('warn'), error: keep('error') } };
+}
+
+/** 手机资料只报有没有、有几条，名字和内容都不写。 */
+function dossierLine(store) {
+    let own;
+    try { own = Object.values(store.getChatState()?.appData?.dossiers ?? {}); } catch { /* 没开着聊天 */ }
+    const cards = Object.keys(store.getPhoneState()?.cardFiles ?? {}).length;
+    if (!own) return `资料 卡 ${cards} 张`;
+    const sum = read => own.reduce((total, net) => total + read(net), 0);
+    return `资料 卡 ${cards} 张 · 关系网 ${own.length} 张（洗过 ${sum(net => net.cleanedAt ? 1 : 0)}）· 世界观增补 ${sum(net => net.worldExtra.length)} · 关系 ${sum(net => net.relations.length)} · 总览 ${sum(net => net.cast.length)} · 人物 ${sum(net => Object.keys(net.people).length)} · 群 ${sum(net => net.groups.length)} · 手改 ${sum(net => Object.keys(net.touched).length)}`;
 }
 
 export function createDiagnostics({ version, host, store, kernel, subApi, clock, errors, floorLock }) {
@@ -57,6 +67,7 @@ export function createDiagnostics({ version, host, store, kernel, subApi, clock,
                 `总开关 ${yes(kernel.isEnabled())} · 现在在 ${life == null ? '剧情手机' : life === 'brain' ? '主脑' : '人生'} · 人生 ${Object.keys(s.lives ?? {}).length} 段 · 会话 ${threads.length} 个 · 消息 ${threads.reduce((n, t) => n + (t.hotMessages?.length ?? 0), 0)} 条`,
                 `线路 ${line.route}${line.configured ? '' : '（没配好）'} · 蓝图主脑 ${line.blueprintCaps ? '在' : '不在'} · 最多等 ${Math.round(line.timeoutMs / 1000)} 秒`,
                 `少想一会儿 ${yes(s.api.lowReasoning)} · 防审查跟随 ${yes(s.api.followAntiReview)} · 发图给模型 ${yes(s.api.modelImages?.enabled)} · 动态 ${s.feed.enabled ? `每 ${s.feed.every} 轮` : '关'} · 每次上限 ${s.rules.sendBudget || '不限'} · 改过提示词 ${Object.keys(s.prompts.overrides ?? {}).length} 条`,
+                dossierLine(store),
                 floorLine(),
                 save ? `存档 ${Math.round(save.size / 1024)} KB · ${save.error ? '最近一次没写进去' : save.saving ? '正在写' : '正常'} · 自动备份 ${save.past.length} 份` : '',
                 '', '最近的请求', ...(rows.length ? rows : ['没有']),

@@ -149,7 +149,7 @@ function highestIds(rows) {
 export function chatFeedEvents(state, lines, { rows, threadId, lead, userName, netName, limits, actionIds, at, storyTime }) {
     const next = Object.assign(structuredClone(state.feed), highestIds(rows));
     const result = applyFeed(next, lines, {
-        contacts: state.contacts, threads: state.threads, ids: feedAudience(state, threadId), source: 'chat-round', userName, netName, limits, at,
+        contacts: state.contacts, threads: state.threads, storyHome: state.storyHome, appData: state.appData, cardFiles: state.cardFiles, ids: feedAudience(state, threadId), source: 'chat-round', userName, netName, limits, at,
     });
     if (!result.posts && !result.comments && !result.likes && !result.alts) return [];
     next.actions = next.actions.filter(a => !actionIds.includes(a.id));

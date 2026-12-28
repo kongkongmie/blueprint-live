@@ -7,6 +7,7 @@ import { storyChatKey } from '../core/story-chat-key.js';
 import { prepareChatImage } from '../core/avatar-upload.js';
 import { chatImageSrc } from '../media/sanitize.js';
 import { resolveContactProfile } from '../memory/card-cleaner.js';
+import { feedNets } from '../memory/dossier-source.js';
 import { stripThinking } from '../memory/line-protocol.js';
 import { messageLine } from '../memory/message-format.js';
 import { buildTask } from '../memory/request.js';
@@ -17,6 +18,7 @@ import { appLabel, createAppNames, restoreAppNames } from './feed-names.js';
 import { splitFeed } from './feed-protocol.js';
 import { mixReal, realCandidates, realLines, splitReal } from './feed-real.js';
 import { brainFeaturePersona } from '../core/brain-feature.js';
+import { networkScope } from './feed-net.js';
 import { addComment, addPost, applyFeed, feedAudience, feedContext, rememberAction, visiblePosts } from './feed-store.js';
 
 const reject = message => { throw new LiveError('rejected', message); };
@@ -71,11 +73,12 @@ export function createFeedService(ctx) {
     async function receive(plan, lines, source, kind = 'gen') {
         const { chatId, ids, limits, actionIds, userName, netName, altKeys } = plan;
         const scope = store.scoped(plan.lifeId ?? null);
-        const { contacts, threads } = scope.getPhoneState() ?? {};
+        const { contacts, threads, cardFiles } = scope.getPhoneState() ?? {};
+        const appData = (plan.lifeId == null ? store.story.getChatState(chatId) : scope.getChatState())?.appData;
         if (!contacts) return;
         const changeFeed = plan.lifeId == null ? change : (_op, fn) => scope.mutateChat(s => fn(s.feed));
         const landed = await changeFeed(source, feed => {
-            const result = applyFeed(feed, lines, { contacts, threads, ids, userName, netName, limits, source, at: clock.now(), altKeys });
+            const result = applyFeed(feed, lines, { contacts, threads, ids, userName, netName, limits, source, at: clock.now(), altKeys, appData, cardFiles, storyHome: plan.lifeId == null ? host.getHomeChatRef?.() : null, across: plan.across });
             feed.actions = feed.actions.filter(a => !actionIds.includes(a.id));
             return result;
         }, chatId, { kind });
@@ -239,15 +242,18 @@ export function createFeedService(ctx) {
             const contact = contactId ? view.contacts[contactId] : st?.contactId ? view.contacts[st.contactId] :
                 lifeId === 'brain' ? view.contacts.brain : Object.values(view.contacts).find(c => isContactHomeChat(c, home));
             if (contactId && !contact) reject('找不到联系人');
-            const ids = contact ? feedAudience(view, contact.id) : [];
+            const across = networkScope(view).active && !contactId && lifeId != null && lifeId !== 'brain';
+            const ids = across ? networkScope(view).candidates.map(c => c.id) : contact ? feedAudience(view, contact.id) : [];
             // 同一段人生、聊天、楼层候选和受众还在刷，就接上那一次，不再发请求。
             const key = JSON.stringify([lifeId, lifeId == null ? storyChatKey(home) ?? chatId : chatId, signature ?? null, [...ids].sort()]);
             if (refreshing.has(key)) return refreshing.get(key);
             const run = async () => {
                 // 手动刷新由旁白写所有人，联系人的小号归属都要交代。
                 const altKeys = settings.feed.alts === false ? [] : Object.keys(view.contacts).filter(id => view.contacts[id].kind !== 'group');
-                const { text, actionIds, people } = feedContext(view, ids, settings, altKeys);
+                const { text, actionIds, people } = feedContext(view, ids, settings, altKeys, { across });
                 const profile = resolveContactProfile(contact);
+                // 果农也在场：主脑的私聊原文和记下的印象不送，免得写进两人都看得到的动态。
+                const farmer = lifeId === 'brain' ? ctx.brain.farmer.feedNote(view) : '';
                 const userName = user().name, netName = myNet(view);
                 const story = lifeId !== 'brain' && (!contact || isContactHomeChat(contact, home)) ? storyNow() : null;
                 // 同层动态所有人都可能看到：私聊原文与可能混有手机内容的大总结都不送。
@@ -255,10 +261,10 @@ export function createFeedService(ctx) {
                 const publicText = text => (layer ? String(text ?? '').replace(/【[^【】@]{1,40}@[^】]*】/g, '') : text);
                 const archive = [
                     '用户：' + userName, netNote(settings, view.user, userName), contact && '当前联系人：' + contact.name,
-                    brainFeaturePersona(ctx, contact, lifeId) || profile.persona, profile.world, profile.history, profile.relations,
+                    brainFeaturePersona(ctx, contact, lifeId, { company: !!farmer }) || profile.persona, farmer, feedNets(view, settings),
                     story?.plot, layer ? story?.scene : story?.megaTail,
                     ...(story?.chatHistory ?? []).map(row => row.speaker + '：' + publicText(row.text)),
-                    ...recent.filter(m => m.deliveryState === 'sent').slice(-8).map(m => messageLine(m, contact.name, userName)), text,
+                    ...(farmer || across ? [] : recent).filter(m => m.deliveryState === 'sent').slice(-8).map(m => messageLine(m, contact.name, userName)), text,
                 ].filter(Boolean).join('\n');
                 // 资料里提到名字的人也算看得见
                 const seen = Object.values(view.contacts).filter(c => c.kind !== 'group' && c.name.length > 1 && !view.hiddenCardIds?.has(c.id) && archive.includes(c.name)).map(c => c.id);
@@ -276,7 +282,7 @@ export function createFeedService(ctx) {
                 if (!parsed.lines.length && !(news.length && found.picks.length)) reject('没有收到有效动态');
                 const lines = mixReal(parsed.lines, found, news, { maxPosts: settings.feed.maxPosts, mode: settings.feed.realNews, userName, netName });
                 if ((lifeId == null && home && !sameStoryChat(home, host.getHomeChatRef?.())) || (layer && layer.signature() !== signature)) reject('正文已切换或剧情已经变化，本次刷新已放弃');
-                return receive({ chatId, lifeId, ids, userName, netName, limits: settings.feed, actionIds, altKeys }, lines, 'manual', 'gen');
+                return receive({ chatId, lifeId, ids, userName, netName, limits: settings.feed, actionIds, altKeys, across }, lines, 'manual', 'gen');
             };
             const job = run().finally(() => refreshing.delete(key));
             refreshing.set(key, job);

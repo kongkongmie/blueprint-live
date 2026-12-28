@@ -77,6 +77,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
         if (!kernel.isEnabled()) throw reject('请先打开 Live 总开关');
         const s = scope(args);
         if (!s && nativeGroup()) throw reject('同层手机暂不支持酒馆原生群聊');
+        if (s?.group?.withUser === false) throw reject("请在偷窥入口查看");
         if (!s) throw reject(status().note || '当前剧情没有可用的角色正文楼');
         const { row, snapshot, index, thread } = s;
         if (state.gen) throw reject('正文正在生成，请等本层落定后再操作手机');
@@ -93,6 +94,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
         let optimistic = [], caught = false, sharedUrl = '';
         try {
             let operation;
+            const extra = {};
             if (action === 'selectReply') {
                 if (!last.replies.some(reply => reply.id === args.replyId)) throw reject('找不到这条候选回复');
                 if (last.selectedReplyId === args.replyId) return view(args);
@@ -169,6 +171,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                         },
                     }) }), maxTokens: ctx.maxTokens, signal: controller.signal });
                     controller.signal.throwIfAborted();
+                    await floor.plot.extract(prompt,result,extra,controller.signal);
                     const history = session.read({ through: index, beforeReply }).messages.filter(m => aliasOf(s, m.threadId) === thread.id).map(m => toPhoneMessage(m, s));
                     const prior = action === 'send' ? [...history, ...input.map(m => toPhoneMessage(m, s))] : history;
                     const names = stickers ? chatStickers(stickers, s.contact, prior).knownNames() : [];
@@ -214,6 +217,15 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                         : { type: 'addReply', roundId, reply };
                 }
             }
+            if (s.group && (operation.entry?.input || operation.reply)) {
+                const ids = s.group.participantIds;
+                const names = ids.map(id => getBaseState(s.chatId).contacts[id]?.name || '成员');
+                for (const m of [...(operation.entry?.input ?? []),...(operation.reply ?? operation.entry.replies[0]).messages]) {
+                    m.plotMembers = [...ids];
+                    m.plotRoster = (s.group.withUser === false ? '用户不在群内｜' : '含用户｜') + names.join('、');
+                }
+            }
+            floor.plot.prepare(s,operation,extra);
             const result = await session.commit(snapshot, operation);
             if (!result.ok) {
                 if (result.reason === 'backup-failed') throw reject('首次同层备份失败，原摘要已保留');
@@ -227,6 +239,7 @@ export function createFloorTurn(floor, position, { view, toPhoneMessage }, chatP
                 if (m.kind === 'retracted') ctx.retractions.show(thread.id, m.id, m.retracted.at);
                 bus.emit('message:added', { threadId: thread.id, msgId: m.id, ...(operation.reply && { again: true }) });
             }
+            if (action === 'send' && operation.entry?.replies?.length) floor.plot.committed(extra);
             if (caught) bus.emit('feats:did', { act: 'caught' });
             return view(args);
         } catch (error) {

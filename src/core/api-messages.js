@@ -24,7 +24,7 @@ export function createMessagesApi(ctx) {
         getMessages: (threadId, { limit } = {}) => { const m = (getComposedState().threads[threadId]?.hotMessages ?? []).filter(x => !x.displayHidden); return limit ? m.slice(-limit) : m; },
         getAgreements: (contactId, state) => getComposedState().agreements.filter(a => (!contactId || a.withContactId === contactId) && (!state || a.state === state)),
         getChronicles: () => getComposedState().chronicles,
-        getUnread: threadId => getComposedState().threads[threadId]?.unreadCount ?? 0,
+        getUnread: threadId => getComposedState().contacts[threadId]?.withUser === false ? 0 : getComposedState().threads[threadId]?.unreadCount ?? 0,
         /** 打开会话：未读清零。 */
         async markThreadRead(threadId) {
             const t = getComposedState().threads[threadId];
@@ -47,6 +47,7 @@ export function createMessagesApi(ctx) {
             requirePhoneAvailable();
             kernel.guard();
             if (store.getLifeId() == null && ctx.floor?.status().unsupportedGroup) throw new LiveError('rejected', '同层手机暂不支持酒馆原生群聊');
+            if (getComposedState().contacts[threadId]?.withUser === false) throw new LiveError("rejected", "请在偷窥入口查看");
             const target = ctx.floor?.draftTarget(threadId);
             if (target) {
                 ctx.floor.assertDraftTarget(target, threadId);

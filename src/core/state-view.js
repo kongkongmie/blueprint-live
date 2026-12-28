@@ -86,6 +86,7 @@ export function composeState({ phone, chat, chatId = null, home = chatId } = {})
     // 大块的按需复制：多数读取只要其中一小点，整份复制会让列表和聊天页卡住。
     later(view, 'threads', () => lazyClone(p.threads, 2));
     later(view, 'appData', () => lazyClone(c.appData ?? {}, 1));
+    later(view, 'cardFiles', () => lazyClone(p.cardFiles ?? {}, 1));
     for (const key of ['agreements', 'chronicles', 'schedules', 'plannedMessages']) later(view, key, () => lazyClone(p[key]));
     later(view, 'weatherCache', () => lazyClone(p.weatherCache ?? {}));
     later(view, 'avatarBox', () => lazyClone(p.avatarBox ?? []));

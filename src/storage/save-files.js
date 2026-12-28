@@ -115,9 +115,13 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
         await io.put(INDEX_FILE, JSON.stringify(doc));
         firstWrite = null;
         owner.bind(doc);
+        const readback = await readIndex();
+        if (readback?.stamp !== stamp) {
+            // 服务端文件 API 没有跨设备原子 CAS；检测到竞写时先保留本机修改，再重试合并。
+            api.keepUnsaved();
+            throw fail('SAVE_MOVED', '另一个设备同时保存了存档，本机修改已保留，请稍后重试');
+        }
         if (repair) {
-            const readback = await readIndex();
-            if (readback?.stamp !== stamp) throw fail('SAVE_MOVED', '存档修复尚未确认，请稍后重试');
             const written = Object.fromEntries(Object.entries(readback.parts).filter(([key, file]) => file !== from?.parts[key]));
             const checked = await readParts(written);
             if (Object.entries(checked).some(([key, text]) => text !== parts[key])) throw fail('SAVE_BROKEN', '新写入的存档块回读不一致');
@@ -160,6 +164,7 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
     }
 
     async function save() {
+        let raced = 0;
         while (dirty) {
             const remote = await readIndex();
             if (index && !remote) throw fail('SAVE_GONE', '存档文件不见了，这边的内容还在，正在重试');
@@ -179,7 +184,11 @@ export function createSaveFiles({ io, version = '', now = () => Date.now(), time
                 const still = from && !lost && !journalConflicts.length && !repair && same(parts, base);
                 if (!still) await commit(parts, past, from);
                 lost = null; journalConflicts = [];
-            } catch (cause) { dirty = true; throw cause; }
+            } catch (cause) {
+                dirty = true;
+                if (cause.code === 'SAVE_MOVED' && raced++ < 2) continue;
+                throw cause;
+            }
         }
     }
 

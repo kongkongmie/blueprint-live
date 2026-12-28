@@ -4,7 +4,8 @@ import { featRow } from './feats.js';
 import { identityRow } from './identity.js';
 import { openRetrieval } from './notebook.js';
 import { privacyActions, privacyCard } from './privacy-lock.js';
-import { openWorkshop } from './prompt-workshop.js';
+import { openPlot } from './plot.js';
+
 import { btn, esc, go } from '../parts.js';
 import { showError, sub, sw, wire } from './shared.js';
 
@@ -30,7 +31,7 @@ export function moreSettings(env) {
                 + (local || v.life ? '' : go('wizard', '再走一遍开机向导', 'lv-link'))
                 + sub('你在哪') + `<form class="lv-inlineform" data-form="city"><input name="city" maxlength="40" aria-label="所在地城市" value="${esc(v.location.city || '')}" placeholder="写城市名，例如上海、京都"><button class="lv-paperbtn">保存</button></form><div class="lv-options">${btn('locate-ip', '按网络估计城市', 'lv-paperbtn')}</div><p class="lv-note">城市只用来看天气和算远近。现实时间一直跟着这台设备走，开不开代理都不影响。</p>`
                 + sub('纪念日') + annivList + '<form class="lv-inlineform" data-form="anniv"><input name="title" maxlength="40" aria-label="纪念日名称" placeholder="如：初遇纪念"><input name="date" maxlength="12" aria-label="纪念日日期" placeholder="2027-01-01 或 01-01"><button class="lv-paperbtn">添加</button></form>' },
-            chat: { title: '聊天与记忆', note: '每次带多少旧消息、写法和提示词', html: () => btn('notebook-settings', 'TA 的小本本怎么带、怎么记', 'lv-paperbtn')
+            chat: { title: '聊天与记忆', note: '每次带多少旧消息和写法', html: () => btn('notebook-settings', 'TA 的小本本怎么带、怎么记', 'lv-paperbtn')
                 + (data.bond ? sw('toggle-bond', 'TA 会删好友、拉黑你', '', v.rules.bondByThem !== false)
                     + sw('toggle-bond-return', '断开后 TA 会来找我', '', v.rules.bondReturn !== false) : '')
                 + (data.peek ? sw('toggle-peek-secret', 'TA 手机里有辱追备忘录', '', v.rules.peekSecret !== false) : '')
@@ -43,18 +44,16 @@ export function moreSettings(env) {
                     <label class="lv-field">带最近几楼的摘要<input type="number" name="summaryFloors" min="1" max="30" step="1" value="${history.summaryFloors}" data-setting></label>
                     <label class="lv-field">带最近几次回复的全文<input type="number" name="historyFloors" min="1" max="30" step="1" value="${history.historyFloors}" data-setting></label>
                     <label class="lv-field">全文最多多少字，超了留结尾<input type="number" name="maxHistoryChars" min="500" max="20000" step="1" value="${history.maxHistoryChars}" data-setting></label>
-                    <label class="lv-field">写正文时最多带多少手机消息（按 token 算）<input type="number" name="storyPhoneTokenBudget" min="0" max="20000" step="1" value="${data.floor?.previewStoryPhone?.().budget ?? 2000}" data-setting></label>`)
+                    ${!v.life && data.floor?.status?.().active ? btn('plot-memory',data.getSettings().developerMode === true ? '剧情记忆 · 摘要与注入' : '剧情记忆 · 查看和编辑','lv-paperbtn') : ''}`)
                 + sub('写法') + `<form class="lv-formstack" data-form="global-style"><label class="lv-field">自定义全体联系人消息风格<textarea name="globalChatStyle" rows="3" class="lv-textarea" placeholder="可以不写。例如：像真人发微信一样自然简短">${esc(v.prompts.globalChatStyle)}</textarea></label><div class="lv-options"><button class="lv-paperbtn">保存写法</button></div></form>`
-                + `<section class="lv-prompt-card"><h3>提示词</h3>${btn('prompt-list', '发送顺序与记忆', 'lv-primary')}${btn('request-log', '最近发出的请求', 'lv-paperbtn')}${btn('manage-prompts', `提示词后台（${v.prompts.totalCount} 条 · 已改 ${v.prompts.overriddenCount} 条）`, 'lv-paperbtn')}</section>` },
+                },
         },
         handlers: {
             ...privacyActions(ctx),
+            'plot-memory': () => openPlot(ctx),
             identity: () => ui.navigate('my-info'),
             account: () => openAccount(ctx, () => refreshInPlace()),
             'notebook-settings': () => openRetrieval(ctx, undefined, undefined, el),
-            'prompt-list': () => ui.navigate('prompt-layout'),
-            'request-log': () => ui.navigate('request-log'),
-            'manage-prompts': () => openWorkshop(el, ctx),
             'toggle-story-history': async () => { await data.updateSettings({ rules: { storyHistory: { enabled: !history.enabled } } }); ui.refresh(); },
             'toggle-bond-return': async () => { await data.bond.setReturns(v.rules.bondReturn === false); ui.refresh(); },
             'toggle-bond': async () => { await data.updateSettings({ rules: { bondByThem: v.rules.bondByThem === false } }); ui.refresh(); },
@@ -96,7 +95,7 @@ export function moreSettings(env) {
         input: { hotMessageLimit: (value, find) => find('[data-hot-limit]', `${value} 条`) },
         change: {
             worldMode: value => data.updateChatWorld({ worldMode: value, modeChosen: true }),
-            ...Object.fromEntries(['storyPhoneTokenBudget', 'phoneHistoryLimit'].map(name => [name, value => data.updateSettings({ rules: { [name]: value } })])),
+            ...Object.fromEntries(['phoneHistoryLimit'].map(name => [name, value => data.updateSettings({ rules: { [name]: value } })])),
             ...Object.fromEntries(['summaryFloors', 'historyFloors', 'maxHistoryChars'].map(name => [name, value => data.updateSettings({ rules: { storyHistory: { [name]: value } } })])),
             hotMessageLimit: value => data.updateSettings({ rules: { hotMessageLimit: Number(value) } }),
         },

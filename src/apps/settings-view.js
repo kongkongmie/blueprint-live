@@ -18,6 +18,7 @@ export function buildSettingsView(data) {
     const modeChosen = !!(world.modeChosen || world.worldMode !== 'story_attached' || world.routineEnabled || s.realtime?.wizardSeen);
     return {
         enabled: s.enabled,
+        developerMode: s.developerMode === true,
         api: { ...s.api },
         rules: { ...s.rules, promptProfile: { ...(s.rules?.promptProfile ?? {}) } },
         location: { ...(s.location ?? { city: '', source: 'unset' }) },
@@ -30,7 +31,7 @@ export function buildSettingsView(data) {
         },
         profiles: data.listConnectionProfiles(),
         transport: data.getTransportStatus(),
-        diagnostics: data.getTransportDiagnostics?.() ?? [],
+        diagnostics: s.developerMode === true ? data.getTransportDiagnostics?.() ?? [] : [],
         pendingSave: data.getPendingSave(),
         life,
         worldMode: world.worldMode,

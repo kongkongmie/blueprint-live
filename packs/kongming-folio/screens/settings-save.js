@@ -20,11 +20,11 @@ function savePage(data) {
         : `<p class="lv-note">存在酒馆的用户文件里，约 ${sizeText(s.size)}。${s.at ? `上次保存：${when(s.at)}` : '还没有保存过'}</p>`;
     const past = s.past.map(item => `<div class="lv-packrow"><div><b>${when(item.at)}</b><small>${esc(backupLabel(item))} · ${esc(item.app || '旧')} 版</small></div>${btn('save-restore:' + item.id, '换回这份', 'lv-paperbtn')}</div>`).join('');
     return state
-        + sub('整机导出') + `<p class="lv-note">所有人生、剧情手机、主脑、角色卡、旧聊天和设置，装进一个文件。密钥和锁屏密码不会带走。</p>
+        + sub('整机导出') + `<p class="lv-note">手机全局资料、人生、主脑、卡库及设置装进一个文件。同层楼层互动、开局资料随酒馆聊天存储，需要另行备份酒馆聊天及元数据。密钥、锁屏密码和开发者模式不会带走。</p>
             <label class="lv-check"><input type="checkbox" name="saveImages" checked><span><b>连图片一起</b><small>文件会大一些，换设备时头像和照片都在</small></span></label>${btn('save-export', '导出整机', 'lv-primary')}
             <p class="lv-warning" data-backup-warning hidden></p><p class="lv-note">写在正文楼层里的手机聊天属于那份正文，换酒馆时要连酒馆聊天一起搬。</p>`
         + sub('整机导入') + `<label class="lv-btn lv-paperbtn">选择备份文件<input type="file" name="saveImport" accept=".json,application/json" class="lv-filepick"></label>`
-        + sub('自动备份') + `<p class="lv-note">跨日第一次有变动的保存前，留住上一保存日的整机存档，最近 7 个有保存的日期各一份。版本切换、设备冲突、手动恢复前的备份各另留 5 份。关闭手机或没有改动时不会生成空备份。</p><div class="lv-packlist">${past || '<p class="lv-note">还没有，跨日保存有变动时会自动留下前一份。</p>'}</div>`
+        + sub('自动备份') + `<p class="lv-note">内测请勿在两台设备同时操作手机，切换设备前先关闭另一端并等待保存。</p><p class="lv-note">跨日第一次有变动的保存前，留住上一保存日的整机存档，最近 7 个有保存的日期各一份。版本切换、设备冲突、手动恢复前的备份各另留 5 份。关闭手机或没有改动时不会生成空备份。</p><div class="lv-packlist">${past || '<p class="lv-note">还没有，跨日保存有变动时会自动留下前一份。</p>'}</div>`
         + sub('从头开始') + `<p class="lv-note">把这部手机清空，回到刚装好的样子。</p>${btn('save-wipe', '清空整部手机', 'lv-paperbtn')}`;
 }
 
@@ -71,7 +71,7 @@ export function saveSettings(env) {
             <div class="lv-sheetactions">${btn('close', '取消', 'lv-paperbtn')}</div>`, {
             ariaLabel: '导入整机备份',
             wire: sheet => wire(sheet, {
-                bring: mode => (mode === 'copy' ? bring(mode) : ui.sheet(`<h2>整机换成这份？</h2><p>现在手机里的人生、聊天、主脑和卡库都会换掉。建议先导出一份现在的。</p><div class="lv-sheetactions">${btn('close', '先不换', 'lv-paperbtn')}${btn('sure', '换掉', 'lv-primary')}</div>`, {
+                bring: mode => (mode === 'copy' ? bring(mode) : ui.sheet(`<h2>整机换成这份？</h2><p>现在手机里的人生、主脑和卡库会替换。同层楼层互动与开局资料不会随整机恢复，请另行恢复对应的酒馆聊天及元数据。建议先导出一份现在的。</p><div class="lv-sheetactions">${btn('close', '先不换', 'lv-paperbtn')}${btn('sure', '换掉', 'lv-primary')}</div>`, {
                     ariaLabel: '确认整机替换', wire: next => wire(next, { sure: () => bring('replace') }),
                 })),
             }),

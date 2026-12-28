@@ -3,7 +3,7 @@ import { isHolderName } from '../card-contacts.js';
 import { sameStoryChat, storyChatKey } from '../story-chat-key.js';
 import { FLOOR_KEY } from '../../storage/floor-replay.js';
 import { mergedPeople, resolveStoryNames, storyPersonId } from '../../memory/story-names.js';
-import { currentHome, removeContact } from '../../storage/contact-saves.js';
+import { currentHome, findAway, joinSave, leaveSave } from '../../storage/contact-saves.js';
 import { createContact, createThread } from '../../storage/schema.js';
 import { requireWritableFloor } from '../api-contacts.js';
 import { isContactHomeChat, isStoryLinkedPhone } from '../state-view.js';
@@ -28,12 +28,32 @@ export function createImportPeople(context) {
         s.appData = { ...s.appData, storyNames: names };
     }, chatId);
 
+    /** 正文里来消息的人，用户在同一张卡的其他开局里已经认得：带进这个开局，不另建一位。别的开局里的路人不算。 */
+    async function joinKnown(view, chatId, cards, items, userNames, home) {
+        const names = namesFrom(view, chatId, cards, userNames), found = new Set();
+        for (const { group, peer } of items) {
+            const known = names[peer], own = storyPersonId(storyChatKey(home), known?.real ?? peer);
+            if (group || (known && !(known.as === 'nick' && known.of === own))) continue;
+            const name = known?.real ?? peer;
+            if (isHolderName(view, name) || candidates(view, chatId, name).length) continue;
+            const away = findAway(store.getPhoneState(), home, name, [], { auto: false });
+            if (away) found.add(away.id);
+        }
+        if (!found.size) return view;
+        await store.mutatePhone(s => {
+            if (!sameStoryChat(home, currentHome(host))) return;
+            for (const id of found) if (s.contacts[id]) joinSave(s, id, home);
+        });
+        return getComposedState(chatId);
+    }
+
     /**
      * 同层：按名片和用户的认领，把名单、自动联系人整理好，返回新的视图。
      * 只动自动收进来的人；没消息又没被用户改过的（多半是重抽掉的路人）顺手拿掉。
      */
     async function settlePeople(view, chatId, cards, items, userNames, rows) {
         const home = currentHome(host);
+        view = await joinKnown(view, chatId, cards, items, userNames, home);
         const names = namesFrom(view, chatId, cards, userNames);
         const phone = store.getPhoneState();
         const merged = mergedPeople(names, storyChatKey(host.getHomeChatRef?.()));
@@ -60,7 +80,7 @@ export function createImportPeople(context) {
             const now = clock.now();
             await store.mutatePhone(s => {
                 if (!sameStoryChat(home, currentHome(host))) return;
-                for (const id of drop) removeContact(s, id);
+                for (const id of drop) leaveSave(s, id);
                 for (const id of patch) Object.assign(s.contacts[id], facts(s.contacts[id].name));
                 for (const [id, name] of create) {
                     s.contacts[id] = createContact({ id, name, initial: (/[A-Za-z]/.exec(name)?.[0] ?? '#').toUpperCase(), source: 'story_anchor', storyAuto: true, addedAt: now, storyRecognized: true, homeChat, ...facts(name) });

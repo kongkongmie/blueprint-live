@@ -7,6 +7,7 @@ import { selectVisibleContext } from '../core/visibility.js';
 import { resolveContactWorld } from '../core/contact-world.js';
 import { renderTemplate, resolvePrompt } from '../memory/prompts.js';
 import { resolveContactProfile } from '../memory/card-cleaner.js';
+import { dossierFor } from '../memory/dossier-source.js';
 import { choicesFor } from '../core/avatar/choices.js';
 import { messageLine } from '../memory/message-format.js';
 import { buildTask } from '../memory/request.js';
@@ -20,12 +21,12 @@ const contactWorldInfo = resolveContactWorld; // 统一走 core/contact-world.js
 const watermarkOf = (phone, cid) => String(phone.realtime?.watermarks?.[cid] ?? 0);
 export { contactWorldInfo, watermarkOf };
 
-/** 日程只要「人设为主 + 一小段世界观」；没有卡组时和旧行为完全一样。 */
-function schedulePersona(contact, settings) {
-    const p = resolveContactProfile(contact);
-    if (!p.hasDeck) return contact.personaCard || '';
-    const world = p.world.length > 200 ? `${p.world.slice(0, 200)}…` : p.world;
-    return [p.persona, world && labeled(settings, 'world', world)].filter(Boolean).join('\n');
+/** 日程只要「人设为主 + 一小段世界观」，开局改过设定的再加 IF；没清洗过只有人设。 */
+function schedulePersona(contact, settings, view) {
+    const { world: whole, ifSetting } = dossierFor(view, contact);
+    const world = whole.length > 200 ? `${whole.slice(0, 200)}…` : whole;
+    return [resolveContactProfile(contact).persona, labeled(settings, 'world', world),
+        ifSetting && renderTemplate(resolvePrompt('if_setting', settings).text, { content: ifSetting })].filter(Boolean).join('\n');
 }
 
 export function buildBatchRequest(contact, view, worldInfo, zone, settings, { compressed, offlineHours, story, wxSummary, now, featurePersona, faces = choicesFor(view, contact.id, now) }) {
@@ -46,7 +47,7 @@ export function buildBatchRequest(contact, view, worldInfo, zone, settings, { co
     const relation = vis.threads[contact.id]?.relationNow?.text;
     const vars = {
         charName: name,
-        personaCard: featurePersona || schedulePersona(contact, settings),
+        personaCard: featurePersona || schedulePersona(contact, settings, view),
         worldLabel: promptLabel(settings, worldInfo.worldMode === 'parallel' ? 'parallel' : 'coWorld'),
         dateText: worldInfo.worldMode === 'parallel' ? `${zone.period} ${zone.clock}` : `${clockInfo.displayDate} ${zone.clock}`,
         weekday: zone.weekday,
@@ -71,7 +72,7 @@ export function buildBatchRequest(contact, view, worldInfo, zone, settings, { co
 export async function generateSchedules(d, run) {
     const { store, subApi, kernel, weather, getSettings, getState, logger } = d;
     const { now, settings, zone, view, curChatId, curStory, isLongOffline, offlineMs, summary } = run;
-    const contacts = Object.values(view.contacts ?? {}).filter(c => !isCardHolder(c, view.appData) && !bondReason(view.threads[c.id]?.bond));
+    const contacts = Object.values(view.contacts ?? {}).filter(c => c.withUser !== false && !isCardHolder(c, view.appData) && !bondReason(view.threads[c.id]?.bond));
     for (const c of contacts) {
         if (!run.current()) return;
         const phoneNow = store.getPhoneState();

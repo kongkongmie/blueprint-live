@@ -51,7 +51,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
         const actions = ctl.act('menu', msgId);
         const pick = select.canPick(msgId);
         const card = pick && data.getMessages(id).some(message => message.id === msgId && message.capsule?.candidates);
-        const round = data.rounds?.of(id, msgId);
+        const round = data.getSettings().developerMode === true ? data.rounds?.of(id, msgId) : null;
         const share = select.canShare(msgId);
         if (!actions.quote && !actions.retract && !actions.record && !pick && !round && !share) return false;
         ui.sheet('<h2>消息操作</h2>' + roundEntry(round) + '<div class="lv-message-actions">'
@@ -79,7 +79,7 @@ export function bindMessageActions(page, { input, syncSendBtn }) {
     };
     ui.onLeave(onLongPress(el, {
         target: event => locked() || select.active() || event.target.closest?.('.lv-inner-voice, [data-act^="person:"]') ? null : event.target.closest?.('[data-msg]')?.dataset.msg,
-        ready: msgId => Object.values(ctl.act('menu', msgId)).some(Boolean) || select.canPick(msgId) || !!data.rounds?.of(id, msgId) || select.canShare(msgId),
+        ready: msgId => Object.values(ctl.act('menu', msgId)).some(Boolean) || select.canPick(msgId) || (data.getSettings().developerMode === true && !!data.rounds?.of(id, msgId)) || select.canShare(msgId),
         open: openMessageMenu,
     }));
 

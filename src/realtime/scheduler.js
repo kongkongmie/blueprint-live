@@ -36,7 +36,7 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
         const view = getState(curChatId);
         if (view.worldMode !== 'story_attached' && view.routineEnabled) return true;
         const phone = store.getPhoneState();
-        return Object.values(view.contacts ?? {}).filter(c => !isCardHolder(c, view.appData)).some(c => {
+        return Object.values(view.contacts ?? {}).filter(c => c.withUser !== false && !isCardHolder(c, view.appData)).some(c => {
             const info = contactWorldInfo(c, view, curChatId, phone);
             return info.worldMode !== 'story_attached' && info.routineEnabled;
         });
@@ -131,7 +131,7 @@ export function createScheduler({ me, kernel, host, store, getState, subApi, clo
         const threshold = settings.rules?.softSummaryEvery ?? 40;
         for (const [tid, thread] of Object.entries(latestView.threads ?? {})) {
             if (!current()) return summary;
-            if (!latestView.contacts[tid] || bondReason(thread.bond)) continue;
+            if (!latestView.contacts[tid] || latestView.contacts[tid].withUser === false || bondReason(thread.bond)) continue;
             if (!shouldSummarizeThread(thread, { threshold, todayStr: zone.dateStr, offsetMinutes: zone.offsetMinutes })) continue;
             try {
                 const sr = await summarizeThread({

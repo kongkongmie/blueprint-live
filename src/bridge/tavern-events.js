@@ -4,18 +4,21 @@
 // - 其余（normal / regenerate / swipe / continue）且总开关开：写入最新近况（无内容则 ''）
 // 总开关关 = 解绑监听 + 清空变量；只预留变量写入接口，不改预设。
 import { effectiveState } from '../core/story-guard.js';
-import { buildStoryPhoneWindow, STORY_PHONE_PROMPT } from '../memory/story-phone-window.js';
+import { preview } from '../memory/plot/place.js';
+import { STORY_PHONE_PROMPT } from '../memory/story-phone-window.js';
 import { LIVE_VAR, buildLiveRecent } from './live-recent.js';
 
-export function createBridge({ kernel, host, store, getState, getSettings, isStoryChat = () => true, onGenerationStart = () => {}, getNamePrompt = () => '' }) {
+export function createBridge({ kernel, host, store, getState, getSettings, inStoryPhone = () => true, isStoryChat = () => true, onGenerationStart = () => {}, onStoryPrepared = () => {}, getNamePrompt = () => '' }) {
     const off = [];
     let installed = false;
-    function previewStoryPhone(type = 'normal') {
-        const rows = isStoryChat() && kernel.isEnabled() && host.getChatId() != null && !host.getHomeChatRef?.()?.isGroup
+    let active, inspectStory = false;
+    function prepare(type = 'normal') {
+        const rows = inStoryPhone() && isStoryChat() && kernel.isEnabled() && host.getChatId() != null && !host.getHomeChatRef?.()?.isGroup
             && ['normal', 'continue', 'regenerate', 'swipe'].includes(type) ? host.getChat?.() ?? [] : [];
-        return buildStoryPhoneWindow(rows, { type, budget: getSettings?.().rules?.storyPhoneTokenBudget, settings: getSettings?.(), userName: host.getUserName?.() });
+        return preview(rows,type,getSettings?.().rules,host.getUserName?.());
     }
     function clearStoryPhone() {
+        active = null; inspectStory = false;
         if (!installed) return;
         host.setStoryPhonePrompt(STORY_PHONE_PROMPT, '');
         installed = false;
@@ -38,7 +41,9 @@ export function createBridge({ kernel, host, store, getState, getSettings, isSto
     function onGenerationStarted(type, options, dryRun) {
         if (dryRun === true || kernel.isFrozen?.()) return;
         clearStoryPhone();
-        const window = previewStoryPhone(type);
+        active = prepare(type);
+        inspectStory = getSettings?.().developerMode === true && inStoryPhone() && isStoryChat() && kernel.isEnabled() && ['normal', 'continue', 'regenerate', 'swipe'].includes(type);
+        const window = active.meta;
         if (window.text && host.setStoryPhonePrompt) {
             host.setStoryPhonePrompt(STORY_PHONE_PROMPT, window.text);
             installed = true;
@@ -52,10 +57,18 @@ export function createBridge({ kernel, host, store, getState, getSettings, isSto
         id: 'bridge',
         /** 同步取当前近况（供预设侧扩展桥 BP.live.getRecent 使用）；关闭 / quiet 返回 ''。 */
         getRecent({ type = 'normal' } = {}) { return kernel.isEnabled() && type !== 'quiet' ? currentText({ type }) : ''; },
-        previewStoryPhone,
+        previewStoryPhone: type => prepare(type).meta,
         clear() { clearStoryPhone(); if (kernel.isEnabled()) write(''); },
         activate() {
             if (host.capabilities?.storyInjection === false || off.length) return;
+            const ready = host.eventTypes.CHAT_COMPLETION_PROMPT_READY;
+            if (ready) off.push(host.on(ready, data => {
+                if (!inStoryPhone() || !isStoryChat() || !kernel.isEnabled()) return;
+                active?.place(data);
+                if (inspectStory && data?.dryRun !== true && getSettings?.().developerMode === true && Array.isArray(data?.chat)) {
+                    inspectStory = false; onStoryPrepared(data.chat);
+                }
+            }));
             off.push(host.on(host.eventTypes.GENERATION_STARTED, onGenerationStarted));
             for (const name of ['CHAT_CHANGED', 'GENERATION_ENDED', 'GENERATION_STOPPED']) {
                 const event = host.eventTypes[name];

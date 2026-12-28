@@ -1,21 +1,25 @@
 import { avatarBox } from './avatar/box.js';
 import { btn, esc, icon, portrait } from '../parts.js';
+import { farmerCard, farmerCardHandlers } from './farmer.js';
 import { accountRow, openAccount, openClearChat, wallKey } from './chat-tools.js';
 import { callMeInput } from './identity.js';
 import { openOwn } from './own/box.js';
 import { openWorkshop } from './prompt-workshop.js';
 import { readAvatarFile, showError, splitTime, wire } from './shared.js';
 
+/** 主脑和果农各一行。点哪位由 data-act 的 brain / brain:farmer 分。 */
 export function brainEntry(ctx, filter = '') {
-    if (!ctx.data.brain) return '';
-    const p = ctx.data.brain.get();
+    const { brain } = ctx.data, farmer = brain?.farmer?.get();
+    return !brain ? '' : entryRow(ctx, { ...brain.get(), isBrain: true }, filter) + (farmer?.here ? entryRow(ctx, farmer, filter) : '');
+}
+function entryRow(ctx, p, filter) {
     if (!p.name.toLowerCase().includes(filter.trim().toLowerCase())) return '';
-    const last = ctx.ui.brainPreview?.();
+    const last = ctx.ui.brainPreview?.(p.isBrain ? 'brain' : p.id);
     const time = splitTime('', last?.createdAt);
     const line = last?.kind === 'retracted' ? '撤回了一条消息' : last?.text || (last ? '收到一条消息' : '还没有消息');
-    return `<button type="button" class="lv-btn lv-brain-entry" data-act="brain" ${ctx.isEnabled() ? '' : 'disabled'}>
-        ${portrait({ ...p, isBrain: true })}<span><b>${esc(p.name)}</b><small>${esc(line)}</small></span>
-        <span><time title="${time.date}">置顶${last ? ' · ' + time.clock : ''}</time>${p.unread ? `<i class="lv-count" aria-label="${p.unread} 条未读">${p.unread}</i>` : ''}</span></button>`;
+    return `<button type="button" class="lv-btn lv-brain-entry" data-act="brain${p.isBrain ? '' : ':' + p.id}" ${ctx.isEnabled() ? '' : 'disabled'}>
+        ${portrait(p)}<span><b>${esc(p.name)}</b><small>${esc(line)}</small></span>
+        <span><time title="${time.date}">${[p.isBrain && '置顶', last && time.clock].filter(Boolean).join(' · ')}</time>${p.unread ? `<i class="lv-count" aria-label="${p.unread} 条未读">${p.unread}</i>` : ''}</span></button>`;
 }
 
 /** 空聊天页：取回留言、破墙。wall 是 `data.brain.wall()`，独立版没有酒馆就没有破墙。callMe 为空时先问称呼。 */
@@ -78,13 +82,14 @@ export function brainProfile(ctx) {
         <label>TA 怎么叫我<input name="callMe" maxlength="40" value="${esc(p.callMe)}" placeholder="你的本名或昵称"></label>
         <p class="lv-bp-hint">这个称呼只用于主脑聊天。</p>
         ${part('陪伴方式')}<div class="lv-bp-card">${toggle('later')}${toggle('feats')}${toggle('morning')}</div>
+        ${farmerCard(ctx)}
         </div>
 
         <div role="tabpanel" id="lv-bp-panel2" aria-labelledby="lv-bp-tab2" hidden>
         ${banner('lock', '主脑核心', '管理基础设定、知识来源与聊天记录。')}
         ${part('权限与设定')}<div class="lv-bp-card">${toggle('archives')}
-        <details><summary>${words('lock', '底层设定 · 只读', '身份固定为主脑，性格和口吻可以改。')}${icon('right', 16)}</summary>
-        <p data-locked-note ${p.lockedEdited ? '' : 'hidden'}>已在提示词后台改过。</p><div class="lv-brain-text" data-locked>${lockedText()}</div>${btn('edit-locked', '去提示词后台改', 'lv-link')}</details></div>
+        ${data.getSettings().developerMode === true ? `<details><summary>${words('lock', '底层设定 · 只读', '身份固定为主脑，性格和口吻可以改。')}${icon('right', 16)}</summary>
+        <p data-locked-note ${p.lockedEdited ? '' : 'hidden'}>已在提示词后台改过。</p><div class="lv-brain-text" data-locked>${lockedText()}</div>${btn('edit-locked', '去提示词后台改', 'lv-link')}</details>` : ''}</div>
         ${part('知识库')}<div class="lv-bp-card" data-knowledge><div class="lv-bp-row">${words('book', '蓝图知识库', `${esc(kb.status().version)}<br><span data-version></span>`)}
         <button type="button" class="lv-btn lv-bp-line" data-act="check-brain" ${online ? '' : 'disabled'}>${icon('refresh', 15)}检查更新</button></div>
         ${online ? '' : '<p>外链已关闭，仅使用本地知识库。</p>'}<p data-feedback role="status"></p>
@@ -128,6 +133,7 @@ export function brainProfile(ctx) {
         showTab((+e.target.id.slice(-1) + step + tabs.length) % tabs.length, true);
     };
     wire(sheet, {
+        ...farmerCardHandlers(ctx, sheet),
         faces: () => avatarBox(ctx, 'brain', sheet, setFace),
         own: key => openOwn(ctx, 'brain', key, { parent: sheet }),
         face: () => find('[type=file]').click(),

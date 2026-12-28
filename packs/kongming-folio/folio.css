@@ -308,6 +308,8 @@
 #bp-live-root .lv-brain-face > img {display:block;width:100%;height:100%;object-fit:cover;}
 #bp-live-root .lv-brain-entry {display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:14px 12px;margin:6px 0 20px;background:linear-gradient(105deg,var(--lv-accent-soft),var(--lv-sheet));border-block:1px solid var(--lv-border);text-align:left;}
 #bp-live-root .lv-brain-entry .lv-portrait {width:48px;height:48px;}
+#bp-live-root .lv-page .lv-brain-entry:has(+ .lv-brain-entry) {margin-bottom:8px;}
+#bp-live-root .lv-bp-row > .lv-portrait {flex:none;width:44px;height:44px;}
 #bp-live-root .lv-brain-entry :is(b,small,time) {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 #bp-live-root .lv-brain-entry b {font:500 calc(19px*var(--lv-fs))/1.5 var(--lv-font-serif);color:var(--lv-accent-ink);}
 #bp-live-root .lv-brain-entry small {font-size:calc(13px*var(--lv-fs));color:var(--lv-ink-2);}

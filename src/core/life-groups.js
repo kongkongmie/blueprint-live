@@ -5,6 +5,7 @@ import { createDefaultMeetingSession, createThread, makeId } from '../storage/sc
 import { clockText } from '../memory/relative-time.js';
 import { fillNames } from '../memory/macros.js';
 import { resolveContactProfile } from '../memory/card-cleaner.js';
+import { dossierFor, groupDossier } from '../memory/dossier-source.js';
 import { labeled } from '../memory/prompts.js';
 import { LiveError } from './errors.js';
 import { groupRoster } from './floor-groups.js';
@@ -28,26 +29,25 @@ export const groupContact = group => ({
     homeChat: null, meetingSession: createDefaultMeetingSession(), relationships: { toUser: '', toOthers: {} },
 });
 
-/** 群聊请求里的「联系人」：把每位成员的人设、口吻、和用户的关系拼成一份，世界观只留一遍。 */
+/** 一位成员交给模型的那一份：人设、对用户、经历、打字习惯。人生和同层共用，公共资料另放，不在这里重复。 */
+export function memberFile(c, { settings, userLabel, persona, dossier, relation = '', others = '', doing = '' }) {
+    const fill = text => fillNames(String(text ?? '').trim(), { charName: c.name, userName: userLabel });
+    const line = (label, text) => text && labeled(settings, label, fill(text));
+    const toUser = [...new Set([c.relationships?.toUser, relation, dossier.toUser].map(text => String(text ?? '').trim()).filter(Boolean))].join('；');
+    return [fill(persona), others, line('memberToUser', toUser), line('memberPast', dossier.past), line('memberVoice', c.chatVoice), line('memberDoing', doing)]
+        .filter(Boolean).join('\n');
+}
+
+/** 群聊请求里的「联系人」：成员各一份，世界观、关系图、总览一张关系网只带一遍。 */
 export function groupBrief(group, view, settings, userLabel) {
     const members = new Set(group.participantIds);
-    const worlds = new Map();
-    const fileOf = c => {
-        const deck = resolveContactProfile(c);
-        const fill = text => fillNames(String(text ?? '').trim(), { charName: c.name, userName: userLabel });
-        if (deck.world.trim()) worlds.set(deck.world.trim(), fill(deck.world));
-        const others = Object.entries(c.relationships?.toOthers ?? {}).filter(([id, text]) => members.has(id) && id !== c.id && view.contacts[id] && text)
-            .map(([id, text]) => `${view.contacts[id].name}：${text}`).join('；');
-        const toUser = [c.relationships?.toUser, view.threads[c.id]?.relationNow?.text].filter(Boolean).join('；');
-        return [fill(deck.persona), fill(deck.relations), others,
-            c.chatVoice && labeled(settings, 'memberVoice', fill(c.chatVoice)),
-            toUser && labeled(settings, 'memberToUser', toUser),
-            c.doing && labeled(settings, 'memberDoing', c.doing)].filter(Boolean).join('\n');
-    };
-    const personaCard = groupRoster(group, view.contacts, fileOf);
+    const dossiers = new Map(group.participantIds.filter(id => view.contacts[id]).map(id => [id, dossierFor(view, view.contacts[id])]));
+    const fileOf = c => memberFile(c, { settings, userLabel, dossier: dossiers.get(c.id), persona: resolveContactProfile(c).persona,
+        relation: view.threads[c.id]?.relationNow?.text, doing: c.doing,
+        others: Object.entries(c.relationships?.toOthers ?? {}).filter(([id, text]) => members.has(id) && id !== c.id && view.contacts[id] && text)
+            .map(([id, text]) => `${view.contacts[id].name}：${text}`).join('；') });
     return {
-        contact: { ...view.contacts[group.id], personaCard, profileDeck: worlds.size ? { cards: [
-            { kind: 'persona', content: personaCard }, { kind: 'world', content: [...worlds.values()].join('\n\n') }] } : null },
+        contact: { ...view.contacts[group.id], personaCard: groupRoster(group, view.contacts, fileOf), profileDeck: null, dossier: groupDossier(view, [...dossiers].map(([id, dossier]) => ({ contact: view.contacts[id], dossier })), settings) },
         task: { name: group.name, roster: groupRoster(group, view.contacts, () => '') },
     };
 }
@@ -88,12 +88,12 @@ export function createLifeGroups(ctx) {
         options: () => (available() ? Object.values(ctx.getComposedState().contacts).filter(c => !c.isBrain && c.kind !== 'group')
             .map(({ id, name, remark }) => ({ id, name, remark })) : []),
         limits: { min: MIN_MEMBERS, max: MAX_MEMBERS },
-        async create({ name, memberIds } = {}) {
+        async create({ name, memberIds, withUser = true, reason = "" } = {}) {
             const target = scope();
             const id = makeId('life-group', clock.now());
             const group = await target.mutatePhone(p => {
                 const participantIds = cleanMembers(p, memberIds);
-                const record = { id, name: cleanName(name) || cleanName(nameList(p, participantIds)), kind: 'group', participantIds, addedAt: clock.now() };
+                const record = { id, name: cleanName(name) || cleanName(nameList(p, participantIds)), kind: 'group', participantIds, addedAt: clock.now(), withUser: withUser !== false, reason: String(reason).slice(0,200) };
                 (p.groups ??= {})[id] = record;
                 p.threads[id] = { ...createThread(id, 'group'), visibility: 'group', name: record.name, participantIds: [...participantIds] };
                 return structuredClone(record);
@@ -103,12 +103,13 @@ export function createLifeGroups(ctx) {
         },
         async update(id, { name, memberIds } = {}) {
             const target = scope();
+            if (memberIds || name !== undefined) await ctx.eavesdrop?.drop(id);
             if (memberIds) await ctx.cadence.drop(id, new Error('群成员变了'));
             await target.mutatePhone(p => {
                 const group = need(p, id), thread = p.threads[id];
                 if (memberIds) {
                     const next = cleanMembers(p, memberIds);
-                    thread.hotMessages.push(...memberNotes(p.contacts, group.participantIds, next).map(note));
+                    thread.hotMessages.push(...memberNotes(p.contacts, group.participantIds, next).map(item => note(group.withUser === false ? { ...item,text:item.text.replace(/^你邀请/,"邀请").replace(/^你把/,"移除：") } : item)));
                     group.participantIds = next;
                     thread.participantIds = [...next];
                 }
@@ -125,13 +126,14 @@ export function createLifeGroups(ctx) {
             const target = scope();
             need(target.getPhoneState(), id);
             await ctx.cadence.drop(id, new Error('群已解散'));
+            await ctx.eavesdrop?.drop(id);
             await target.mutatePhone(p => removeGroup(p, id));
             bus.emit('contact:changed', { contactId: id, deleted: true, group: true });
         },
         /** 你不说话，看他们自己聊几句。 */
         nudge(id) {
             const target = scope();
-            need(target.getPhoneState(), id);
+            if (need(target.getPhoneState(), id).withUser === false) throw new LiveError("rejected", "请在偷窥入口查看");
             return ctx.cadence.submitBatch(id, [], { poke: true });
         },
     };

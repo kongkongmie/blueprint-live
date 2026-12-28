@@ -12,7 +12,7 @@ import { run, showError, wire } from '../shared.js';
 // 私聊顶部提示（跨卡 / 纯手机 / 借用主 API / 真实分享 / 设定偏重）收进 ··· 菜单，入口上只留小红点。
 export function chatNotes(data, v, on = v.enabled) {
     const costNote = v.enabled && v.costWarning ? `<div class="lv-note lv-chatnote">现在借用写正文的模型回信，会花正文的额度。</div>` : '';
-    const originNote = v.contact?.isBrain ? '' : v.phoneOnly
+    const originNote = v.contact?.isBrain || v.contact?.isFarmer ? '' : v.phoneOnly
         ? data.capabilities?.localTools ? '' : `<div class="lv-note lv-chatnote">纯手机好友，聊天不会写入正文。</div>`
         : (!v.inCurrentChat ? `<div class="lv-note lv-chatnote">TA 来自另一段故事（${esc(v.homeChat?.charName || '另一聊天')}）· 在这里聊的不会进当前正文，想用线下模式请切回那边</div>` : '');
     const searchPrompt = on && !data.capabilities?.localTools && v.needsSearchConsent
@@ -36,7 +36,7 @@ export function topActions(page, v, c) {
     const notes = c.kind === 'group' ? [] : chatNotes(data, v, v.enabled && !locked() && !v.floor?.generating);
     const more = btn('chat-more', icon('more',20) + (notes.length ? '<i class="lv-reddot" aria-hidden="true"></i>' : ''), 'lv-iconbtn lv-peek-more' + (notes.length ? ' lv-hasdot' : ''), notes.length ? '聊天信息（有提示）' : '聊天信息');
     const lifeGroup = life && c.kind === 'group';
-    const topAct = (locked() || v.floor?.generating || !v.enabled || c.kind === 'group' ? '' : meetBtn + (canCallContact(data,c) ? callKey() : '')) + more;
+    const topAct = (locked() || v.floor?.generating || !v.enabled || c.kind === 'group' || c.isFarmer ? '' : meetBtn + (canCallContact(data,c) ? callKey() : '')) + more;
     return { topAct, lifeGroup };
 }
 

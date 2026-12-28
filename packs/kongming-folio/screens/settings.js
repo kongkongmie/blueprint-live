@@ -10,10 +10,11 @@ import { feedSettings } from './settings-feed.js';
 import { apiDetour, modelSettings } from './settings-model.js';
 import { moreSettings } from './settings-more.js';
 import { saveSettings } from './settings-save.js';
+import { developerSettings } from './settings-developer.js';
 import { soundSettings } from './settings-sound.js';
 import { intro, showError, sw, wire } from './shared.js';
 
-const ADVANCED = ['plaza', 'save', 'usage', 'me', 'time', 'chat', 'model', 'images', 'stickers', 'trouble'];
+const ADVANCED = ['plaza', 'save', 'usage', 'me', 'time', 'chat', 'model', 'images', 'stickers', 'trouble', 'developer'];
 const choice = (act, rows, current) => `<div class="lv-setpick" role="group">${rows.map(([key, title, note]) => btn(`${act}:${key}`, `<b>${title}</b><small>${note}</small>`, current === key ? 'lv-selected' : '').replace('<button ', `<button aria-pressed="${current === key}" `)).join('')}</div>`;
 
 export function settings(el, ctx, route) {
@@ -39,7 +40,7 @@ export function settings(el, ctx, route) {
         } catch (e) { showError(ctx, e); }
     }
     const env = { ctx, v, local, el, saveSection, refreshInPlace };
-    const model = modelSettings(env), sound = soundSettings(env), parts = [model, plazaSettings(env), sound, feedSettings(env), moreSettings(env), saveSettings(env)];
+    const model = modelSettings(env), sound = soundSettings(env), parts = [model, plazaSettings(env), sound, feedSettings(env), moreSettings(env), saveSettings(env), developerSettings(env)];
     const pages = Object.assign({}, ...parts.map(part => part.pages));
 
     // ———— 第一层
@@ -61,7 +62,7 @@ export function settings(el, ctx, route) {
             ${sound.row()}
             <section class="lv-setblock"><h3>外观</h3>${go('diy', `<span><b>配色、字体、壁纸</b><small>主屏上长按空白处，可以自己摆图标</small></span>${icon('right', 16)}`, 'lv-setlink')}</section>
             ${data.privacyLock ? `<section class="lv-setblock"><h3>锁屏</h3>${go('settings/lock', `<span><b>锁屏密码</b><small>${data.privacyLock.status().hasPasscode ? '开着 · 点进去可以取消' : '没有设，打开就能用'}</small></span>${icon('right', 16)}`, 'lv-setlink')}</section>` : ''}
-            ${go('settings/advanced', `<span><b>高级</b><small>备份、用量、记忆、提示词、排障</small></span>${icon('right', 16)}`, 'lv-setlink')}
+            ${go('settings/advanced', `<span><b>高级</b><small>备份、用量、记忆、排障及开发者模式</small></span>${icon('right', 16)}`, 'lv-setlink')}
             ${v.pendingSave ? '<p class="lv-warning">有一次保存没成功，改动还在内存里。请重试或重新打开聊天。</p>' : ''}`;
     }
     const advanced = () => ADVANCED.filter(key => pages[key]).map(key => go('settings/' + key, `<span><b>${pages[key].title}</b><small>${pages[key].note}</small></span>${icon('right', 16)}`, 'lv-setlink')).join('');

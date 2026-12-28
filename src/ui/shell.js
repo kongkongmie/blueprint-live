@@ -257,6 +257,7 @@ export function createShell({ live, doc: hostDoc, win: hostWin, baseUrl = '', qu
         },
         /** 提示词后台：不用先翻开手机。带密码的手机要先解锁（后台里能看到聊天内容）。 */
         openPrompts() {
+            if (api.getSettings().developerMode !== true) return false;
             if (pip.active) { void pip.open(); return false; }
             const mounted = isMounted();
             mount({ expanded: false });

@@ -2,6 +2,26 @@
 export default {
     module: 'memory', title: '记忆与知情',
     templates: {
+        cast: {
+            name: '人物总览', stage: '私聊 / 群聊 / 线下模式', purpose: '每人一两句，认得出名字是谁。', variables: ['content'],
+            text: '【人物总览】\n{{content}}',
+        },
+        with_user: {
+            name: '对我的关系与经历', stage: '私聊 / 线下模式', purpose: '这个开局里 TA 和用户的关系、已经发生过的事，照抄原文。', variables: ['content'],
+            text: '【和<user>的关系与经历】\n{{content}}',
+        },
+        member_private: {
+            name: '群成员和我的私聊', stage: '群聊', purpose: '成员各自和用户私下聊过什么，每人一两句。', variables: ['name', 'content'],
+            text: '【{{name}}和用户私下聊过，只有他们两个知道】{{content}}',
+        },
+        known_scope: {
+            name: '各人知道什么', stage: '私聊 / 群聊', purpose: '资料里不在场的事，别说漏嘴。', variables: [],
+            text: '资料里有些事，说话的人并不在场，或标了「只有某某知道」。人物只能说自己知道的事；不知道的，不提、不暗示，也不表现得像知道。',
+        },
+        if_setting: {
+            name: 'IF 设定', stage: '私聊 / 群聊 / 线下模式 / 动态 / 日程 / 查手机', purpose: '这个开局和原设定不一样的地方，放在档案最后。', variables: ['content'],
+            text: '【IF 设定】和前面冲突时，以这里为准：\n{{content}}',
+        },
         user_persona: {
             name: '我的人设（TA 未必知道）', stage: '私聊 / 群聊 / 线下模式', purpose: '给叙述者看的用户背景，防止角色一开口就全知道。', variables: ['content'],
             tips: '想让 TA 本来就认识你，把信息写进「TA 知道的我」。',

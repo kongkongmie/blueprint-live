@@ -25,7 +25,7 @@ export function createFloorGroupApi(floor, position) {
     }
     const syncImports = () => ctx.api?.syncStoryImports?.().catch(error => ctx.logger?.warn?.('[蓝图Live] 正文手机消息导入失败', error));
 
-    async function createGroup({ name, memberIds } = {}) {
+    async function createGroup({ name, memberIds, withUser = true, reason = "" } = {}) {
         const loc = writable({}, '请在可写的最新正文楼创建群聊');
         const label = String(name ?? '').trim();
         const ids = [...new Set(Array.isArray(memberIds) ? memberIds : [])];
@@ -33,7 +33,7 @@ export function createFloorGroupApi(floor, position) {
         if (!label || label.length > 40 || ids.length < 2 || ids.some(id => !allowed.has(id))) {
             throw reject('请填写群名，并选择至少两位本正文的联系人');
         }
-        const group = { id: 'floor-group:' + uuid(), name: label, kind: 'group', participantIds: ids, visibility: 'group' };
+        const group = { id: 'floor-group:' + uuid(), name: label, kind: 'group', participantIds: ids, visibility: 'group', withUser: withUser !== false, reason: String(reason).slice(0,200) };
         const result = await session.commit(loc.snapshot, { type: 'event', entry: { id: uuid(), events: [{ id: uuid(), group }] } });
         if (!result.ok) throw reject('群聊保存失败，请刷新后重试');
         changed();
@@ -59,7 +59,7 @@ export function createFloorGroupApi(floor, position) {
             if (ids.some(key => !allowed.has(key))) throw reject('名单里有人不在本正文，请重新选择');
             if (ids.length < 2) throw reject('群里至少要有两位联系人');
         }
-        const notes = memberNotes(contacts, before, ids);
+        const notes = memberNotes(contacts, before, ids).map(note => group.withUser === false ? { ...note, text:note.text.replace(/^你邀请/,"邀请").replace(/^你把/,"移除：") } : note);
         const renamed = label !== group.name;
         if (!notes.length && !renamed) return group;
 

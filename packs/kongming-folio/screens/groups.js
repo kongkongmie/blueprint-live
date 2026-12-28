@@ -17,9 +17,10 @@ const memberRows = (data, people, picked = new Set()) => `<div class="lv-pickpeo
     <input type="checkbox" name="member" value="${esc(p.id)}" ${picked.has(p.id) ? 'checked' : ''}></label>`).join('')}</div>`;
 
 /** 勾人 + 群名的表单。submit(name, ids) 成功后自己收尾。 */
-export function groupForm(ctx, { title, people, picked, name = '', askName = true, required = false, ok, back, submit }) {
+export function groupForm(ctx, { title, people, picked, name = '', askName = true, required = false, quietChoice = false, ok, back, submit }) {
     ctx.ui.sheet(`<form class="lv-richform"><h2>${title}</h2>
         ${askName ? `<label class="lv-field">群名<input name="name" maxlength="24" autocomplete="off" value="${esc(name)}" ${required ? 'required' : ''} placeholder="${required ? '' : '不写就用大家的名字'}"></label>` : ''}
+        ${quietChoice ? '<label class="lv-field">我不进群<input type="checkbox" name="quiet"></label>' : ''}
         ${memberRows(ctx.data, [...people].sort((a, b) => Number(!!picked?.has(b.id)) - Number(!!picked?.has(a.id))), picked)}
         <div class="lv-sheetactions">${back ? btn('back', '取消', 'lv-paperbtn') : btn('close', '取消', 'lv-paperbtn')}<button type="submit" class="lv-btn lv-primary">${ok}</button></div></form>`, {
         ariaLabel: title, wire: (sheet, close) => {
@@ -29,7 +30,7 @@ export function groupForm(ctx, { title, people, picked, name = '', askName = tru
             wire(sheet, { ...(back && { back }) }, { change: sync, submit: async () => {
                 if (button.disabled) return;
                 button.disabled = true;
-                try { await submit(sheet.querySelector('[name=name]')?.value ?? '', ids(), close); }
+                try { await submit(sheet.querySelector('[name=name]')?.value ?? '', ids(), close, !sheet.querySelector('[name=quiet]')?.checked); }
                 catch (error) { showError(ctx, error); button.disabled = false; }
             } });
             sync();
@@ -56,10 +57,10 @@ export function openCreateGroup(ctx, { withId } = {}) {
     const { ui } = ctx, desk = groupDesk(ctx);
     if (!desk) return ui.toast('现在只能看，不能建群');
     if (desk.people.length < 2) return ui.toast('通讯录里再加一位，就能拉群了');
-    groupForm(ctx, { title: '发起群聊', people: desk.people, picked: new Set([withId]), required: !desk.life, ok: '建群', submit: async (name, memberIds, close) => {
-        const group = await desk.create({ name, memberIds });
+    groupForm(ctx, { title: '发起群聊', people: desk.people, picked: new Set([withId]), required: !desk.life, quietChoice: true, ok: '建群', submit: async (name, memberIds, close, withUser) => {
+        const group = await desk.create({ name, memberIds, withUser });
         close();
-        ui.navigate(`chat/${group.id}`);
+        ui.navigate(group.withUser === false ? `eavesdrop/${group.id}` : `chat/${group.id}`);
     } });
 }
 
@@ -84,13 +85,21 @@ export function openGroupInfo(ctx, id, { openMember, onChange = () => {} }) {
     if (!desk) return ui.toast('现在只能看，不能改');
     const again = () => { onChange(); openGroupInfo(ctx, id, { openMember, onChange }); };
     const members = group.participantIds.map(key => data.getContact(key)).filter(Boolean);
-    ui.sheet(`<div class="lv-groupinfo"><h2>${esc(group.name)}</h2>${desk.life ? '<p class="lv-note">群里的话，成员私下聊天时也记得；你们私聊的内容不会带进群。</p>' : ''}
+    ui.sheet(`<div class="lv-groupinfo"><h2>${esc(group.name)}</h2>${desk.life ? '<p class="lv-note">群里的话，成员私下聊天时也记得；私聊仍按人物知情范围使用。</p>' : ''}
         <div class="lv-groupmembers">${members.map(m => btn('member:' + m.id, `${portrait(m, '', data.getContactAvatar?.(m.id) ?? '')}<span>${esc(shownName(m))}</span>`, '', `${shownName(m)}的资料`)).join('')}${btn('members', `<i>${icon('add', 20)}</i><span>加减人</span>`, '', '加人或移出群')}</div>
-        ${desk.life ? `<div class="lv-morelist">${btn('rename', '改群名', 'lv-paperbtn')}${btn('dissolve', '解散群聊', 'lv-paperbtn')}</div>${btn('close', '完成', 'lv-primary')}`
+        ${desk.life ? `<div class="lv-morelist">${btn('rename', '改群名', 'lv-paperbtn')}${group.withUser === false ? btn('summarize','整理群聊小结（另发请求）','lv-paperbtn') : ''}${btn('dissolve', '解散群聊', 'lv-paperbtn')}</div>${btn('close', '完成', 'lv-primary')}`
         : `<div class="lv-sheetactions">${btn('rename', '改群名', 'lv-paperbtn')}${btn('close', '完成', 'lv-primary')}</div>`}</div>`, {
         ariaLabel: '群资料', wire: sheet => wire(sheet, {
             member: key => openMember(key),
             members: () => openGroupMembers(ctx, id, { done: again, back: again }),
+            summarize: async () => {
+                if (!desk.life || group.withUser !== false) return;
+                try {
+                    const lifeId = data.context.get().lifeId;
+                    const result = await data.summarizeNow(id,{force:true,current:()=>data.context.get().lifeId===lifeId});
+                    ui.toast(result.summarized ? '群聊小结已整理' : '暂时没有新的小结');
+                } catch(error) { showError(ctx,error); }
+            },
             rename: () => ui.sheet(`<form class="lv-richform"><h2>改群名</h2><label class="lv-field">群名<input name="name" maxlength="24" required value="${esc(group.name)}"></label>
                 <div class="lv-sheetactions">${btn('back', '取消', 'lv-paperbtn')}<button type="submit" class="lv-btn lv-primary">保存</button></div></form>`, {
                 ariaLabel: '改群名', wire: box => wire(box, { back: again }, { submit: async e => {

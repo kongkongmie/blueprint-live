@@ -36,6 +36,8 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
         const done = busy('正在翻开…');
         return api.context.enterLife().catch(error => toast(lifeErrorText(error))).finally(done);
     }
+    /** 主脑手机里的页：mail，或 diary/brain、moments/farmer 这类带住户名的。 */
+    const housemate = id => ['brain', 'farmer'].includes(id);
     function onContextChange() {
         const key = contextKey();
         if (key === shownKey) return;
@@ -45,7 +47,7 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
         state.afterUnlock = 'home';
         closeSheet(false);
         // 主脑上下文没有主屏。走 home 会被 navigate 当成离开主脑。
-        const path = key === 'life:brain' ? 'chat/brain' : key === 'lives' ? 'lives' : 'home';
+        const path = key === 'life:brain' ? 'chat/' + (api.brain.landing?.() ?? 'brain') : key === 'lives' ? 'lives' : 'home';
         navigate(path, { initial: true });
     }
     const lifeUi = () => ({
@@ -99,8 +101,8 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
                 get route() { return state.route; }, get previous() { return state.previous; }, apps: () => registry.listApps().map(app => namedApp(api, app)), widgets: () => registry.listWidgets(), homeLayout: { get: homeLayout, save: saveHomeLayout },
                 storyNow: api.getStoryNow, clockState: () => api.getClockState?.() ?? null,
                 displaySettings: getDisplay().displaySettings, chime: chime.ui, life: lifeUi(), download,
-                brainPreview() {
-                    const last = live.store.scoped('brain').getPhoneState()?.threads.brain?.hotMessages.findLast(m => !m.displayHidden);
+                brainPreview(id = 'brain') {
+                    const last = live.store.scoped('brain').getPhoneState()?.threads[id]?.hotMessages.findLast(m => !m.displayHidden);
                     return last && { kind: last.kind, text: last.text, createdAt: last.createdAt };
                 },
             },
@@ -130,9 +132,8 @@ export function createRouting({ api, privacy, registry, live, hostWin, story, st
             path = 'lock';
             next = parsePath(path);
         }
-        const brainPage = next.id === 'mail' || next.id === 'diary' && path.split('/')[1] === 'brain'
-            || ['moments', 'weibo', 'schedule'].includes(next.id) && path.split('/')[1] === 'brain';
-        if (api.context?.get().lifeId === 'brain' && next.id !== 'lock' && next.contact !== 'brain' && !brainPage) {
+        const brainPage = next.id === 'mail' || ['diary', 'moments', 'weibo', 'schedule'].includes(next.id) && housemate(path.split('/')[1]);
+        if (api.context?.get().lifeId === 'brain' && next.id !== 'lock' && !housemate(next.contact) && !brainPage) {
             const back = api.brain.close();
             if (path === 'list') { path = back; next = parsePath(path); }
         }

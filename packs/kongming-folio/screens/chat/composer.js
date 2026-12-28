@@ -43,8 +43,8 @@ export function mountComposer(page, v0, attachment) {
     // 「拍一拍」是一条消息，哪里都有；对方忙着时叫人的「戳一戳」在忙线条上，是另一回事。
     if (v0.floor) toolsEl?.toggleAttribute?.('data-floor', true);
     if (life && v0.contact?.kind === 'group' && toolsEl) toolsEl.innerHTML = panel + btn('watch', icon('group', 23) + '看他们聊', 'lv-tool');
-    if (life && data.mail && v0.contact && v0.contact.kind !== 'group' && toolsEl) toolsEl.innerHTML = panel + mailTools();
-    if (life && data.stay && v0.contact && v0.contact.kind !== 'group') {
+    if (life && data.mail && v0.contact && v0.contact.kind !== 'group' && !v0.contact.isFarmer && toolsEl) toolsEl.innerHTML = panel + mailTools();
+    if (life && data.stay && v0.contact && v0.contact.kind !== 'group' && !v0.contact.isFarmer) {
         toolsEl?.insertAdjacentHTML?.('beforeend', btn('stay', icon('stay', 23) + '一起待着', 'lv-tool'));
     }
     if (v0.contact) toolsEl?.insertAdjacentHTML?.('beforeend', btn('pat', icon('hand', 23) + '拍一拍', 'lv-tool'));

@@ -14,14 +14,16 @@ import { bubbleAttr, skinClass, skinVoice } from './looks/bubbles.js';
 import { recipeAttrs, stickerHTML, advancedAttrs, decorateVoice } from './looks/bubble-design.js';
 import { framed } from './looks/frames.js';
 
-const BRAIN_FACE = new URL('./media/brain.svg', import.meta.url).href;
+// 主脑和果农（自绘）没换过头像时用的
+const HOUSE_FACES = { brain: new URL('./media/brain.svg', import.meta.url).href, farmer: new URL('./media/farmer.svg', import.meta.url).href };
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 export function portrait(contact, cls = '', srcOverride = '', style = '') {
     const key = typeof contact === 'string' ? contact : (contact?.name || contact?.avatarRuleKey || contact?.id || '');
-    if (contact?.isBrain && !contact.avatar) {
-        return `<span class="lv-portrait lv-brain-face ${cls}" aria-hidden="true"><img alt="" src="${BRAIN_FACE}"></span>`;
+    const house = contact?.isBrain ? 'brain' : contact?.isFarmer ? 'farmer' : '';
+    if (house && !contact.avatar) {
+        return `<span class="lv-portrait lv-brain-face ${cls}" aria-hidden="true"><img alt="" src="${HOUSE_FACES[house]}"></span>`;
     }
     const print = avatarPrint(key);
     const photo = safeImageSrc(srcOverride || contact?.avatarUrl || contact?.avatar);

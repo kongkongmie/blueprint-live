@@ -11,6 +11,7 @@ import { cleanBubbleDesign, cleanBubbleStyles } from '../ui/looks/bubble-recipe.
 import { chimeSettings } from '../ui/chime/tones.js';
 import { visionSettings } from '../transport/adapters/vision.js';
 import { visionLineList } from '../core/vision-lines.js';
+import { normalizeCardFiles, normalizeDossiers, normalizeNetDenied } from '../core/dossier/schema.js';
 import { STORY_HISTORY_DEFAULTS, makeId, normalizePhoneHistoryLimit, normalizeStoryHistory } from './basics.js';
 
 export { makeId, normalizePhoneHistoryLimit, normalizeStoryHistory };
@@ -59,12 +60,14 @@ export function createDefaultPhoneState() {
         drawings: {}, // 生图画好的真图，按照片描述记
         anniversaries: [],
         chatProfiles: {},
+        cardFiles: {}, // 手机资料的卡层：按卡存，同一张卡的开局共用
     };
 }
 
 export function createDefaultSettings() {
     return {
         schemaVersion: 1,
+        developerMode: false, // 技术诊断默认关闭
         enabled: false, // 新装默认关：关掉就是零，用户自己打开
         api: { preferBlueprintSubApi: true, connectionProfileId: null, allowMainApiFallback: false, followAntiReview: true, lowReasoning: true, requestTimeoutMs: null, forceConnection: false, modelImages: modelImageSettings(), vision: visionSettings() },
         location: { city: '', source: 'unset' },
@@ -133,7 +136,7 @@ export function createDefaultChatState() {
         wallet: {},
         music: {},
         anniversaries: [],
-        appData: {},
+        appData: { dossiers: {}, netDenied: [] }, // 手机资料：每张关系网一份；答过「不在一张网里」的
         cardCleanDismissed: false,
     };
 }
@@ -184,6 +187,7 @@ export function normalizePhoneState(raw) {
     for (const k of ['agreements', 'chronicles', 'plannedMessages', 'anniversaries', 'arrivals']) {
         if (!Array.isArray(p[k])) p[k] = [];
     }
+    p.cardFiles = normalizeCardFiles(p.cardFiles);
     if (!isPlain(p.mail)) p.mail = createDefaultPhoneState().mail;
     if (!isPlain(p.user)) p.user = { displayName: '我', status: '', statusAt: 0, avatar: '' };
     if (typeof p.user.avatar !== 'string') p.user.avatar = '';
@@ -205,6 +209,7 @@ export function normalizePhoneState(raw) {
 export function normalizeSettings(raw) {
     const s = deepMerge(createDefaultSettings(), raw);
     s.enabled = s.enabled === true;
+    s.developerMode = s.developerMode === true;
     s.api.lowReasoning = s.api?.lowReasoning !== false;
     s.api.followAntiReview = s.api?.followAntiReview === true;
     s.api.forceConnection = s.api?.forceConnection === true;
@@ -288,6 +293,9 @@ export function normalizeSettings(raw) {
 export function normalizeChatState(raw) {
     const s = deepMerge(createDefaultChatState(), raw);
     if (!isPlain(s.meetings)) s.meetings = {};
+    if (!isPlain(s.appData)) s.appData = {};
+    s.appData.dossiers = normalizeDossiers(s.appData.dossiers);
+    s.appData.netDenied = normalizeNetDenied(s.appData.netDenied);
     if (!Array.isArray(s.feed?.posts)) s.feed = emptyFeed();
     return s;
 }

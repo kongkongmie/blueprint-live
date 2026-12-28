@@ -1,4 +1,4 @@
-// 世界书里写着「姓名：…」「name: …」的人物条目（纯函数）。用来给没人设的联系人自动补人设，也给整理设定时找主要人物。
+// 世界书里写着「姓名：…」「name: …」的人物条目（纯函数）。用来给没人设的联系人自动补人设，也给清洗时补上模型漏掉的人。
 const NAME_LINE = /^([ \t]*)[-*+>#•·\s"'`【［[<{(]*(?:中文名|角色名|人物名|姓名|全名|本名|名字|full[ _-]?name|name)["'`*】］\]]*[ \t]*(?:[:：=]|[（(](?=["'「“]))[ \t]*(.+)$/i;
 const NAME_TAG = /^([ \t]*)<(name|姓名|全名)>\s*([^<\n]+?)\s*<\/\2>/i;
 const PERSON = /性别|年龄|岁|生日|身高|性格|外貌|长相|身份|职业|关系|种族|\b(?:gender|sex|age|personality|appearance|occupation|species|birthday|height|identity)\b/i;
@@ -44,12 +44,4 @@ export function loreProfile(people, names) {
     if (!mine.length) return null;
     const text = [...new Set(mine.map(p => p.text))].join('\n\n');
     return { text, sources: mine.map(p => ({ type: 'lore', ...p.source })) };
-}
-
-/** 整理设定时模型交的「主要人物」：一行一位，名字｜身份｜样子。 */
-export function parsePeople(block) {
-    return String(block ?? '').split('\n').map(line => line.replace(/^\s*(?:[-*+•·]|\d+[.、)])\s*/, '').split(/[｜|]/).map(tidy)).flatMap(([name, brief = '', ...persona]) => {
-        const who = readName(name || '{{');
-        return who && brief ? [{ name: who.name, aliases: who.aliases, brief: brief.slice(0, 60), text: persona.join('，').slice(0, 1200) }] : [];
-    }).slice(0, 20);
 }

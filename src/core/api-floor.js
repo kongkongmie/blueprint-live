@@ -5,6 +5,7 @@ import { createFloorFeed } from './floor-feed.js';
 import { createFloorPeek } from './floor-peek.js';
 import { createFloorAgreements } from './floor-agreements.js';
 import { createFloorRich } from './floor-rich.js';
+import { createPlot } from './floor/plot.js';
 import { createFloorContext } from './floor/floor-context.js';
 import { createFloorState } from './floor/floor-state.js';
 import { createFloorView } from './floor/floor-view.js';
@@ -16,6 +17,7 @@ import { createFloorLifecycle } from './floor/floor-lifecycle.js';
 import { createFloorGroupApi } from './floor/floor-group-api.js';
 import { createFloorNotebook } from './floor/floor-notebook.js';
 import { createFloorSummary } from './floor/floor-summary.js';
+import { createFloorLook } from './eavesdrop/floor.js';
 
 import { restoreAppNames } from '../social/feed-names.js';
 import { createFloorBond } from './bond/floor.js';
@@ -28,6 +30,7 @@ export function createFloorApi(base) {
         return { ...result, text: restoreAppNames(result.text, base.store.getChatState()?.feed) };
     } } } });
     const floor = createFloorContext(ctx);
+    floor.plot = createPlot(floor);
     const { host, kernel, bus, clock, store, offsetMinutes, session, changed, busy, locked, whenFree } = floor;
     const position = createFloorState(floor);
     const { gate, scope, status, aliasOf, storyTime, adjustStory, focus, hasPhone, refresh, lockInfo } = position;
@@ -40,6 +43,7 @@ export function createFloorApi(base) {
     const agreements = createFloorAgreements({ kernel, bus, clock, session, status, scope, aliasOf, storyTime, changed, busy, locked });
     const rich = createFloorRich({ ctx, session, status, scope, aliasOf, toPhoneMessage, changed, busy, locked });
     const chatPrompt = createFloorChatPrompt(floor, position, reading, feed);
+    const look = createFloorLook(floor, position, reading, chatPrompt);
     bond.writePlan = createFloorPlanWriter(floor, position, chatPrompt.promptFor);
     const turn = createFloorTurn(floor, position, reading, chatPrompt, rich, bond);
     const { perform } = turn;
@@ -56,7 +60,7 @@ export function createFloorApi(base) {
     const { editMemory } = createFloorNotebook(floor, position);
     const { importStory, restoreSummary } = createFloorSummary(floor, position);
 
-    return { setAvatar: manualFace(floor, position), setOwn: manualOwn(floor, position), bond, visits, sentRounds, agreements, feed, peek, seeRetraction: rich.seeRetraction, module, gate, overlay, editMemory, noteGeneration: onGenerationStart, adjustStory, storyTime, status, lockInfo, importStory,
+    return { look, setAvatar: manualFace(floor, position), setOwn: manualOwn(floor, position), bond, visits, sentRounds, agreements, feed, peek, seeRetraction: rich.seeRetraction, module, gate, overlay, editMemory, plot:floor.plot, noteGeneration: onGenerationStart, adjustStory, storyTime, status, lockInfo, importStory,
         isSending: id => floor.state.sending.has(id),
         draftTarget: id => ctx.inStoryPhone() ? draftTarget(id) : null, assertDraftTarget, floorDrafts, queueFloorDraft, removeFloorDraft, sendDrafts, api: {
         view,

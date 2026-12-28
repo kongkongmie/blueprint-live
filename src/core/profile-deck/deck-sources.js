@@ -7,6 +7,12 @@ import { rememberStoryCardHolders } from '../card-contacts.js';
 import { sameStoryChat } from '../story-chat-key.js';
 import { isContactHomeChat } from '../state-view.js';
 
+const MAX_SUMMARY_CHARS = 40_000;
+/** 每楼摘要由旧到新，一楼一行。 */
+export const floorSummaries = recent => [...recent].reverse().map(({ fm }) => [fm.time, fm.scene, fm.plot || fm.anchor].filter(Boolean).join('｜')).filter(Boolean).join('\n');
+/** 正文节选。用户说的话写「用户」，免得模型把 TA 当成角色。 */
+export const historyText = rows => rows.map(row => `${row.isUser ? '用户' : row.speaker}：${row.text}`).join('\n');
+
 const STORY_SOURCE_TYPES = new Set(['story_history', 'story_summary']);
 
 export function createDeckSources(deck) {
@@ -32,17 +38,19 @@ export function createDeckSources(deck) {
     }
 
     function getStorySources(contact, chatId, raw) {
-        if (!contact || !isContactHomeChat(contact, host.getHomeChatRef?.()) || currentChatId() !== chatId) return [];
-        if (!contact.homeChat?.chatId && (contact.source !== 'main_card' || contact.name !== raw?.charName)) return [];
+        if (store.getLifeId() != null || currentChatId() !== chatId || (contact ? !isContactHomeChat(contact, host.getHomeChatRef?.()) : !raw)) return [];
+        if (contact && !contact.homeChat?.chatId && (contact.source !== 'main_card' || contact.name !== raw?.charName)) return [];
         const history = normalizeStoryHistory(getSettings().rules.storyHistory);
         const rows = (host.getChat?.() ?? []).filter(row => row?.chatId == null || String(row.chatId) === String(chatId));
         const metadata = host.getChatMetadata?.(chatId);
         if (currentChatId() !== chatId) return [];
-        const { chatHistory } = readStoryContext(rows, { ...history, clean: host.cleanStory, floors: 0, enabled: true });
-        const summary = readStorySummaries(rows, metadata, chatId, history.maxHistoryChars, host.cleanStory);
+        const { chatHistory, recent } = readStoryContext(rows, { ...history, clean: host.cleanStory, floors: Infinity, enabled: true });
+        const mega = readStorySummaries(rows, metadata, chatId, history.maxHistoryChars, host.cleanStory);
+        const floors = floorSummaries(recent).slice(-MAX_SUMMARY_CHARS);
+        const summary = [mega, floors].filter(Boolean).join('\n');
         return [
-            { type: 'story_history', title: `正文节选（最近 ${chatHistory.length} 楼）`, content: chatHistory.map(row => `${row.speaker}：${row.text}`).join('\n') },
-            { type: 'story_summary', title: '正文大总结', content: summary },
+            { type: 'story_history', title: `正文节选（最近 ${chatHistory.length} 楼）`, content: historyText(chatHistory) },
+            { type: 'story_summary', title: floors ? '正文大总结与每楼摘要' : '正文大总结', content: summary },
         ].filter(item => item.content).map(item => ({ ...item, chatId: String(chatId) }));
     }
 

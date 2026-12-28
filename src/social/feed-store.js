@@ -4,8 +4,8 @@ import { personLevel } from '../memory/person-level.js';
 import { promptLabel } from '../memory/prompts.js';
 import { altAuthor, altNotes, authorName, matchAlt, openAlt, ownedByUser, renameAlt } from './feed-alts.js';
 import { appLabel } from './feed-names.js';
-import { resolveContactProfile } from '../memory/card-cleaner.js';
 import { cleanLine } from '../media/link-card.js';
+import { networkScope } from './feed-net.js';
 import { REAL_MODES } from './feed-real.js';
 
 /** NPC 动态多少：few = 只有联系人 / 卡里提到的熟人（旧行为，不追加规则）；normal 约三成；many 约五成。 */
@@ -30,10 +30,8 @@ const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').replace(/\[/g, '
 const clip = (s, n) => Array.from(oneLine(s).slice(0, n * 2)).slice(0, n).join('');
 const mine = item => item.author.kind === 'me';
 const involved = post => ownedByUser(post.author) || post.mine.commented;
-const cardMentions = (contact, name) => {
-    const { world, relations } = resolveContactProfile(contact);
-    return !!name && (world.includes(name) || relations.includes(name));
-};
+const cardMentions = (contact, name) => !!name && (contact?.profileDeck?.cards ?? []).some(card => card.enabled !== false
+    && ['world', 'relations'].includes(card.kind) && `${card.content ?? ''}\n${card.note ?? ''}`.includes(name));
 
 function knows(contacts, id, author) {
     const viewer = contacts[id];
@@ -52,16 +50,16 @@ const canSee = (post, id) => post.app === 'weibo' || post.visibleTo == null ||
 
 // 群聊取交集。隐藏评论连同其回复、点赞名单均不能从侧面泄漏。
 export function visiblePosts(state, ids) {
-    const contacts = state.contacts ?? {};
+    const contacts = state.contacts ?? {}, network = networkScope(state);
     const out = [];
     for (const raw of state.feed?.posts ?? []) {
         const post = visibleBondPost(state.threads, raw, { viewers: ids, exclude: state.hiddenCardIds });
         if (!post) continue;
         if (post.app === 'weibo') { out.push(post); continue; }
-        if (!ids.length || !ids.every(id => contacts[id] && canSee(post, id))) continue;
+        if (!ids.length || !ids.every(id => contacts[id] && canSee(post, id) && network.allows({ kind: 'contact', contactId: id }, post.author))) continue;
         const seen = new Set();
         const comments = post.comments.filter(c => {
-            if ((c.replyTo && !seen.has(c.replyTo)) || !ids.every(id => knows(contacts, id, c.author))) return false;
+            if ((c.replyTo && !seen.has(c.replyTo)) || !ids.every(id => network.active ? network.allows({ kind: 'contact', contactId: id }, c.author) : knows(contacts, id, c.author))) return false;
             seen.add(c.id);
             return true;
         });
@@ -70,11 +68,21 @@ export function visiblePosts(state, ids) {
     return out;
 }
 
-function resolveAuthor(feed, { contacts, name, app, userName, netName, allowNpc, altKeys }) {
+export function visibleAcross(state, ids) {
+    const all = new Map();
+    for (const id of ids) for (const post of visiblePosts(state, [id])) {
+        const old = all.get(post.id);
+        all.set(post.id, old ? { ...post, comments: [...new Map([...old.comments, ...post.comments].map(c => [c.id, c])).values()].sort((a,b) => a.at - b.at) } : post);
+    }
+    return (state.feed?.posts ?? []).map(p => all.get(p.id)).filter(Boolean);
+}
+function resolveAuthor(feed, { contacts, name, app, userName, netName, allowNpc, altKeys, network, ids, across }) {
     if (['用户', '我', 'me', userName].includes(name)) return null;
     // 小号只上微博；用户的小号、这次请求没交代归属的小号，模型都不能代写。
     const alt = matchAlt(feed, contacts, name);
     if (alt) return app === 'weibo' && altKeys.includes(alt.key) && feed.alts?.[alt.key] ? altAuthor(feed, alt.key) : null;
+    const scoped = network?.active ? network.match(name, { ids, across, app, allowNpc }) : null;
+    if (scoped === false || scoped) return scoped || null;
     const match = Object.values(contacts).find(c => c.name === name || c.remark === name);
     const handle = app === 'weibo' ? { handle: name } : {};
     if (match) return { kind: 'contact', contactId: match.id, name: match.name, ...handle };
@@ -113,8 +121,9 @@ export const altKeysFor = (contacts, ids, settings) => (settings?.alts === false
     .filter(id => contacts[id] && !contacts[id].isBrain);
 
 // 只接受本轮可见的目标；再校验发言人，防止模型替不可见的联系人互动。
-export function applyFeed(feed, lines, { contacts, threads, ids, userName, netName, source, at, limits, altKeys = altKeysFor(contacts, ids, limits) }) {
-    const targets = new Map(visiblePosts({ contacts, threads, feed }, ids).map(p => [p.id, p]));
+export function applyFeed(feed, lines, { contacts, threads, ids, userName, netName, source, at, limits, appData, cardFiles, storyHome, hiddenCardIds, across = false, altKeys = altKeysFor(contacts, ids, limits) }) {
+    const state = { contacts, threads, feed, appData, cardFiles, storyHome, hiddenCardIds }, network = networkScope(state);
+    const targets = new Map((across ? visibleAcross(state, ids) : visiblePosts(state, ids)).map(p => [p.id, p]));
     const blocked = (author, app) => bondReason(threads?.[authorContact(author)]?.bond, { channel: app });
     const result = { posts: 0, comments: 0, likes: 0, alts: 0, notifications: [] };
     // 本名、网名都算在叫我
@@ -130,7 +139,7 @@ export function applyFeed(feed, lines, { contacts, threads, ids, userName, netNa
         let post = feed.posts.find(p => p.id === item.postId);
         const app = item.app ?? post?.app;
         if (!app) continue;
-        const author = resolveAuthor(feed, { contacts, name: item.name, app, userName, netName, altKeys,
+        const author = resolveAuthor(feed, { contacts, name: item.name, app, userName, netName, altKeys, network, ids, across,
             allowNpc: limits?.npcLevel !== 'few' && item.type === 'post' });
         if (!author || blocked(author, app) || (item.type !== 'post' && bondReason(threads?.[authorContact(author)]?.bond))) continue;
         if (item.type === 'post') {
@@ -142,23 +151,28 @@ export function applyFeed(feed, lines, { contacts, threads, ids, userName, netNa
             if (author.kind === 'contact' && mentions(post.text)) result.notifications.push({ app, postId: post.id, name: author.name, text: post.text, mention: true });
             for (const reply of item.replies ?? []) {
                 if (limits.maxComments != null && result.comments >= limits.maxComments) break;
-                const by = resolveAuthor(feed, { contacts, name: reply.name, app, userName, netName, altKeys });
-                if (!by || bondReason(threads?.[authorContact(by)]?.bond)) continue;
+                const by = resolveAuthor(feed, { contacts, name: reply.name, app, userName, netName, altKeys, network, ids, across });
+                if (!by || bondReason(threads?.[authorContact(by)]?.bond) || (app === 'moments' && !network.allows(by, post.author))) continue;
                 addComment(feed, post, by, reply.text, undefined, at);
                 result.comments++;
             }
         } else {
             const target = targets.get(item.postId);
-            if (!post || !target || !canSee(post, author.contactId)) continue;
+            if (!post || !target || !canSee(post, author.contactId) || (app === 'moments' && !network.allows(author, post.author))) continue;
             if (item.type === 'like') {
-                if (post.likes.includes(author.name)) continue;
+                if (network.active && app === 'moments') {
+                    const key = author.contactId || JSON.stringify([author.netId, author.name]);
+                    post.likeActors ??= [];
+                    if (post.likeActors.includes(key)) continue;
+                    post.likeActors.push(key);
+                } else if (post.likes.includes(author.name)) continue;
                 post.likes.push(author.name);
                 if (app === 'weibo') post.likeCount++;
                 result.likes++;
             } else {
                 if (limits.maxComments != null && result.comments >= limits.maxComments) continue;
                 const parent = target.comments.find(c => c.id === item.replyTo);
-                if (item.replyTo && (!parent || (app === 'moments' && author.contactId && !knows(contacts, author.contactId, parent.author)))) continue;
+                if (item.replyTo && (!parent || (app === 'moments' && (network.active ? !network.allows(author, parent.author) : author.contactId && !knows(contacts, author.contactId, parent.author))))) continue;
                 const c = addComment(feed, post, author, item.text, item.replyTo, at);
                 if (author.kind === 'contact' && (ownedByUser(post.author) || ownedByUser(parent?.author) || mentions(c.text))) {
                     result.notifications.push({ app, postId: post.id, commentId: c.id, name: author.name, text: c.text });
@@ -196,10 +210,11 @@ export function feedAttachment(state, contactId, postId) {
 }
 
 // 字符数保守计费（每个码点最多 1 个项目估算 token）。只确认实际放进请求的动作。
-export function feedContext(state, ids, settings, altKeys = altKeysFor(state.contacts ?? {}, ids, settings?.feed)) {
+export function feedContext(state, ids, settings, altKeys = altKeysFor(state.contacts ?? {}, ids, settings?.feed), { across = false } = {}) {
+    const network = networkScope(state);
     // 能写的小号标「真名（小号）」，其余小号只露昵称，和路人一样。
-    const nameOf = a => (a.kind === 'alt' && altKeys.includes(a.key) ? state.contacts[a.key].name + '（小号）' : authorName(state.feed, a));
-    const posts = visiblePosts(state, ids);
+    const nameOf = a => (a.kind === 'alt' && altKeys.includes(a.key) ? state.contacts[a.key].name + '（小号）' : network.active && across && a.kind !== 'alt' ? network.display(a) : authorName(state.feed, a));
+    const posts = across ? visibleAcross(state, ids) : visiblePosts(state, ids);
     const map = new Map(posts.map(p => [p.id, p]));
     const recent = posts.slice(-8).reverse();
     const actions = [];
@@ -215,8 +230,8 @@ export function feedContext(state, ids, settings, altKeys = altKeysFor(state.con
     const size = Math.floor(570 / (recent.length + Math.min(6, actions.length) || 1)) - 1;
     for (const p of recent) {
         const c = p.comments.at(-1);
-        const head = p.id + ' ' + appLabel(state.feed, p.app) + ' @' + clip(nameOf(p.author), p.author.kind === 'alt' ? 16 : 8) + ' ';
-        const reply = c ? ' ' + c.id + '@' + clip(nameOf(c.author), c.author.kind === 'alt' ? 16 : 6) + ' ' : '';
+        const head = p.id + ' ' + appLabel(state.feed, p.app) + ' @' + clip(nameOf(p.author), p.author.kind === 'alt' || across ? 21 : 8) + ' ';
+        const reply = c ? ' ' + c.id + '@' + clip(nameOf(c.author), c.author.kind === 'alt' || across ? 21 : 6) + ' ' : '';
         const space = Math.max(0, size - head.length - reply.length);
         const body = clip(snippet(p, nameOf), c ? Math.ceil(space * 0.6) : space);
         lines.push(clip(head + body + (c ? reply + clip(c.text, Math.max(0, space - Array.from(body).length)) : ''), size));
@@ -234,6 +249,8 @@ export function feedContext(state, ids, settings, altKeys = altKeysFor(state.con
     // 这份动态里看得见的联系人：在场的，加上露出名字的作者
     const authors = recent.flatMap(p => [p.author, p.comments.at(-1)?.author]).filter(a => a && (a.kind !== 'alt' || altKeys.includes(a.key))).map(authorContact);
     const people = [...new Set([...ids, ...authors])].filter(id => state.contacts?.[id] && !bondReason(state.threads?.[id]?.bond, { channel: 'weibo' }));
+    const scopeNote = network.active && across ? '【朋友圈关系网】不同网互不可见，作者、点赞和评论只能同网；用户的帖子按可见范围，微博公开。署名有歧义时使用 姓名（网N）。' + '\n' + network.note : '';
+    if (scopeNote) lines.push(scopeNote);
     return { people, text: lines.length ? [promptLabel(settings, 'feed'), ...lines].filter(Boolean).join('\n') : '', actionIds, count: lines.length };
 }
 

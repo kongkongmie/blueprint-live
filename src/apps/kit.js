@@ -8,6 +8,7 @@ export { novelParas } from '../memory/novel-format.js';
 export { defaultBookNames, loreRole } from '../memory/clean-selection.js';
 export { CLEAN_SECTIONS } from '../memory/card-cleaner.js';
 export { SCENES, describeBlock } from '../memory/prompt-layout.js';
+export { messageTokens } from '../memory/request.js';
 export { memoryFor } from '../memory/memory-map.js';
 export { TIERS } from '../core/feat-list.js';
 export { makeId } from '../storage/basics.js';
@@ -19,3 +20,4 @@ export { cleanBubbleCss, cleanOwn, readShare, writeShare } from '../ui/looks/own
 export { BUBBLE_MARKS, BUBBLE_STYLE_LIMIT, cleanBubbleRecipe, cleanBubbleDesign, cleanBubbleStyles, cleanBubbleSticker, isBubbleStyle, readDesignShare, writeDesignShare } from '../ui/looks/bubble-recipe.js';
 export { nameBook, nameMatches, realNameLine, shownInitial, shownMessage, shownName } from '../core/names.js';
 export { isPlotBlock, resolveNovelBlocks } from '../memory/novel-blocks.js';
+export { relationGraph } from '../core/dossier/relation-graph.js';

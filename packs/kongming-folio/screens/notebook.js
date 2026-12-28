@@ -49,7 +49,7 @@ export function openNotebook(ctx, id, tab, back) {
         const find = key => notes.find(n => n.id === key);
         const row = n => `<article class="lv-journal-paper"><small>${esc(n.category)}　·　重要度 ${n.weight ?? 1}${n.pinned ? '　·　置顶' : ''}</small><p>${esc(n.text)}</p>`
             + `<div class="lv-journal-tools">${btn('pin:' + n.id, n.pinned ? '取消置顶' : '置顶')}${btn('edit:' + n.id, '编辑')}${btn('remove:' + n.id, '删除')}</div></article>`;
-        page('TA 的小本本', `<div class="lv-journal-tools">${btn('auto', book.auto ? '自动记事 · 开' : '自动记事 · 关', 'lv-paperbtn')}${btn('diagnostic', whole ? '怎么带、作废记录' : '检索诊断', 'lv-paperbtn')}${btn('add', '＋ 添加', 'lv-primary')}</div>`
+        page('TA 的小本本', `<div class="lv-journal-tools">${btn('auto', book.auto ? '自动记事 · 开' : '自动记事 · 关', 'lv-paperbtn')}${btn('diagnostic', data.getSettings().developerMode === true && !whole ? '检索诊断' : '怎么带、作废记录', 'lv-paperbtn')}${btn('add', '＋ 添加', 'lv-primary')}</div>`
             + (whole ? `<p class="lv-note">每次回信整本都带上${book.notes.length ? `，现在 ${book.notes.length} 条` : ''}。</p>` : `<div class="lv-journal-recall"><b>这一轮想起了</b>${recalled.map(n => `<p>${esc(n.text)}</p>`).join('') || '<p>还没有相关记忆</p>'}</div>`)
             + `<div class="lv-journal-tabs">${filters.map(cat => btn('filter:' + cat, esc(cat || '全部'), cat === category ? 'lv-choice lv-selected' : 'lv-choice')).join('')}</div>`
             + (notes.map(row).join('') || `<p class="lv-note">${book.auto ? '这里还空着。聊到以后用得着的事，TA 会自己记下，你也可以先写一条。' : '这里还空着。自动记事关着，可以打开，或手动写下第一条。'}</p>`)
@@ -64,7 +64,8 @@ export function openNotebook(ctx, id, tab, back) {
         }));
     }
     function diagnostic(book) {
-        const trace = book.trace;
+        const developer = data.getSettings().developerMode === true;
+        const trace = developer ? book.trace : null;
         const attempts = trace?.attempts?.map(key => layer[key]).join(' → ');
         const fmt = score => Number(score).toFixed(2);
         const rows = (trace?.hits ?? []).map(hit => {
@@ -76,7 +77,7 @@ export function openNotebook(ctx, id, tab, back) {
         const whole = data.getSettings().notebook.mode === 'all';
         const detail = trace && !whole && trace.layer !== 'all' ? `<b>${esc(attempts)}</b><p class="lv-note">${trace.layer === 'transformers' ? '酒馆相关度按返回名次折算。' : trace.layer === 'endpoint' ? `模型 ${esc(trace.model)}，相关度用余弦相似度。` : '按中文关键词、分类和 BM25 检索。'}分项乘以权重后相加，置顶优先，其余按分类选取。时近分每 30 天减半。</p>` : '';
         const retired = book.deleted.map(n => `<div class="lv-journal-paper"><small>${esc(n.category)}　·　已作废</small><p>${esc(n.text)}</p>${btn('restore:' + n.id, '恢复', 'lv-paperbtn')}</div>`).join('');
-        page(whole ? '小本本怎么带' : '本轮检索', detail + (whole ? '<p class="lv-note">现在整本都带，不用检索。</p>' : rows || '<p class="lv-note">还没有召回记录。</p>')
+        page(whole || !developer ? '小本本怎么带' : '本轮检索', detail + (!developer ? '<p class="lv-note">可修改携带方式，找回已作废的记忆。</p>' : whole ? '<p class="lv-note">现在整本都带，不用检索。</p>' : rows || '<p class="lv-note">还没有召回记录。</p>')
             + btn('tune', whole ? '改带法和写法' : '检索设置与重建索引', 'lv-paperbtn')
             + (retired ? `<details><summary>作废记录 · ${book.deleted.length}</summary>${retired}</details>` : '')
             + `<div class="lv-sheetactions">${btn('journal-back', '返回小本本')}</div>`, () => ({
@@ -109,7 +110,7 @@ export function openRetrieval(ctx, id, back = () => ctx.ui.closeSheet(), el = nu
     const books = contacts.map(c => ({ id: c.id, name: shownName(c), saveId: c.homeChat?.chatId }));
     ui.sheet(title('小本本怎么带', '设置　/　记忆')
         + `<label class="lv-field">回信时<select name="mode">${Object.entries(modeNames).map(([v, name]) => `<option value="${v}" ${o.mode === v ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
-        + `<p class="lv-note">每条都记得很短，整本带也不多。写到八千字以上，才先舍掉不重要的旧事。</p>${el ? btn('note-style', '改 TA 记事的写法', 'lv-paperbtn') : ''}`
+        + `<p class="lv-note">每条都记得很短，整本带也不多。写到八千字以上，才先舍掉不重要的旧事。</p>${el && data.getSettings().developerMode === true ? btn('note-style', '改 TA 记事的写法', 'lv-paperbtn') : ''}`
         + `<details class="lv-vision-adv" ${o.mode === 'all' ? '' : 'open'}><summary>高级：只挑相关的几条</summary>`
         + (data.capabilities?.localTools ? '' : `<div class="lv-journal-paper"><b>酒馆 · transformers</b><p>实际模型由酒馆配置，接口不返回名称。默认 jina-embeddings-v2-base-en 偏重英文。</p><p>中文建议用 multilingual-e5-small 或 bge-m3（含 Ollama）。换模型后请重建索引。</p></div>`)
         + `<label class="lv-field">本机 OpenAI 兼容端点<input name="url" type="url" placeholder="http://127.0.0.1:11434/v1/embeddings" value="${esc(o.url)}"></label>`

@@ -8,6 +8,7 @@ import { buildListView } from '../../../src/apps/list-view.js';
 import { btn, empty, esc, go, heading, icon } from '../parts.js';
 import { brainEntry } from './brain.js';
 import { faceOf } from './groups.js';
+import { eavesdropEntry } from './eavesdrop.js';
 import { offNote, openBrain, socialNav, unreadOf, wire } from './shared.js';
 
 export function list(el, ctx) {
@@ -24,13 +25,13 @@ export function list(el, ctx) {
         ${btn(`go:chat/${r.contact.id}`, `<span class="lv-rowtext"><b>${esc(r.name)}${originChip(r)}</b>${realNameLine(r.contact) ? `<small class="lv-realname">${esc(realNameLine(r.contact))}</small>` : ''}<small>${r.meeting ? '<span class="lv-chip">线下模式中</span> ' : ''}${previewHTML(r)}</small></span><span class="lv-rowtail"><time>${esc(r.time)}</time>${r.unread ? `<i class="lv-count">${r.unread}</i>` : ''}</span>`, 'lv-entry')}</div>`;
     const rows = () => activeMeetRow(ctx) + conversations();
     const conversations = () => {
-        const brain = brainEntry(ctx, filter);
+        const brain = brainEntry(ctx, filter) + eavesdropEntry(ctx, filter);
         const v = buildListView(data, filter);
         if (!v.rows.length) return brain || empty({ title: filter ? '没有匹配的来信' : '信箱还空着', desc: filter ? '换一个名字或关键词。' : '先在通讯录加一位朋友，再说句话。', actionHTML: filter ? '' : go('contacts', '打开通讯录', 'lv-paperbtn') });
         return brain + (v.pinned.length ? `<h2 class="lv-section-label">置顶</h2>${v.pinned.map(row).join('')}` : '') + (v.recent.length ? `<h2 class="lv-section-label">会话</h2>${v.recent.map(row).join('')}` : '');
     };
     el.innerHTML = `${heading({ title: '消息', mode: ctx.theme.mode })}<div class="lv-folio lv-scroll"><label class="lv-search">${icon('search', 17)}<input type="search" data-search aria-label="搜索消息" placeholder="搜索会话或消息"></label>${offNote(ctx)}<section data-results>${rows()}</section></div>${socialNav('list', unreadOf(ctx))}`;
-    wire(el, { 'resume-meet': () => resumeActiveMeet(ctx), brain: () => openBrain(ctx, 'list') }, { input: e => { if (e.target.matches('[data-search]')) { filter = e.target.value; el.querySelector('[data-results]').innerHTML = rows(); } } });
+    wire(el, { 'resume-meet': () => resumeActiveMeet(ctx), brain: who => openBrain(ctx, 'list', who || 'brain') }, { input: e => { if (e.target.matches('[data-search]')) { filter = e.target.value; el.querySelector('[data-results]').innerHTML = rows(); } } });
     const ready = () => writableChat(data);
     const menu = id => {
         if (!ready()) return false;

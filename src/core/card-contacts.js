@@ -2,14 +2,16 @@ import { cardNameIsHolder, effectiveCardKind, isCardHolder, matchesPerson } from
 import { cardMaterial } from '../memory/card-import.js';
 import { lazyCopy } from './lazy-view.js';
 import { sameStoryChat } from './story-chat-key.js';
+import { isAway } from '../storage/contact-saves.js';
 
 export function isHolderName(view, name) {
     const card = view.appData?.cardImport;
     return !!card && !view.storyHome?.isGroup && matchesPerson(name, card) && cardNameIsHolder(view.appData);
 }
 
+/** 视图里不该有的人：世界卡、多人卡的卡名，和没在这个开局加过的人。 */
 export function cardHolderIds(contacts, appData, home, isStory) {
-    return new Set(Object.values(contacts).filter(contact => isCardHolder(contact,
+    return new Set(Object.values(contacts).filter(contact => (isStory && isAway(contact, home)) || isCardHolder(contact,
         isStory && !sameStoryChat(contact.homeChat, home) ? null : appData)).map(contact => contact.id));
 }
 
@@ -64,12 +66,14 @@ export function pendingCardPeople(appData) {
     const saved = appData?.storyPeople ?? [];
     const card = appData?.cardImport, kind = effectiveCardKind(appData), material = cardMaterial(card);
     const people = kind === 'people' && material ? (card.people ?? []).map(person => {
-        const prior = saved.find(row => matchesPerson(row.name, person));
+        const netId = Object.keys(appData.dossiers ?? {}).find(id => appData.dossiers[id].cardKeys?.includes(card.avatar));
+        const prior = saved.find(row => (!row.netId || row.netId === netId) && matchesPerson(row.name, person));
         return { ...prior, ...person, brief: prior?.brief || '卡里的人', cardPerson: true };
     }) : [];
-    const other = saved.filter(row => !people.some(person => matchesPerson(row.name, person)));
+    const other = saved.filter(row => !people.some(person => (row.netId || '') === (person.netId || '') && matchesPerson(row.name, person)));
     return [...people, ...other].map(person => {
-        const { profiles, fieldText } = cardPersonProfile(material, person, kind);
+        const ownMaterial = !person.netId || appData?.dossiers?.[person.netId]?.cardKeys?.includes(card?.avatar);
+        const { profiles, fieldText } = cardPersonProfile(ownMaterial ? material : null, person, kind);
         const personaCard = [...new Set([fieldText, ...profiles.map(row => row.text)].filter(Boolean))].join('\n\n') || person.text || '';
         return { ...person, personaCard };
     });
@@ -77,9 +81,9 @@ export function pendingCardPeople(appData) {
 
 export function dismissCardPerson(appData, person) {
     const people = appData.storyPeople ??= [];
-    const saved = people.find(row => matchesPerson(person.name, row));
+    const saved = people.find(row => (row.netId || '') === (person.netId || '') && matchesPerson(person.name, row));
     if (saved) saved.dismissed = true;
-    else people.push({ name: person.name, aliases: person.aliases ?? [], dismissed: true });
+    else people.push({ name: person.name, aliases: person.aliases ?? [], ...(person.netId && { netId: person.netId }), dismissed: true });
 }
 
 /** 离开正文后读不到该档的卡分类。沿用联系人已有的占位标记作兜底，进正文仍以当前判型为准。 */

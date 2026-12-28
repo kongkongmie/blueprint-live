@@ -13,6 +13,13 @@ const STATUS = /<(meow_FM|status|status_bar|statusbar|状态栏)(?:\s[^>]*)?>[\s
 const SUMMARY_BLOCK = /<(meow_large_summary|mewo_large_summary|large_summary|大总结)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi;
 const SUMMARY_HEADER = /^(?:#{1,6}\s*)?(?:[【\[])?(?:喵喵)?(?:大总结|meow[-_ ]large[-_ ]summary|mewo[-_ ]large[-_ ]summary)(?:[】\]])?(?:[：:]\s*|[ \t]*(?:\r?\n|$))/i;
 const SUMMARY_KEYS = ['meowLargeSummary', 'mewoLargeSummary', 'meow-large-summary', 'mewo-large-summary', 'meow_large_summary', 'mewo_large_summary', 'largeSummary', '大总结'];
+// 喵喵大总结 2.x 把总结存在聊天元数据里，被它收走的楼会隐藏。
+const MEOW_STORE = 'auto_large_summary';
+function meowMemory(metadata) {
+    const store = metadata?.[MEOW_STORE], backup = store?.memoryBackup;
+    if (!backup || backup.archiveId !== store.archiveId || store.memoryLost || store.branch?.pending || store.pendingContinuation) return '';
+    return typeof backup.content === 'string' ? backup.content : '';
+}
 const FIELDS = new RegExp(`^[ \\t]*(${MEOW_FM_KEYS.join('|')})[ \\t]*[:：]`, 'gim');
 
 export function parseMeowFM(text) {
@@ -129,6 +136,7 @@ export function readStorySummaries(chat, metadata, chatId, maxChars, clean = asI
     }
     if (metadata?.chatId == null || String(metadata.chatId) === String(chatId)) {
         for (const key of SUMMARY_KEYS) add(metadata?.[key]);
+        add(meowMemory(metadata));
     }
     return [...summaries].join('\n\n').slice(-maxChars);
 }
@@ -151,23 +159,53 @@ export function readFullStory(chat, { chatId, metadata, clean = asIs } = {}) {
     return { summary, floors: lines.length, text: lines.map(l => `#${l.floor} ${l.text}`).join('\n\n') };
 }
 
+/** 一楼摘要在提示词里的样子，封顶也按它算字数。 */
+export const recentLine = fm => [fm.time, fm.plot || fm.scene, fm.anchor && `锚点：${fm.anchor}`].filter(Boolean).join('｜');
+
+const carriesSummary = m => !!m && !m.is_user && (SUMMARY_KEYS.some(key => m.extra?.[key])
+    || /大总结|large[-_ ]summary/i.test(m.mes ?? '') && (text => new RegExp(SUMMARY_BLOCK.source, 'i').test(text) || SUMMARY_HEADER.test(text))(cleanStoryText(m.mes)));
+
+/**
+ * 还没被大总结收走的楼：总结时会隐藏旧楼的，没隐藏的都算；没隐藏旧楼的，从写着总结的那一楼往后算。
+ * 整段都没有大总结，隐藏的楼也算上（要给 chatId 才判断得出有没有）。
+ */
+function unsummarized(list, metadata, chatId) {
+    const at = list.findLastIndex(m => carriesSummary(m) && (m.chatId == null || chatId == null || String(m.chatId) === String(chatId)));
+    const stored = (metadata?.chatId == null || String(metadata.chatId) === String(chatId))
+        && (SUMMARY_KEYS.some(key => metadata?.[key]) || !!meowMemory(metadata));
+    const old = m => m?.is_system && !m.extra?.type;
+    if (at < 0 && !stored) return m => !m.is_system || (chatId != null && old(m));
+    const folded = at < 0 || list.slice(0, at).some(old);
+    return (m, i) => !m.is_system && (folded || i > at);
+}
+
 // 正文状态按楼层由新到旧读取，节选按时间正序返回。
+// 摘要默认把没被总结的全带上，字数超过 maxHistoryChars 丢最旧的；给了 floors 就只取最近那几条。
 export function readStoryContext(chat, { floors, chatId, summaryMetadata, megaTail, clean = asIs, ...options } = {}) {
     const history = normalizeStoryHistory(options);
-    floors ??= history.summaryFloors;
     const { historyFloors, maxHistoryChars } = history;
     const list = Array.isArray(chat) ? chat : [];
+    const fresh = floors == null ? unsummarized(list, summaryMetadata, chatId) : m => !m.is_system;
     const recent = [];
     const chatHistory = [];
-    let historyChars = 0, replies = 0;
+    let historyChars = 0, replies = 0, recentChars = 0, full = floors === 0, latest = null;
 
     for (let i = list.length - 1; i >= 0; i--) {
         const m = list[i];
-        if (!m || m.is_system || isStoryGuide(m) || isGreetingRow(m)) continue;
-        if (!m.is_user && recent.length < floors) {
+        if (!m || isStoryGuide(m) || isGreetingRow(m)) continue;
+        const wanted = !full && fresh(m, i);
+        if (!m.is_user && (wanted || !latest && !m.is_system && floors !== 0)) {
             const fm = parseMeowFM(m.mes);
-            if (fm) recent.push({ floor: i, anchor: floorAnchor(list, i), fm: cleanFields(fm, clean) });
+            const row = fm && { floor: i, anchor: floorAnchor(list, i), fm: cleanFields(fm, clean) };
+            if (row && !m.is_system) latest ??= row;
+            if (row && wanted) {
+                recentChars += recentLine(row.fm).length;
+                full = floors == null && recent.length > 0 && recentChars > maxHistoryChars;
+                if (!full) recent.push(row);
+                if (floors != null && recent.length >= floors) full = true;
+            }
         }
+        if (m.is_system) continue;
         if (history.enabled && replies < historyFloors && historyChars < maxHistoryChars && m.extra?.type !== 'narrator'
             && !SUMMARY_KEYS.some(key => m.extra?.[key])) {
             const text = SUMMARY_HEADER.test(cleanStoryText(m.mes)) ? '' : readable(m, clean).replace(/\s+/g, ' ');
@@ -182,10 +220,9 @@ export function readStoryContext(chat, { floors, chatId, summaryMetadata, megaTa
                 if (!m.is_user) replies++;
             }
         }
-        if (recent.length >= floors && (!history.enabled || replies >= historyFloors || historyChars >= maxHistoryChars)) break;
+        if (full && (latest || floors === 0) && (!history.enabled || replies >= historyFloors || historyChars >= maxHistoryChars)) break;
     }
     chatHistory.reverse();
-    const latest = recent[0] ?? null;
     return {
         latest, recent, chatHistory: limitStoryHistory(chatHistory, history),
         megaTail: megaTail ?? (chatId == null ? '' : readStorySummaries(list, summaryMetadata, chatId, maxHistoryChars, clean)),

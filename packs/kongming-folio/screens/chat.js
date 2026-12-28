@@ -22,6 +22,7 @@ import { meetingHandlers } from './chat/meeting-actions.js';
 import { bindMessageActions, createRetractionObserver } from './chat/message-actions.js';
 import { createThreadRenderer } from './chat/message-thread.js';
 import { bindThreadRefresh } from './chat/thread-refresh.js';
+import { eavesdrop } from './eavesdrop.js';
 
 function createChatScreen() {
     const clearedPosts = new WeakSet();
@@ -30,6 +31,7 @@ function createChatScreen() {
     return function chat(el, ctx, route) {
         const { data, ui } = ctx;
         const id = route.contact;
+        if (data.getContact(id)?.withUser === false) return eavesdrop(el,ctx,{path:"eavesdrop/"+id});
         if (data.floor?.status?.().unsupportedGroup) {
             el.innerHTML = heading({ back: 'list', title: '群聊', mode: ctx.theme.mode })
                 + empty({ title: '同层手机暂不支持酒馆原生群聊', desc: '请在单人正文的手机通讯录中发起群聊。' });

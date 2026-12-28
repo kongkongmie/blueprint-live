@@ -15,6 +15,7 @@ export const roundEntry = round => (round ? btn('open-round', `<span><small>这�
 
 export function openRound(ctx, id, msgId, { editable = true, onChange = () => {} } = {}) {
     const { data, ui } = ctx;
+    if (data.getSettings().developerMode !== true) return;
     const round = data.rounds.of(id, msgId);
     if (!round) return ui.toast('这一轮没有留下记录');
     const again = () => openRound(ctx, id, msgId, { editable, onChange });

@@ -15,6 +15,7 @@ import bond from './modules/bond.js';
 import stay from './modules/stay.js';
 import diary from './modules/diary.js';
 import brain from './modules/brain.js';
+import farmer from './modules/farmer.js';
 import morning from './modules/morning.js';
 import plaza from './modules/plaza.js';
 import daily from './modules/daily.js';
@@ -26,10 +27,10 @@ import peek from './modules/peek.js';
 export { default as PROMPT_LABELS } from './modules/labels.js';
 
 /** 分册顺序就是设置页里的顺序：骨架在前，然后按场景排。 */
-export const PROMPT_MODULES = Object.freeze([head, chat, avatar, bond, group, brain, morning, daily, stage, call, stay, mail, diary, feed, memory, schedule, tidy, draw, peek, plaza]
+export const PROMPT_MODULES = Object.freeze([head, chat, avatar, bond, group, brain, farmer, morning, daily, stage, call, stay, mail, diary, feed, memory, schedule, tidy, draw, peek, plaza]
     .map(m => Object.freeze({ id: m.module, title: m.title, templates: Object.freeze(Object.keys(m.templates)) })));
 
-const entries = [head, chat, avatar, bond, group, brain, morning, daily, stage, call, stay, mail, diary, feed, memory, schedule, tidy, draw, peek, plaza].flatMap(m =>
+const entries = [head, chat, avatar, bond, group, brain, farmer, morning, daily, stage, call, stay, mail, diary, feed, memory, schedule, tidy, draw, peek, plaza].flatMap(m =>
     Object.entries(m.templates).map(([id, template]) => [id, Object.freeze({ id, module: m.module, ...template })]));
 
 export const PROMPT_TEMPLATES = Object.freeze(Object.fromEntries(entries));

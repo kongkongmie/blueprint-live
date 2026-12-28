@@ -48,7 +48,9 @@ function interactions(p, weibo, readOnly) {
     const likes = !weibo && p.likes.length ? `<div>${icon('heart', 14)} ${esc(p.likes.join('、'))}</div>` : '';
     const comments = p.comments.map(c => {
         const line = `<b>${esc(c.author.name)}</b>${c.replyName ? ` 回复 <b>${esc(c.replyName)}</b>` : ''}：${esc(c.text)}`;
-        return readOnly ? `<div class="lv-feed-comment">${line}</div>` : btn(`reply:${p.id}:${c.id}`, line, 'lv-feed-comment');
+        return readOnly ? `<div class="lv-feed-comment">${line}</div>` : c.author.kind === 'npc' && c.author.netId
+            ? `<div class="lv-feed-comment">${btn(`npc:${p.id}:${c.id}`, esc(c.author.name), 'lv-link')}${btn(`reply:${p.id}:${c.id}`, esc(c.text), 'lv-link')}</div>`
+            : btn(`reply:${p.id}:${c.id}`, line, 'lv-feed-comment');
     }).join('');
     return likes || comments ? `<div class="lv-feed-notes">${likes}${comments}</div>` : '';
 }
@@ -56,7 +58,7 @@ function entry(p, album, avatarHTML, contacts, readOnly, draw, following) {
     const a = p.author, wb = p.app === 'weibo';
     const avatar = !wb && a.kind === 'contact' && contacts.has(a.contactId) && a.contactId !== 'brain'
         ? btn('go:chat/' + a.contactId + '/profile', avatarHTML, 'lv-feed-avatar', a.name + '的资料')
-        : btn('album:' + p.id, avatarHTML, 'lv-feed-avatar', `查看${a.name}的${wb ? '主页' : '相册'}`);
+        : btn((!readOnly && a.kind === 'npc' && a.netId ? 'npc:' : 'album:') + p.id, avatarHTML, 'lv-feed-avatar', `查看${a.name}的${wb ? '主页' : '相册'}`);
     const send = a.contactId && contacts.has(a.contactId) && (a.kind !== 'alt' || a.discovered === 'open') ? btn('dm:' + p.id, icon('envelope', 17), '', '带帖私聊') : '';
     const like = btn('like:' + p.id, icon('heart', 16) + (wb ? p.likeCount : p.mine.liked ? '取消赞' : '赞'), p.mine.liked ? 'lv-feed-liked' : '', p.mine.liked ? '取消赞' : '赞');
     const comment = btn('comment:' + p.id, icon('chat', 16) + (wb ? p.comments.length : '评论'), '', '评论');
@@ -122,7 +124,7 @@ function editor(ctx, app, done, post, reply, repost) {
 
 export function feedScreen(el, ctx, route) {
     const { data, ui } = ctx, { feed } = data, app = route.id;
-    const wb = app === 'weibo';
+    const wb = app === 'weibo', home = 'chat/' + (String(route.path).split('/')[1] === 'farmer' ? 'farmer' : 'brain');
     let hot = wb || route.path === 'weibo/hot', topic, busy = false, active = true, tip = false;
     // moments/of/<id>：从资料页进来的 TA 的朋友圈，返回键回资料页。
     const [, of, person] = String(route.path ?? '').split('/');
@@ -162,7 +164,7 @@ export function feedScreen(el, ctx, route) {
         const tabs = wb && !album ? `<nav class="lv-feed-tabs" role="tablist" aria-label="${esc(label)}">${[['hot', '热门', hot], ['following', '关注', !hot]].map(([id, name, on]) => `<button type="button" class="lv-btn${on ? ' lv-selected' : ''}" role="tab" aria-selected="${on}" data-act="tab:${id}">${name}</button>`).join('')}</nav>` : '';
         const netTip = tip ? `<p class="lv-note lv-feed-nettip">想看真热点，${btn('net-settings', '去设置里打开联网', 'lv-link')}</p>` : '';
         const right = enabled() && !historical() ? btn('refresh-feed', icon('refresh', 20), busy ? 'lv-iconbtn lv-spinning' : 'lv-iconbtn', busy ? '刷新中…' : '刷新') + btn('publish', icon(wb ? 'pen' : 'camera', 21), 'lv-iconbtn', postTitle(data, app)) + (album || !feed.names ? '' : btn('app-name', icon('more', 20), 'lv-iconbtn', `给${label}改名`)) : '';
-        const head = heading({ back: only ? ui.contactBack?.(`chat/${only.id}/profile`) ?? `chat/${only.id}/profile` : data.context?.get()?.lifeId === 'brain' ? 'chat/brain' : undefined, backAction: album && !only && 'exit-album', title: album ? (wb ? `${label}主页` : '个人相册') : label, right });
+        const head = heading({ back: only ? ui.contactBack?.(`chat/${only.id}/profile`) ?? `chat/${only.id}/profile` : data.context?.get()?.lifeId === 'brain' ? home : undefined, backAction: album && !only && 'exit-album', title: album ? (wb ? `${label}主页` : '个人相册') : label, right });
         const blank = empty({ title: wb && !hot && !album ? '关注的人还没发帖' : '这一页还是空的', desc: !enabled() ? '开启 Live 并打开正文聊天后即可刷新。' : wb && !hot && !album ? '在「热门」里看到喜欢的，点一下关注。' : '和朋友聊聊天，或刷新看看新动态。' });
         keepBackdrop(el, () => { el.innerHTML = head + tabs
             + `<div class="lv-scroll lv-feed ${wb ? 'lv-feed-weibo' : ''} ${album && !wb ? 'lv-feed-album' : ''}">${offNote(ctx)}${feed.snapshot() ? '' : '<p class="lv-note">请先打开正文聊天</p>'}${historical() ? '<p class="lv-note">正在回看历史楼，这里只能看。</p>' : ''}${wb ? netTip + (profile || accounts + search) : cover}
@@ -186,6 +188,19 @@ export function feedScreen(el, ctx, route) {
         if (!enabled()) return ui.toast('请先开启 Live 并打开聊天');
         try { await fn(arg, extra); } catch (e) { if (active) showError(ctx, e); }
     };
+    const openNpc = who => {
+        if (!who?.netId || who.kind !== 'npc') return openHome(who);
+        const existing = data.getContacts().find(c => c.netId === who.netId && [c.name,...(c.aliases ?? [])].includes(who.name));
+        if (existing) return ui.navigate('chat/' + existing.id + '/profile');
+        const cand = data.getPendingFriends?.().find(c => c.netId === who.netId && [c.name,...(c.aliases ?? [])].includes(who.name));
+        if (!cand || historical()) return openHome(who);
+        ui.sheet('<h2>' + esc(who.name) + '</h2><p class="lv-note">' + esc(cand.brief || '这位在关系网资料中。') + '</p>'
+            + '<div class="lv-sheetactions">' + btn('album', '看相册', 'lv-paperbtn') + btn('add', '加为联系人', 'lv-primary') + '</div>', {
+            ariaLabel: who.name, wire: (sheet, close) => wire(sheet, { album: () => { close(); openHome(who); }, add: write(async () => {
+                const c = await data.addContactFromPending(cand.id); close(); ui.toast('已添加联系人'); draw();
+            }) }),
+        });
+    };
     const openHome = who => { savedScroll = el.querySelector('.lv-scroll').scrollTop; album = who; draw(true); };
     const confront = write(async (id, postId) => {
         await feed.alts.confront(id);
@@ -204,6 +219,7 @@ export function feedScreen(el, ctx, route) {
         'alt-confront': () => confront(album.contactId, rows[0].id),
         'alt-chat': () => ui.navigate(`chat/${album.contactId}`),
         album: id => openHome(find(id).author),
+        npc: key => { const [id,cid] = key.split(':'); const p = find(id); if (p) openNpc(cid ? p.comments.find(c => c.id === cid)?.author : p.author); },
         'exit-album': () => { album = null; draw(true); el.querySelector('.lv-scroll').scrollTop = savedScroll; markRead(); },
         tab: id => { hot = id === 'hot'; topic = null; draw(true); },
         follow: write(id => { const { author } = find(id); return feed.follows.set(author, !feed.follows.has(author)); }),

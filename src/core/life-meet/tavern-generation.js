@@ -2,7 +2,7 @@ import { bondRelationship, visibleBondStream } from '../../memory/bond-context.j
 import { meetLife } from '../../storage/life-chats.js';
 import { selectVisibleContext } from '../visibility.js';
 import { composeState } from '../state-view.js';
-import { resolveContactProfile } from '../../memory/card-cleaner.js';
+import { dossierFor, ownStory } from '../../memory/dossier-source.js';
 import { labeled, renderTemplate, resolvePrompt } from '../../memory/prompts.js';
 import { fillNames } from '../../memory/macros.js';
 import { offlinePhoneLine, recentPhoneMessages } from '../../memory/message-format.js';
@@ -46,6 +46,9 @@ export function createTavernGeneration({ me, host, st, store, kernel, clock, sta
             { now: clock.now(), options: settings.notebook });
         const block = (id, value) => value && renderTemplate(resolvePrompt(id, settings).text, { content: value, charName: contact.name });
         const relationship = bondRelationship(thread?.bond, contact.name);
+        const dossier = dossierFor({ cardFiles: life.phone.cardFiles, appData: life.chat?.appData }, contact);
+        // 手机给 TA 建的卡里已经写着世界观和关系，用酒馆原卡见面才在这里补。
+        const avatar = state.session.chatKey?.avatar, tavernCard = !!avatar && avatar === (contact.cardOriginName ? contact.cardAvatar : life.source?.avatar);
         const content = [
             relationship && renderTemplate(resolvePrompt('bond_context', settings).text, { relationship }),
             state.session.visit && index === state.session.start && renderTemplate(resolvePrompt(state.session.visit === 'encounter' ? 'bond_encounter_open' : 'bond_visit_open', settings).text, { ...state.session, charName: contact.name }),
@@ -62,7 +65,8 @@ export function createTavernGeneration({ me, host, st, store, kernel, clock, sta
             ...agreements.filter(a => a.state === 'active' && a.withContactId === state.session.contactId).slice(-6).map(a => a.text),
             ...summaries.map(summary => summary.diaryText),
             labeled(settings, 'recentPhone', phoneLines.join('\n'), '\n'),
-            resolveContactProfile(contact).history,
+            ...(tavernCard ? [labeled(settings, 'world', dossier.world), labeled(settings, 'relations', dossier.relations, '\n')] : []),
+            block('cast', dossier.cast), labeled(settings, 'history', dossier.prior), block('with_user', ownStory(dossier)), block('if_setting', dossier.ifSetting),
         ].filter(v => typeof v === 'string' && v.trim()).map(stripThinking).filter(Boolean).join('\n');
         return trimmed(fillNames(renderTemplate(resolvePrompt('life_meet_supplement', settings).text, { content, charName: contact.name }),
             { charName: contact.name, userName }));

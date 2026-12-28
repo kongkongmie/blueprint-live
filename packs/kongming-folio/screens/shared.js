@@ -56,11 +56,12 @@ export const socialNav = (active, unread) => `<nav class="lv-folionav" aria-labe
     .map(([id, t]) => go(id, `${icon(id, 22)}${id === 'list' && unread ? `<i class="lv-count">${unread > 99 ? '99+' : unread}</i>` : ''}${t}`, active === id ? 'lv-current' : '')).join('')}</nav>`;
 
 export const offNote = ctx => (ctx.isEnabled() ? '' : `<div class="lv-note">蓝图 Live 已关闭 · 已存的纪事仍可读。${go('settings', '去开启', 'lv-link')}</div>`);
-export const unreadOf = ctx => ctx.data.getContacts().reduce((n, c) => n + (c.isBrain ? 0 : ctx.data.getUnread(c.id)), ctx.data.brain?.get?.().unread ?? 0);
+export const unreadOf = ctx => ctx.data.getContacts().reduce((n, c) => n + (c.isBrain || c.isFarmer ? 0 : ctx.data.getUnread(c.id)),
+    (ctx.data.brain?.get?.().unread ?? 0) + (ctx.data.brain?.farmer?.get().unread ?? 0));
 export const showError = (ctx, e) => ctx.ui.toast(e?.message ?? String(e));
-export const openBrain = async (ctx, from) => {
+export const openBrain = async (ctx, from, who = 'brain') => {
     try {
-        const id = await ctx.data.brain.open({ from, online: () => ctx.theme.prefs.onlineAssets !== false });
+        const id = await ctx.data.brain.open({ from, who, online: () => ctx.theme.prefs.onlineAssets !== false });
         ctx.ui.navigate(`chat/${id}`);
     } catch (error) { showError(ctx, error); }
 };

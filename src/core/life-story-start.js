@@ -1,9 +1,20 @@
-import { buildCleanPrompt, derivePersonaText, estimateTokens, normalizeProfileDeck, parseCleanOutput } from '../memory/card-cleaner.js';
+import { buildCleanRequest, STORY_SECTIONS } from '../memory/clean/prompt.js';
+import { parseClean } from '../memory/clean/parse.js';
+import { MAX_CONTENT } from '../memory/card-cleaner.js';
+import { readCardImport } from '../memory/card-import.js';
+import { cardNameIsHolder } from '../memory/card-kind.js';
 import { readStoryContext } from '../memory/context-reader.js';
-import { putNote, setRelation } from '../memory/notebook.js';
-import { applyCleanPlaces } from '../memory/story-places.js';
-import { readReplyMetadata } from '../transport/adapters/reply-metadata.js';
+import { readName } from '../memory/lore-people.js';
+import { setRelation } from '../memory/notebook.js';
+import { CLEAN_TIMEOUT_MS, isCut } from './profile-deck/clean-request.js';
+import { netFor, otherNetContacts } from './profile-deck/clean-net.js';
+import { cardKey } from './profile-deck/clean-target.js';
+import { floorSummaries, historyText } from './profile-deck/deck-sources.js';
+import { loadDossierKit } from './profile-deck/dossier-kit.js';
+import { mergeStoryPeople, sameName, writePersonas } from './profile-deck/first-write.js';
 
+const MAX_SUMMARY_CHARS = 40_000;
+const FIELD_NAMES = { char_desc: '角色描述', description: '角色描述', char_personality: '性格', personality: '性格', char_scenario: '场景', scenario: '场景', char_first_mes: '开场白', first_mes: '开场白', char_mes_example: '对话示例', mes_example: '对话示例' };
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const trimmed = value => String(value ?? '').trim();
 
@@ -15,14 +26,11 @@ export function createStoryStart({ host, store, bus, kernel, subApi, getSettings
         if (!subApi.status({ manual: false }).configured) throw fail('SUBAPI_UNCONFIGURED', '先接好模型，再整理剧情');
     };
     function build(name, material, settings) {
-        const { messages } = buildCleanPrompt({
-            userMemory: true, charName: name, personaMode: 'cleaned', personaText: material.persona || name,
-            extractFromPersona: true, extractSources: material.sources, settings,
-        });
-        if (!messages.length) throw fail('STORY_EMPTY', '这段聊天没有可整理的剧情');
-        return messages;
+        const request = buildCleanRequest({ settings, charName: name, sources: material.sources, sections: STORY_SECTIONS });
+        if (!request.messages.length) throw fail('STORY_EMPTY', '这段聊天没有可整理的剧情');
+        return request;
     }
-    const estimate = messages => ({ inputTokens: messages.reduce((total, message) => total + estimateTokens(message.content), 0) });
+    const estimate = request => ({ inputTokens: request.tokens });
 
     async function prepare({ avatar, chatId }) {
         requireRoute();
@@ -36,15 +44,21 @@ export function createStoryStart({ host, store, bus, kernel, subApi, getSettings
         const rules = settings.rules.storyHistory;
         const max = rules.maxHistoryChars;
         const story = readStoryContext(rows, {
-            ...rules, clean: host.cleanStory, floors: 12, historyFloors: Math.max(8, rules.historyFloors), enabled: true, chatId, summaryMetadata: metadata,
+            ...rules, clean: host.cleanStory, floors: Infinity, historyFloors: Math.max(8, rules.historyFloors), enabled: true, chatId, summaryMetadata: metadata,
         });
-        const summaries = story.recent.slice().reverse().map(({ fm }) => [fm.time, fm.scene, fm.plot || fm.anchor].filter(Boolean).join('｜')).join('\n');
-        const sources = [
-            { title: '正文大总结与楼层摘要', content: trimmed(story.megaTail + '\n' + summaries).slice(0, max) },
-            { title: '最近正文节选', content: story.chatHistory.map(row => row.speaker + '：' + row.text).join('\n').slice(-max) },
+        const plot = [
+            { title: '正文大总结与每楼摘要', content: trimmed(story.megaTail + '\n' + floorSummaries(story.recent).slice(-MAX_SUMMARY_CHARS)) },
+            { title: '最近正文节选', content: historyText(story.chatHistory).slice(-max) },
         ].filter(item => item.content);
-        if (!sources.length) throw fail('STORY_EMPTY', '这段聊天没有可整理的剧情');
-        const material = { persona: trimmed(card.description).slice(0, max), sources };
+        if (!plot.length) throw fail('STORY_EMPTY', '这段聊天没有可整理的剧情');
+        const imported = await readCardImport(host, card);
+        requireRoute();
+        const sources = [
+            ...imported.fields.map(field => ({ title: FIELD_NAMES[field.id] ?? field.label ?? field.id, content: field.content, source: { type: field.id } })),
+            ...imported.entries.map(entry => ({ title: String(entry.title || entry.uid), content: entry.content, source: { type: 'lore', book: String(entry.book ?? ''), uid: String(entry.uid ?? '') } })),
+            ...plot,
+        ].filter(item => trimmed(item.content));
+        const material = { persona: trimmed(card.description).slice(0, MAX_CONTENT), sources };
         const position = ['time', 'scene'].map(key => trimmed(story.recent.find(row => row.fm[key])?.fm[key])).filter(Boolean).join(' · ').slice(0, 360);
         return {
             userName: trimmed(rows.findLast(row => row.is_user && !row.is_system)?.name),
@@ -67,8 +81,8 @@ export function createStoryStart({ host, store, bus, kernel, subApi, getSettings
         if (!entry) throw fail('STORY_SOURCE', '这段人生没有剧情整理任务');
         if (entry.phase === 'done' || running.has(lifeId)) return status(lifeId);
         const life = lookup(lifeId);
-        const messages = build(life.source.reference.name, entry.material, getSettings());
-        const usage = estimate(messages);
+        const name = life.source.reference.name, request = build(name, entry.material, getSettings());
+        const usage = estimate(request);
         if (confirm !== true) return { ...status(lifeId), estimate: usage };
         requireRoute();
         const controller = new AbortController();
@@ -78,12 +92,18 @@ export function createStoryStart({ host, store, bus, kernel, subApi, getSettings
             controller.signal.throwIfAborted();
             if (!lookup(lifeId)) throw fail('LIFE_MISSING', '这段人生已不存在');
         };
+        let netMatches = [];
         try {
             emit(lifeId);
-            const reply = await subApi.request({ messages, purpose: 'live-clean', priority: 'interactive', manual: false, signal: controller.signal });
-            const truncated = /^(length|max_tokens)$/i.test(readReplyMetadata(reply).finishReason ?? '');
-            const parsed = parseCleanOutput(reply.text, { personaMode: 'cleaned', truncated });
-            if (truncated || !parsed.hasAny) throw fail('STORY_CLEAN_FAILED', '剧情整理未返回完整设定');
+            const kit = await loadDossierKit(), appData = life.chat?.appData;
+            check();
+            const timeoutMs = Math.max(CLEAN_TIMEOUT_MS, getSettings().api?.requestTimeoutMs ?? 0);
+            const reply = await subApi.request({ messages: request.messages, purpose: 'live-clean', priority: 'interactive', manual: false, signal: controller.signal, timeoutMs });
+            const truncated = isCut(reply), holder = !!appData?.cardImport && cardNameIsHolder(appData), own = readName(name) ?? { name, aliases: [] };
+            const main = holder ? null : { name: own.name, aliases: [...new Set([name, ...own.aliases])].filter(alias => alias !== own.name) };
+            const parsed = parseClean(reply.text, { ...request, sections: STORY_SECTIONS, truncated, main, holders: holder ? [name] : [],
+                userNames: [life.phone.user?.displayName, host.getUserName?.()].filter(Boolean), parseGraph: kit.parseGraph });
+            if (truncated || !parsed.hasAny) throw fail('STORY_CLEAN_FAILED', '剧情整理没有写完整，原来的人设没动');
             check();
             running.get(lifeId).progress = 'saving';
             emit(lifeId);
@@ -93,30 +113,21 @@ export function createStoryStart({ host, store, bus, kernel, subApi, getSettings
                 const contact = target.phone.contacts[entry.contactId];
                 const thread = target.phone.threads[entry.contactId];
                 if (!contact || !thread) throw fail('CONTACT_MISSING', '人生里的联系人已不存在');
-                const now = clock.now();
-                const deck = normalizeProfileDeck(contact.profileDeck);
-                const cards = [
-                    ['persona', '人设', parsed.personaCleaned || contact.personaCard],
-                    ['world', '轻量世界观', parsed.world],
-                    ['history', '历史故事', parsed.history],
-                    ['relations', '人物关系', parsed.relationsMermaid, parsed.relationsNote],
-                ];
-                for (const [kind, title, raw, note] of cards) {
-                    const content = trimmed(raw);
-                    const id = 'card-' + kind;
-                    if (content && !deck.cards.some(card => card.id === id)) deck.cards.push({ id, kind, title, content, note: trimmed(note), copyMode: 'cleaned' });
-                }
-                contact.profileDeck = normalizeProfileDeck({ ...deck, cleanedAt: now, cleanedSource: {
-                    chatId: target.source.reference.chatId, charName: contact.name, apiRoute: 'subapi',
-                } });
-                contact.personaCard = derivePersonaText(contact.profileDeck) ?? contact.personaCard;
-                if (!contact.chatVoice) contact.chatVoice = trimmed(parsed.chatVoice);
-                applyCleanPlaces(contact, parsed.placeData);
+                const now = clock.now(), { avatar } = target.source.reference, key = cardKey({ avatar, charName: name });
+                const oldCard = target.phone.cardFiles?.[key], dossiers = target.chat.appData?.dossiers;
+                const netId = netFor({ lifeId, dossiers, cardKey: key, contact });
+                const next = kit.applyFirst({ card: oldCard, dossier: dossiers?.[netId], cardKey: key, netId, name, now,
+                    fingerprint: target.chat.appData?.cardImport?.fingerprint ?? '', cursor: { floor: 0, serial: now } }, parsed);
+                (target.phone.cardFiles ??= {})[key] = next.card;
+                writePersonas(target.phone, { target: { lifeId, netId, raw: { avatar }, contact, chatId: target.source.reference.chatId, name }, card: next.card, oldCard,
+                    placeData: parsed.placeData, sources: request.sources.map(item => item.source).filter(Boolean), apiRoute: 'subapi', missing: [], now });
+                target.chat.appData = { ...target.chat.appData, dossiers: { ...dossiers, [netId]: next.dossier },
+                    storyPeople: mergeStoryPeople(target.chat.appData?.storyPeople, parsed.people.filter(person => !main || !sameName(person, main)), next.card, netId),
+                    ...(holder && { worldPersonaOnly: true }) };
                 if (!thread.relationNow && parsed.relationNow) setRelation(thread, trimmed(parsed.relationNow), now);
                 if (!thread.knowsUser && parsed.knowsUser) thread.knowsUser = { text: trimmed(parsed.knowsUser) };
-                const history = trimmed(parsed.history);
-                if (history) putNote(thread, { category: '经历', text: history.slice(0, 240) }, 'story-start', now);
                 target.storyClean = { phase: 'done', estimate: usage };
+                netMatches = kit.matchNets(parsed, otherNetContacts(target.phone.contacts, netId), target.chat.appData.dossiers, { netId, cardKey: key, denied: target.chat.appData.netDenied });
             });
             bus.emit('profile-deck:changed', { lifeId, contactId: entry.contactId });
         } catch (error) {
@@ -132,7 +143,7 @@ export function createStoryStart({ host, store, bus, kernel, subApi, getSettings
             running.delete(lifeId);
             if (lookup(lifeId)) emit(lifeId);
         }
-        return status(lifeId);
+        return { ...status(lifeId), netMatches };
     }
 
     return {

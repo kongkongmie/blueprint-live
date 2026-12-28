@@ -12,13 +12,14 @@ export const loreRole = (defaultBooks, book, entry, allEnabled = false) => {
 
 // 字段以 id 索引，书目以 [书名, uid] 索引。按素材顺序而非勾选顺序输出，原文不 trim。
 export function buildCleanPlanFromSelection(catalog, { fieldsRoleMap = {}, loreSelections = {}, worldBookCache = {}, storySelections = {} } = {}) {
-    const personaSources = [], extractSources = [];
+    const personaSources = [], extractSources = [], sources = []; // sources：两种都算，按素材顺序
     const defaultBooks = defaultBookNames(catalog);
     const lookup = (map, key) => map instanceof Map ? map.get(key) : Object.hasOwn(map, key) ? map[key] : undefined;
     function add(role, source) {
         if (!source.content?.trim()) return;
         // 目录沿用 content，提炼器也可按纯文本来源读取 text。
         source.text = source.content;
+        if (['persona', 'world', 'extract'].includes(role)) sources.push(source);
         if (role === 'persona') personaSources.push(source);
         if (role === 'world' || role === 'extract') extractSources.push(source);
     }
@@ -41,6 +42,6 @@ export function buildCleanPlanFromSelection(catalog, { fieldsRoleMap = {}, loreS
     }
     const chars = sources => sources.reduce((sum, s) => sum + s.content.length, 0);
     const personaChars = chars(personaSources), extractChars = chars(extractSources);
-    return { personaSources, extractSources, rawChars: personaChars + extractChars, personaCount: personaSources.length,
+    return { sources, personaSources, extractSources, rawChars: personaChars + extractChars, personaCount: personaSources.length,
         extractCount: extractSources.length, personaChars, extractChars };
 }
