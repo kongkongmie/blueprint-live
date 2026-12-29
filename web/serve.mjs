@@ -74,7 +74,7 @@ const server = createServer(async (req, res) => {
         if (req.method !== 'GET') return finish(405);
         if (url.pathname === '/') { res.writeHead(302, { Location: '/web/index.html' }); return res.end(); }
         const path = decodeURIComponent(url.pathname);
-        const bundled = /^\/(?:live-(?:web-|chunk-)?[A-Z0-9]+\.js|(?:style|floor)-[a-f0-9]+\.css)$/.test(path);
+        const bundled = /^\/(?:index\.js|live-(?:web-|chunk-)?[A-Z0-9]+\.js|(?:style|floor)-[a-f0-9]+\.css)$/.test(path);
         if (!bundled && !/^\/(web|src|packs|prompts|knowledge)\//.test(path)) return finish(404);
         const file = await realpath(resolve(root, '.' + path)).catch(() => '');
         const type = types[extname(file)];

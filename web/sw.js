@@ -1,5 +1,5 @@
 const prefix = 'blueprint-live-static-' + self.registration.scope + '-';
-const CACHE = prefix + "aa5b606eacf61045";
+const CACHE = prefix + "c4b70117ec28e106";
 self.addEventListener('activate', event => {
     event.waitUntil((async () => {
         for (const key of await caches.keys()) {
@@ -10,7 +10,7 @@ self.addEventListener('activate', event => {
 });
 const root = new URL('../', self.location);
 self.addEventListener('install', event => {
-    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['./index.html', './app.webmanifest', './icon.png', './icon-512.png', './maskable.png', './local.css', "../live-RQL3ZM4P.js", "../live-web-INOV7RTM.js", "../live-chunk-II4TRDDV.js", "../live-chunk-TMTNYD6A.js", "../live-chunk-B4JBXANJ.js", "../live-chunk-BZI3OOQK.js", "../live-chunk-PWYGJI3M.js", "../live-chunk-ZUMIWIQP.js", "../live-chunk-FERMB5YE.js", "../live-chunk-GVBKOPEZ.js", "../live-chunk-LD5Z3UMK.js", "../live-chunk-HNVB6MCL.js", "../live-chunk-H6FB2K5A.js", "../live-chunk-QMYS5PHM.js", "../live-chunk-6DPD5UVR.js", "../packs/kongming-folio/folio-888c016eb05f43aa.css", "../floor-72b05787ae4744b8.css"]).then(() => self.skipWaiting())));
+    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['./index.html', './app.webmanifest', './icon.png', './icon-512.png', './maskable.png', './local.css', "../live-Q3S55QXE.js", "../live-web-EAZQP6GP.js", "../live-chunk-5Q5SSQLD.js", "../live-chunk-TMTNYD6A.js", "../live-chunk-B4JBXANJ.js", "../live-chunk-BZI3OOQK.js", "../live-chunk-PWYGJI3M.js", "../live-chunk-ZUMIWIQP.js", "../live-chunk-FERMB5YE.js", "../live-chunk-GVBKOPEZ.js", "../live-chunk-RIWTPXSJ.js", "../live-chunk-HP4HGRPM.js", "../live-chunk-H6FB2K5A.js", "../live-chunk-QMYS5PHM.js", "../live-chunk-6DPD5UVR.js", "../packs/kongming-folio/folio-011ebd940ddc16e5.css", "../floor-72b05787ae4744b8.css"]).then(() => self.skipWaiting())));
 });
 function isStatic(url) {
     if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return false;
