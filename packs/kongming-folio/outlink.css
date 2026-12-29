@@ -1,6 +1,0 @@
-/* 外链退路提示条与绑定网址。压在弹层上面。 */
-#bp-live-root .lv-outlink {position:absolute; left:12px; right:12px; bottom:76px; z-index:7; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:10px 12px; background:var(--lv-surface); color:var(--lv-ink); border:1px solid var(--lv-border); border-radius:var(--lv-r-s); box-shadow:var(--lv-shadow-2); font-size:calc(12px*var(--lv-fs));}
-#bp-live-root .lv-outlink span {flex:1 1 140px; min-width:0;}
-#bp-live-root .lv-outlink textarea {display:block; width:100%; margin-top:6px;}
-#bp-live-root .lv-outurl {margin:6px 0; color:var(--lv-ink-muted); font-size:calc(11px*var(--lv-fs)); word-break:break-all; user-select:text;}
-#bp-live-root .lv-outstatus textarea {display:block; width:100%; margin-top:6px;}

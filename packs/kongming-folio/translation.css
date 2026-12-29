@@ -1,7 +1,0 @@
-/* 双语气泡：译文是原文下面的小字，颜色跟着气泡走 */
-#bp-live-root .lv-translation {margin-top:5px;border-top:1px solid color-mix(in srgb,currentColor 16%,var(--lv-clear));white-space:normal;}
-#bp-live-root .lv-translation > summary {display:block;padding-top:5px;font-size:calc(13px*var(--lv-fs));line-height:1.55;color:inherit;list-style:none;cursor:pointer;overflow-wrap:anywhere;text-wrap:pretty;}
-#bp-live-root .lv-translation > summary::-webkit-details-marker {display:none;}
-#bp-live-root .lv-translation > summary > * {color:color-mix(in srgb,currentColor 76%,var(--lv-clear));}
-#bp-live-root .lv-translation small {font-size:calc(12px*var(--lv-fs));}
-#bp-live-root .lv-translation[open] small,#bp-live-root .lv-translation:not([open]) span {display:none;}
