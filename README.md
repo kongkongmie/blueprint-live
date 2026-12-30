@@ -47,17 +47,19 @@
 
 | 做什么 | 连哪里 | 什么时候 |
 |---|---|---|
-| 自己填的网络字体 | 你填的那个网址 | 填了才访问，每次打开手机取一次；浏览器有缓存就不重下 |
-| 壁纸、字体、表情包 | GitHub Raw、jsDelivr | 默认开，「个性化」里能关掉在线素材；国内连不上时用自带的 |
-| 看有没有新版 | GitHub Raw | 总开关开着时，一天一次 |
-| 天气 | Open-Meteo | 填了城市以后，发城市名 |
-| 按网络认城市 | geojs.io，连不上再换 ip.sb、ipwho.is | 只在你点了并同意以后 |
-| 聊天里发当前位置 | BigDataCloud | 只在你点了并允许定位以后 |
-| 自动头像 | DiceBear | 用到自动画的头像时，发一串种子过去。用着蓝图预设头像的：和正文一样，发酒馆聊天编号和名字（这样两边是同一张脸）。没装预设的：发存档里的随机盐和「聊天编号 + 名字」算出的短哈希，盐本身不发，认不回名字。两种情况对方都能看到你的网络地址和画风、性别这类参数。关掉在线素材就不连 |
-| 角色转真实网页 | 知乎、豆瓣、贴吧、虎扑、少数派、机核 | 默认关，同意以后由酒馆去读公开榜单 |
-| 识图、生图 | 你自己填的接口、NovelAI | 配好并打开以后 |
-| 蓝图live广场 | 作者的广场服务和蓝乐园网站（可换地址） | 你同意规则、绑定 Discord 并打开广场以后；只发你选中分享的内容、评论、点赞和举报 |
-| 生图排队 | 喵喵文生图的排队服务（可换地址） | 打开「和别人轮流画」以后，只发 key 的指纹，不发 key、画面和图片 |
+| 用自己挑的网络字体 | 你填的网址和它的字体下载地址 | 打开「在线美化素材」并选用这个字体时 |
+| 下载壁纸、字体和表情 | `raw.githubusercontent.com`、`cdn.jsdelivr.net` | 打开「在线美化素材」后，用到这些素材时 |
+| 看看有没有新版，更新主脑资料 | `raw.githubusercontent.com` | 手机开启时每天查一次新版。打开在线素材后，主脑也能更新资料 |
+| 看某个城市的天气 | `geocoding-api.open-meteo.com`、`api.open-meteo.com` | 用填写的城市名查天气时 |
+| 用网络地址猜城市 | `get.geojs.io`、`api.ip.sb`、`ipwho.is` | 点了「按网络认城市」并同意后 |
+| 把当前位置发到聊天 | `kongkongmie.github.io`、`api.bigdatacloud.net` | 点了「发送位置」并同意浏览器定位后，用坐标查附近地名 |
+| 给联系人画一张自动头像 | `api.dicebear.com` | 打开在线素材并显示自动头像时。网站会收到一串种子、画风和性别选项。更新后，旧自动头像和正文头像可能不一样 |
+| 让角色分享真实网页 | `api.zhihu.com`、`www.douban.com`、`tieba.baidu.com`、`m.hupu.com`、`sspai.com`、`www.gcores.com`，点开帖子可能去 `www.zhihu.com`、`bbs.hupu.com` | 自己开启并同意后，酒馆会读公开榜单 |
+| 预览链接和读文章 | 链接和封面的网站。X 或 Twitter 帖子用 `publish.twitter.com` | 聊天生成网页卡片或点开阅读时。打开在线素材后也可能加载封面 |
+| 聊天、看懂图片、画图 | 你选的模型网站。识图有 `open.bigmodel.cn`、`generativelanguage.googleapis.com` 和本机 Ollama。NovelAI 用 `image.novelai.net`、`api.novelai.net` | 配好线路并使用相应功能时 |
+| 逛广场、发帖和评论 | `blueprint-plaza.lanleyuan.workers.dev`、`home.lanleyuan.workers.dev`，可换地址 | 绑定账号或使用广场时。发帖前可以在预览里确认要公开的内容 |
+| 和别人轮流画图 | `miao-image-queue.savlu329.workers.dev`，可换地址 | 打开「和别人轮流画」后，用从密钥算出的一串代号排队 |
+| 打开帮助或找字体 | `developers.vivo.com`、`fonts.zeoseven.com`、`open.bigmodel.cn`、`bigmodel.cn` | 点击界面里的外站链接时 |
 
 聊天内容只发给你自己选的模型线路。只有你主动分享到广场的那几句，会存到作者的服务器；别的成员看得到，站长能查到匿名是谁。在广场里点「离开广场」，会删掉你发过的一切。
 

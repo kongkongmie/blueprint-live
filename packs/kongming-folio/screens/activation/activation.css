@@ -1,0 +1,57 @@
+#bp-live-root .lv-activation {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    padding:max(10px,env(safe-area-inset-top)) 6% max(16px,env(safe-area-inset-bottom));
+    background:var(--lv-sheet); color:var(--lv-ink); font-size:calc(17px * var(--lv-fs)); line-height:1.6;
+    overflow-wrap:anywhere; word-break:keep-all; text-wrap:pretty;
+}
+#bp-live-root .lv-activation header, #bp-live-root .lv-activation footer, #bp-live-root .lv-activation label, #bp-live-root .lv-activation article button, #bp-live-root .lv-activation .lv-a-range div {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#bp-live-root .lv-activation header, #bp-live-root .lv-activation small {color:var(--lv-accent-ink);font-size:calc(14px * var(--lv-fs));letter-spacing:.04em}
+#bp-live-root .lv-activation progress {margin:4px 0 0;width:100%;height:4px;accent-color:var(--lv-accent);flex:none}
+#bp-live-root .lv-activation article {overflow:hidden auto;flex:1;margin:0 -6.8%;padding:0 6.8%;display:flex;flex-direction:column;overscroll-behavior:contain;scrollbar-width:thin}
+#bp-live-root .lv-activation article>div {margin:auto 0;padding:24px 2px;flex:none}
+#bp-live-root .lv-activation h2 {font-size:calc(28px * var(--lv-fs));font-weight:600;line-height:1.35;margin:8px 0 24px;text-wrap:balance;color:inherit}
+#bp-live-root .lv-activation p {margin:6px 0 22px;line-height:1.75;color:var(--lv-ink-muted);text-wrap:balance}
+#bp-live-root .lv-activation button, #bp-live-root .lv-activation input {font:inherit;color:inherit;background:transparent;border:none;box-shadow:none;margin:0;padding:0;width:auto;cursor:pointer}
+#bp-live-root .lv-activation button {min-height:44px;color:var(--lv-accent-ink)}
+#bp-live-root .lv-activation button:disabled {opacity:.55}
+#bp-live-root .lv-activation label, #bp-live-root .lv-activation article button {min-height:54px;border-bottom:1px solid var(--lv-border-soft);width:100%;padding:10px 0}
+#bp-live-root .lv-activation input {max-width:62%;text-align:right;color:var(--lv-accent-ink);min-width:0;min-height:42px}
+#bp-live-root .lv-activation button:focus-visible {outline:2px solid var(--lv-focus);outline-offset:-2px}
+#bp-live-root .lv-activation label:focus-within {border-color:var(--lv-focus)}
+#bp-live-root .lv-activation footer {padding-top:12px}
+#bp-live-root .lv-activation footer button:last-child {display:flex;align-items:center;gap:8px;margin-left:auto;background:var(--lv-accent);color:var(--lv-on-accent);border-radius:24px;padding:0 20px}
+#bp-live-root .lv-activation .lv-a-orbit {height:min(300px,38vh);margin:-24px -7.4% 12px;-webkit-mask-image:linear-gradient(transparent,#000 14% 72%,transparent);mask-image:linear-gradient(transparent,#000 14% 72%,transparent)}
+#bp-live-root .lv-activation .lv-a-orbit canvas {width:100%;height:100%;display:block}
+#bp-live-root .lv-activation .lv-a-choice {text-align:left;color:var(--lv-ink);gap:12px}
+#bp-live-root .lv-activation .lv-a-choice small {display:block;margin-top:4px;text-wrap:balance;color:var(--lv-ink-muted)}
+#bp-live-root .lv-activation .lv-a-choice i {flex:none;width:18px;height:18px;border:1px solid var(--lv-border);border-radius:50%}
+#bp-live-root .lv-activation .lv-a-choice[aria-pressed=true] i {background:var(--lv-accent);box-shadow:inset 0 0 0 3px var(--lv-sheet);border-color:var(--lv-accent)}
+#bp-live-root .lv-activation .lv-a-choice[aria-pressed=true] b {color:var(--lv-accent-ink)}
+#bp-live-root .lv-activation .lv-a-segment {display:flex;flex-wrap:wrap;gap:5px;margin:12px 0 24px}
+#bp-live-root .lv-activation .lv-a-segment button {width:auto;flex:1 0 auto;min-height:44px;font-size:calc(15px * var(--lv-fs));padding:6px 10px;justify-content:center;text-align:center;border-radius:var(--lv-r-m);border:1px solid var(--lv-border-soft)}
+#bp-live-root .lv-activation .lv-a-segment i {display:none}
+#bp-live-root .lv-activation .lv-a-segment [aria-pressed=true] {border-color:var(--lv-accent);background:var(--lv-accent-soft)}
+#bp-live-root .lv-activation .lv-a-opt {margin:10px 0 0}
+#bp-live-root .lv-activation .lv-a-opt button {flex:1}
+#bp-live-root .lv-activation .lv-a-segment:has([data-pick=tone]) {display:grid;grid-template-columns:repeat(4,1fr)}
+#bp-live-root .lv-activation .lv-a-choice small.lv-a-tag {color:var(--lv-accent-ink);font-weight:600}
+#bp-live-root .lv-activation .lv-switch {text-align:left;justify-content:space-between;color:var(--lv-ink);width:100%;border-radius:0}
+#bp-live-root .lv-activation .lv-switch b {font:inherit}
+#bp-live-root .lv-activation .lv-switch small {color:var(--lv-ink-muted);font-size:calc(14px * var(--lv-fs));white-space:normal}
+#bp-live-root .lv-activation .lv-switch .lv-knob, #bp-live-root .lv-activation .lv-switch .lv-knob::after {transition:none}
+#bp-live-root .lv-activation .lv-a-range {margin-bottom:20px}
+#bp-live-root .lv-activation .lv-a-range input {width:100%;max-width:none;appearance:auto;accent-color:var(--lv-accent)}
+#bp-live-root .lv-activation .lv-a-range button {width:44px;min-height:44px;padding:0;border:0;justify-content:center}
+#bp-live-root .lv-activation .lv-a-range output {font-size:calc(26px * var(--lv-fs))}
+#bp-live-root .lv-activation .lv-a-table {font-size:calc(14px * var(--lv-fs))}
+#bp-live-root .lv-activation .lv-a-table div {display:grid;grid-template-columns:1fr 1.65fr 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--lv-border-soft);text-wrap:balance}
+#bp-live-root .lv-activation .lv-a-table div:first-child, #bp-live-root .lv-activation .lv-a-group>b {color:var(--lv-ink-muted);font-size:calc(14px * var(--lv-fs))}
+#bp-live-root .lv-activation .lv-a-group {margin-bottom:20px}
+#bp-live-root .lv-activation .lv-a-group button {min-height:46px;color:var(--lv-ink)}
+#bp-live-root .lv-activation .lv-a-group small {display:block}
+#bp-live-root .lv-activation [data-test-line] {justify-content:center;border:1px solid var(--lv-border);border-radius:var(--lv-r-m)}
+#bp-live-root .lv-activation output {display:block;text-align:center;padding:8px;color:var(--lv-accent-ink)}
+@media (prefers-reduced-motion:no-preference) {
+    #bp-live-root:not([data-lite]) .lv-activation article {animation:lv-activate .24s ease-out}
+}
+@keyframes lv-activate {from {opacity:0;transform:translateY(6px)}}

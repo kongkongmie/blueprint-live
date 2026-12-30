@@ -9,6 +9,8 @@ const PLACES = {
     phone: { get: store => store.getPhoneState(), put: (store, fn) => store.mutatePhone(phone => fn(phone)) },
     chat: { get: store => store.getChatState(), put: (store, fn) => store.mutateChat(fn) },
 };
+/** 已经拿在手上的那部手机（算备忘、清记忆时给的），当 store 用。 */
+export const inHand = phone => ({ getPhoneState: () => phone, mutatePhone: fn => fn(phone) });
 const ID = /^[a-z][a-z0-9-]{1,31}$/;
 const plain = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const texts = value => Array.isArray(value) && value.every(item => typeof item === 'string');
