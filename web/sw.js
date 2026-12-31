@@ -1,5 +1,5 @@
 const prefix = 'blueprint-live-static-' + self.registration.scope + '-';
-const CACHE = prefix + "e31e7c0e03e80d6b";
+const CACHE = prefix + "dfa588de827797f1";
 self.addEventListener('activate', event => {
     event.waitUntil((async () => {
         for (const key of await caches.keys()) {
@@ -10,7 +10,7 @@ self.addEventListener('activate', event => {
 });
 const root = new URL('../', self.location);
 self.addEventListener('install', event => {
-    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['./index.html', './app.webmanifest', './icon.png', './icon-512.png', './maskable.png', './local.css', "../live-chunk-2HLGITMO.js", "../live-GEJ52XEO.js", "../live-web-JIIT5KNV.js", "../live-chunk-VT7PCCZG.js", "../live-chunk-54LH2YMX.js", "../live-chunk-EJM2HM3Z.js", "../live-chunk-ALZMLHNL.js", "../live-chunk-ANKQQXJO.js", "../live-chunk-GOG7MIBP.js", "../live-chunk-53ZHI27Z.js", "../live-chunk-KE3F4NKI.js", "../live-chunk-7CZGGLOU.js", "../live-chunk-72U3JLQL.js", "../live-chunk-CRB56XR3.js", "../live-chunk-WUSOLANA.js", "../live-chunk-GLANRQ5S.js", "../live-chunk-X2TE22FM.js", "../live-chunk-A6HW6G4N.js", "../live-chunk-HTUMZNBK.js", "../live-chunk-MHVHZHSV.js", "../packs/kongming-folio/folio-4c2003b1c0cc590e.css", "../floor-72b05787ae4744b8.css"]).then(() => self.skipWaiting())));
+    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['./index.html', './app.webmanifest', './icon.png', './icon-512.png', './maskable.png', './local.css', "../live-chunk-4ZCYEZZS.js", "../live-UWZUTRAP.js", "../live-web-WRISOOAN.js", "../live-chunk-4XAHFIN6.js", "../live-chunk-PSLSZTWC.js", "../live-chunk-EJM2HM3Z.js", "../live-chunk-ALZMLHNL.js", "../live-chunk-ANKQQXJO.js", "../live-chunk-GOG7MIBP.js", "../live-chunk-53ZHI27Z.js", "../live-chunk-KE3F4NKI.js", "../live-chunk-7CZGGLOU.js", "../live-chunk-T65XGCXU.js", "../live-chunk-5UX54ZHW.js", "../live-chunk-UX6OB3FK.js", "../live-chunk-ERIODPEW.js", "../live-chunk-HKDIRQCS.js", "../live-chunk-A6HW6G4N.js", "../live-chunk-HTUMZNBK.js", "../live-chunk-MHVHZHSV.js", "../packs/kongming-folio/folio-fcc60f38dbfc3bb1.css", "../floor-72b05787ae4744b8.css"]).then(() => self.skipWaiting())));
 });
 function isStatic(url) {
     if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return false;
