@@ -74,8 +74,8 @@
 
 #bp-live-root .lv-activation [data-edit] {display:grid;grid-template-columns:5.2em minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:54px;padding:9px 0;color:var(--lv-ink);text-align:left;}
 #bp-live-root .lv-activation [data-edit] span {color:var(--lv-ink-2);font-size:calc(14px*var(--lv-fs));}
-#bp-live-root .lv-activation [data-test-line] {width:100%;border:1px solid var(--lv-border);border-radius:22px;}
-#bp-live-root .lv-activation [data-test-line] + output {display:block;padding:8px 4px 0;text-align:center;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
+#bp-live-root .lv-activation :is([data-test-line],[data-test-sight]) {width:100%;border:1px solid var(--lv-border);border-radius:22px;}
+#bp-live-root .lv-activation :is([data-test-line],[data-test-sight]) + output {display:block;padding:8px 4px 0;text-align:center;color:var(--lv-ink-muted);font-size:calc(13px*var(--lv-fs));}
 
 #bp-live-root .lv-activation footer {display:flex;align-items:center;justify-content:space-between;flex:none;padding-top:12px;}
 #bp-live-root .lv-activation footer button:last-child {display:flex;align-items:center;gap:8px;margin-left:auto;padding:0 22px;border-radius:24px;background:var(--lv-accent);color:var(--lv-on-accent);}
